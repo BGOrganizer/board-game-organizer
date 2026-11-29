@@ -12,6 +12,7 @@ import {
   userEvent,
   waitFor,
 } from "@testing-library/react-native";
+import { HeaderHeightContext } from "expo-router/react-navigation";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 import { DeviceEventEmitter, Dimensions, Keyboard, Platform, StyleSheet } from "react-native";
@@ -254,6 +255,40 @@ it("debounces an owner-scoped group search, selects its result and resets the ne
     screen.getByLabelText("Search groups", { includeHiddenElements: true }),
   ).toHaveDisplayValue("");
   expect(boundary.change).toHaveBeenCalledExactlyOnceWith(publicGroup.id, "PUBLIC");
+});
+
+it("docks the same input below the native header and resets only search on Back", async () => {
+  seed();
+  await render(
+    <HeaderHeightContext value={96}>
+      <Fixture groupId={groupRecord.id} group={groupRecord} />
+    </HeaderHeightContext>,
+  );
+  await open();
+  const input = screen.getByTestId("event-group-search-input", { includeHiddenElements: true });
+  const popup = () =>
+    screen.getByTestId("event-group-select-popover", { includeHiddenElements: true });
+  const anchoredTop = StyleSheet.flatten(popup().props.style).top;
+  expect(screen.queryByText("Search groups", { includeHiddenElements: true })).toBeNull();
+  await fireEvent(input, "focus");
+  expect(popup()).toHaveStyle({ top: 104 });
+  expect(screen.getByTestId("event-group-search-input", { includeHiddenElements: true })).toBe(
+    input,
+  );
+  await fireEvent.changeText(input, "Moon");
+  await waitFor(() => expect(reads[0]?.url.searchParams.get("query")).toBe("Moon"));
+  await fireEvent.press(screen.getByRole("button", { name: "Back", includeHiddenElements: true }));
+  expect(input).toHaveDisplayValue("");
+  expect(popup()).toHaveStyle({ top: anchoredTop });
+  expect(screen.queryByRole("button", { name: "Back", includeHiddenElements: true })).toBeNull();
+  expect(
+    screen.queryByRole("option", { name: /Friday group/, includeHiddenElements: true }),
+  ).toBeOnTheScreen();
+  expect(boundary.change).not.toHaveBeenCalled();
+  await fireEvent(input, "focus");
+  expect(popup()).toHaveStyle({ top: 104 });
+  await fireEvent(input, "blur");
+  expect(popup()).toHaveStyle({ top: anchoredTop });
 });
 
 it("shows a genuine empty list without manufacturing a selected group", async () => {

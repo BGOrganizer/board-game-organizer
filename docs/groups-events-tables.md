@@ -399,8 +399,10 @@ Event, Table and result only. See [Community visibility](community.md) and
 - From the main Events list, creation preloads only the source-filtered first page of creator Groups
   into the same scoped Query cache as the picker. The selector also loads before opening in an
   unlocked wizard, uses compact artwork and a bounded scroll viewport, and paginates/searches at source.
-  Opening the native selector dismisses/blurs the active input before displaying options. Locked
-  contextual selection starts no other-Group request; errors and explicit no-Group selection remain.
+  Opening the native selector dismisses/blurs the active input before displaying options.
+  Focusing the Group search docks its field and list below the app header. Back clears the query
+  and restores the anchored selector with the existing Event draft and Group selection.
+  Locked contextual selection starts no other-Group request; errors and explicit no-Group selection remain.
 - Editors keep unsaved values locally. Creation/edits happen only on final confirmation. Wizard
   Table previews reuse the horizontal Table-list artwork/body/control composition, not the detail
   background Card. They expose known draft limits, games, Rating and demonstrator information only;

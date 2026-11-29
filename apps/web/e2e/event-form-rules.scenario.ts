@@ -134,8 +134,17 @@ for (const width of [390, 1280])
     await page.getByRole("button", { name: it ? "1. Evento" : "1. Event", exact: true }).click();
     await page.getByRole("button", { name: new RegExp(`${it ? "Gruppo" : "Group"}$`) }).click();
     const popover = page.getByRole("listbox");
-    await page.getByPlaceholder(it ? "Cerca gruppi" : "Search groups", { exact: true }).fill(group);
-    const option = popover.getByRole("option", { name: group, exact: true });
+    const input = page.getByRole("searchbox", { name: it ? "Cerca gruppi" : "Search groups" });
+    const dock = page.locator("[data-event-group-search-docked]");
+    await input.fill(group);
+    await expect(dock).toBeVisible();
+    await dock.getByRole("button", { name: it ? "Indietro" : "Back", exact: true }).click();
+    await expect(dock).toHaveCount(0);
+    await expect(input).toHaveValue("");
+    await input.fill(group);
+    const option = popover.getByRole("option").filter({
+      has: page.getByText(group, { exact: true }),
+    });
     await expect(option).toBeVisible();
     await expect(
       popover.getByRole("img", {

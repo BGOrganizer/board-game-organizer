@@ -5,12 +5,10 @@ import { Select } from "heroui-native/select";
 import { Typography } from "heroui-native/text";
 import { X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { View } from "react-native";
 import { InputFlatList } from "@/components/common/ui/InputFlatList";
 import { useT } from "@/lib/i18n";
-import { useKeyboardHeight } from "@/lib/useKeyboardHeight";
-import { useOptionalHeaderHeight } from "@/lib/useOptionalHeaderHeight";
+import { usePickerSearchLayout } from "@/lib/usePickerSearchLayout";
 import { LeaderboardGameCover } from "./LeaderboardGameCover";
 
 export function RatingGameSelect({
@@ -36,16 +34,8 @@ export function RatingGameSelect({
 }) {
   const t = useT(),
     muted = useThemeColor("muted");
-  const keyboardHeight = useKeyboardHeight(),
-    insets = useSafeAreaInsets(),
-    { height } = useWindowDimensions();
-  const headerHeight = useOptionalHeaderHeight();
   const [searchFocused, setSearchFocused] = useState(false);
-  const searchTop = searchFocused ? Math.max(headerHeight, insets.top) + 8 : undefined;
-  const listHeight = Math.min(
-    320,
-    Math.max(80, height - keyboardHeight - (searchTop ?? insets.top) - insets.bottom - 24),
-  );
+  const { searchTop, listHeight, popoverInsets } = usePickerSearchLayout(searchFocused);
   return (
     <View style={{ gap: 8 }}>
       <Typography className="font-medium text-foreground">{t("Board game")}</Typography>
@@ -86,7 +76,7 @@ export function RatingGameSelect({
               testID="rating-game-select-popover"
               presentation="popover"
               width="trigger"
-              insets={{ top: insets.top + 8, bottom: insets.bottom + keyboardHeight + 8 }}
+              insets={popoverInsets}
               style={{
                 ...(searchTop === undefined ? {} : { top: searchTop }),
                 height: listHeight,

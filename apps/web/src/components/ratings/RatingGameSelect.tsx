@@ -5,6 +5,7 @@ import { Collection, ListLayout, Virtualizer } from "@heroui/react/rac";
 import { useLingui } from "@lingui/react/macro";
 import { X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { usePickerSearchDock } from "@/lib/usePickerSearchDock";
 import { LeaderboardGameCover } from "./LeaderboardGameCover";
 
 /** Presentation only: GLOBAL personal games and GROUP games keep their own query ownership. */
@@ -33,14 +34,14 @@ export function RatingGameSelect({
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const openRef = useRef(false);
-  const [searchTop, setSearchTop] = useState<number | null>(null);
+  const dock = usePickerSearchDock(focusUnderHeader);
   const changeOpen = (next: boolean) => {
     // Overlay dismissal and search Escape can request the same transition before React commits.
     if (openRef.current === next) return;
     openRef.current = next;
     setOpen(next);
     if (!next) {
-      setSearchTop(null);
+      dock.reset();
       onClose?.();
     }
   };
@@ -100,30 +101,14 @@ export function RatingGameSelect({
         data-input-scope
         data-input-overlay
         className="flex w-(--trigger-width) max-w-[calc(100vw-2rem)] flex-col overflow-hidden"
-        data-ranking-search-docked={searchTop !== null || undefined}
-        style={
-          searchTop === null
-            ? undefined
-            : {
-                position: "fixed",
-                top: searchTop,
-                bottom: "auto",
-                maxHeight: `calc(var(--app-visible-height, 100dvh) - ${searchTop}px - 8px)`,
-              }
-        }
+        data-ranking-search-docked={dock.active || undefined}
+        style={dock.style}
       >
         <div
           className="flex min-h-0 flex-col overflow-hidden"
           onKeyDownCapture={handleEscape}
-          onFocusCapture={(event) => {
-            if (!focusUnderHeader || !(event.target instanceof HTMLInputElement)) return;
-            const header = document.querySelector("[data-app-header]");
-            if (header) setSearchTop(header.getBoundingClientRect().bottom + 8);
-          }}
-          onBlurCapture={(event) => {
-            // Keep link/button and keyboard selection stable while interacting inside the picker.
-            if (!event.currentTarget.contains(event.relatedTarget)) setSearchTop(null);
-          }}
+          onFocusCapture={dock.onFocus}
+          onBlurCapture={dock.onBlur}
         >
           {children}
           <Virtualizer layout={ListLayout} shouldObserveItemSize>

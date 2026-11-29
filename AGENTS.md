@@ -220,6 +220,8 @@ Report unavailable kernel limits separately from the application limits actually
   BGG collection and game picker chips appear only in header search. Back restores default sources
   and clears the text while preserving the selected order. The location picker restores the previous
   address selection when search is canceled. Keep the native search viewport below the system bars.
+  The Event Group selector and ranking game selector share the under-header position on search focus.
+  Back in the Event Group selector clears search and restores the anchored list.
   See the [list contract](docs/groups-events-tables.md#results-lists-and-transport).
 - Reuse Group, Event and Table card indicators in lists and details. Group roles use a neutral
   ID-card trigger with the colored role icon inside. Public Group review uses a danger-soft

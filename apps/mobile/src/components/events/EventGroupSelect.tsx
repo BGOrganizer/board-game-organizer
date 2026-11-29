@@ -11,15 +11,14 @@ import { Skeleton } from "heroui-native/skeleton";
 import { Typography } from "heroui-native/text";
 import { CircleOff } from "lucide-react-native";
 import { useState } from "react";
-import { Keyboard, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Keyboard, View } from "react-native";
+import { HeaderBackButton } from "@/components/common/layout/HeaderBackButton";
 import { InputFlatList } from "@/components/common/ui/InputFlatList";
-import { SearchHelpLabel } from "@/components/common/ui/SearchHelpLabel";
 import { SearchInput } from "@/components/common/ui/SearchInput";
 import { GroupArtwork } from "@/components/groups/GroupArtwork";
 import { useT } from "@/lib/i18n";
 import { useCommunityApi } from "@/lib/useCommunityApi";
-import { useKeyboardHeight } from "@/lib/useKeyboardHeight";
+import { usePickerSearchLayout } from "@/lib/usePickerSearchLayout";
 
 export function EventGroupSelect({
   groupId,
@@ -38,14 +37,13 @@ export function EventGroupSelect({
     options = useCommunityApi(),
     muted = useThemeColor("muted");
   const [open, setOpen] = useState(false);
-  const keyboardHeight = useKeyboardHeight(),
-    insets = useSafeAreaInsets(),
-    { height } = useWindowDimensions();
-  const listHeight = Math.min(
-    320,
-    Math.max(80, height - keyboardHeight - insets.top - insets.bottom - 24),
-  );
+  const [searchFocused, setSearchFocused] = useState(false);
+  const { searchTop, listHeight, popoverInsets } = usePickerSearchLayout(searchFocused);
   const search = useListSearch<never>([]);
+  const restoreSearch = () => {
+    setSearchFocused(false);
+    search.reset();
+  };
   const groups = useGroupRecords(
     { ...options, enabled: options.enabled !== false && !locked },
     "mine",
@@ -63,7 +61,7 @@ export function EventGroupSelect({
       onOpenChange={(value) => {
         if (value) Keyboard.dismiss();
         setOpen(value);
-        if (!value) search.setQuery("");
+        if (!value) restoreSearch();
       }}
       value={{
         value: groupId ?? "none",
@@ -87,8 +85,13 @@ export function EventGroupSelect({
         <Select.Content
           presentation="popover"
           width="trigger"
-          insets={{ top: insets.top + 8, bottom: insets.bottom + keyboardHeight + 8 }}
-          style={{ maxHeight: listHeight }}
+          testID="event-group-select-popover"
+          insets={popoverInsets}
+          style={{
+            ...(searchTop === undefined ? {} : { top: searchTop }),
+            maxHeight: listHeight,
+            overflow: "hidden",
+          }}
         >
           <InputFlatList
             keyboardAvoidance="external"
@@ -98,15 +101,24 @@ export function EventGroupSelect({
             style={{ height: listHeight, flexShrink: 1 }}
             ListHeaderComponent={
               <View style={{ gap: 8 }}>
-                <SearchHelpLabel
-                  label={t("Search groups")}
-                  help={t("Type at least 4 characters to search")}
-                />
                 <SearchInput
                   value={search.query}
                   onChange={search.setQuery}
                   label={t("Search groups")}
                   placeholder={t("Search groups")}
+                  testID="event-group-search-input"
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setSearchFocused(false)}
+                  leadingAction={
+                    searchFocused ? (
+                      <HeaderBackButton
+                        onPress={() => {
+                          Keyboard.dismiss();
+                          restoreSearch();
+                        }}
+                      />
+                    ) : undefined
+                  }
                 />
                 <Select.Item value="none" label={t("No group")}>
                   <CircleOff size={20} color={muted} />
