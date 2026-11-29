@@ -204,7 +204,8 @@ Event, Table and result only. See [Community visibility](community.md) and
   that viewport and the focused address field uses the header placement. Back and one-tap selection
   restore the same map and form with stable camera and draft values. The form shows licensed
   MapTiler/OSM credits and uses verified addresses, canonical favorites and 300-ms search with a
-  four-character minimum.
+  four-character minimum. An eligible query shows a loading state during the debounce and request.
+  The picker ignores responses from abandoned queries.
 - Date options may store their own `startTime`; historical options without it inherit the Event's
   common clock. Times are local to the venue selected by agreement. The API derives IANA zones from
   verified coordinates and rejects clocks invalid at any proposed venue, never guessing a zone from

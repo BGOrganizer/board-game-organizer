@@ -59,6 +59,7 @@ import { LocationListRow } from "./LocationListRow";
 type Result = Pick<MatchLocation, "address" | "longitude" | "latitude" | "timeZone"> & {
   id: string;
 };
+const noAddresses: Result[] = [];
 const apiKey = Constants.expoConfig?.extra?.maptilerApiKey as string | undefined;
 
 export default function LocationPicker({
@@ -109,14 +110,17 @@ export default function LocationPicker({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Result | null>(initial ? { ...initial } : null);
   const [favoriteKey, setFavoriteKey] = useState<string | null>(null);
-  const [results, setResults] = useState<Result[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [addressResults, setAddressResults] = useState<Result[] | null>(null);
+  const trimmedQuery = query.trim();
+  const searchableQuery =
+    trimmedQuery.length >= 4 && selected?.address !== trimmedQuery ? query : null;
+  const searching = searchableQuery !== null && addressResults === null;
+  const results = addressResults ?? noAddresses;
   const [error, setError] = useState("");
   const beforeSearch = useRef("");
   const resetSearch = useCallback(() => {
     setQuery(beforeSearch.current);
-    setResults([]);
-    setSearching(false);
+    setAddressResults(null);
     setError("");
   }, []);
   const headerSearch = useListSearchHeader<Result>(resetSearch);
@@ -160,12 +164,7 @@ export default function LocationPicker({
   }, [center, mapReady, mapActive]);
 
   useEffect(() => {
-    if (query.trim().length < 4 || selected?.address === query.trim()) {
-      setResults((current) => (current.length ? [] : current));
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
+    if (searchableQuery === null) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -173,7 +172,7 @@ export default function LocationPicker({
         if (!token) throw new Error("Unauthorized");
         const apiUrl = resolveApiUrl(Constants.expoConfig?.extra?.apiUrl as string | undefined);
         const url = withProtectionBypass(
-          `${apiUrl}/api/locations/search?query=${encodeURIComponent(query.trim())}`,
+          `${apiUrl}/api/locations/search?query=${encodeURIComponent(searchableQuery.trim())}`,
         );
         const response = await fetch(url, {
           headers: { Authorization: `Bearer ${token}` },
@@ -182,23 +181,21 @@ export default function LocationPicker({
         if (!response.ok) throw new Error("Geocoding unavailable");
         const body = (await response.json()) as { items: Result[] };
         if (!controller.signal.aborted) {
-          setResults(body.items.slice(0, 5));
+          setAddressResults(body.items.slice(0, 5));
           setError("");
         }
       } catch {
         if (!controller.signal.aborted) {
-          setResults([]);
+          setAddressResults(noAddresses);
           setError(t("Could not search addresses"));
         }
-      } finally {
-        if (!controller.signal.aborted) setSearching(false);
       }
     }, 300);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, selected?.address, getToken, t]);
+  }, [searchableQuery, getToken, t]);
 
   useEffect(() => {
     let active = true;
@@ -206,7 +203,11 @@ export default function LocationPicker({
       try {
         const next = await Location.getForegroundPermissionsAsync();
         if (active) {
-          setPermission({ granted: next.granted, canAskAgain: next.canAskAgain });
+          setPermission((current) =>
+            current.granted === next.granted && current.canAskAgain === next.canAskAgain
+              ? current
+              : { granted: next.granted, canAskAgain: next.canAskAgain },
+          );
           if (next.granted)
             setError((current) => (current === t("Location permission denied") ? "" : current));
         }
@@ -244,7 +245,7 @@ export default function LocationPicker({
     setFavoriteKey(key);
     setName(location.name);
     setQuery(location.address);
-    setResults([]);
+    setAddressResults(null);
     moveTo(location.longitude, location.latitude);
   };
   const locate = async () => {
@@ -266,7 +267,7 @@ export default function LocationPicker({
       moveTo(position.coords.longitude, position.coords.latitude);
       setSelected(null);
       setFavoriteKey(null);
-      setResults([]);
+      setAddressResults(null);
       setQuery("");
       resolvingAddress = true;
       const address = await lookup(position.coords.longitude, position.coords.latitude);
@@ -449,17 +450,18 @@ export default function LocationPicker({
                     isInvalid={attempted && (!selected || !selectedPoint)}
                     value={query}
                     onChange={(text) => {
+                      if (text === query) return;
                       cancelLocate();
                       setQuery(text);
                       if (!headerSearch.active) {
                         setSelected(null);
                         setFavoriteKey(null);
                       }
-                      setResults([]);
+                      setAddressResults(null);
                     }}
                     onFocus={() => {
                       if (headerSearch.active) return;
-                      beforeSearch.current = query;
+                      beforeSearch.current = selected?.address === trimmedQuery ? query : "";
                       headerSearch.open();
                     }}
                     leadingAction={
@@ -489,8 +491,7 @@ export default function LocationPicker({
               {!searching &&
               !locating &&
               !error &&
-              query.trim().length >= 4 &&
-              selected?.address !== query.trim() &&
+              searchableQuery !== null &&
               results.length === 0 ? (
                 <EmptyList icon={<MapPin size={28} color={muted} />}>
                   {t("No addresses found")}
@@ -512,7 +513,7 @@ export default function LocationPicker({
                 }
                 setSelected(item);
                 setFavoriteKey(null);
-                setResults([]);
+                setAddressResults(null);
                 setQuery(item.address);
                 moveTo(item.longitude, item.latitude);
               }}

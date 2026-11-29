@@ -287,8 +287,10 @@ it("actual Profile: cached Activity Player Collection entry and reentry preserve
       await tab("collection");
       const filter = screen.getByTestId("profile-collection-filter");
       await fireEvent(filter, "focus");
-      await fireEvent.changeText(filter, "Chess");
       await userEvent.setup().press(screen.getByTestId("list-filter-expansions"));
+      expect(screen.queryByText("Expansion benchmark")).toBeNull();
+      // Finish the filter gesture before starting the debounced text search.
+      await fireEvent.changeText(filter, "Chess");
       await waitFor(() =>
         expect(
           client

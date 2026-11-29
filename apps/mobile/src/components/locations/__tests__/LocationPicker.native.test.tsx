@@ -391,7 +391,10 @@ it("reports empty and failed search results, then recovers on the next search wi
   searchItems = [];
   await render(<Fixture />);
   await fireEvent.changeText(screen.getByTestId("location-address-input"), "Empty place");
+  expect(screen.queryByText("No addresses found")).toBeNull();
   expect(await screen.findByText("No addresses found")).toBeVisible();
+  await fireEvent.changeText(screen.getByTestId("location-address-input"), "Empty place");
+  expect(screen.getByText("No addresses found")).toBeVisible();
   searchStatus = 503;
   await fireEvent.changeText(screen.getByTestId("location-address-input"), "Failed place");
   expect(await screen.findByText("Could not search addresses")).toBeVisible();
