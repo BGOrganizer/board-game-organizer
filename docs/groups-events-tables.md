@@ -1008,9 +1008,11 @@ vote summary is closed. The same badge is available on the selected game's cover
   The same roster reader stays mounted across Details/Participants; hidden UI never advances paging.
   Exact invitation-attention links start on Participants without accepting or reading invitations.
   Shared final access exposes Details/Results only, with no private roster or GROUP ranking scope.
-  Confirmed Results rows show avatar, one @username/known fallback and a popover per current rating
-  scope, with no final standings or scores. Terminated Results identify the frozen game when known
-  and preserve immutable classified order, shared ties, bottom-right position badges, unranked ND
+  Confirmed and terminated Results share the same accordion row and identify the frozen game when known.
+  Confirmed rows show avatar, one @username/known fallback and Score ND without a position badge.
+  Expanding an account row shows its current game rating for GLOBAL and the authorized GROUP scope,
+  with any provisional indicator and without before/after or delta. Terminated rows preserve
+  immutable classified order, shared ties, bottom-right position badges, unranked ND
   and exact far-right scores. The podium uses a warning trophy, an accent medal and a default
   medal in order. Other ranked positions use #n. Each account player's row expands to show recorded
   before → after and delta, with semantic direction icons. GLOBAL uses a Globe/accent glyph. Authorized GROUP uses

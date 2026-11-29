@@ -1,4 +1,4 @@
-import type { PlannedTableResponse } from "@board-game-organizer/schemas";
+import type { PlannedTableResponse, TableLeaderboardPlayer } from "@board-game-organizer/schemas";
 import { type EventTablePerson, tablePlayerRatingRows } from "@board-game-organizer/shared";
 import { useLingui } from "@lingui/react";
 import { Accordion } from "heroui-native/accordion";
@@ -15,19 +15,22 @@ import { RankPositionBadge } from "@/components/common/ui/RankPositionBadge";
 import { UserAvatar } from "@/components/common/ui/UserAvatar";
 import { useT } from "@/lib/i18n";
 
-export const EventFinishedPlayerResult = memo(function EventFinishedPlayerResult({
+export const EventTableResultRow = memo(function EventTableResultRow({
   table,
   player,
   name,
+  current,
 }: {
   table: PlannedTableResponse;
   player: EventTablePerson;
   name: string;
+  current?: TableLeaderboardPlayer;
 }) {
   const t = useT();
   const muted = useThemeColor("muted");
   const rank = player.rank == null ? t("ND") : `#${player.rank}`;
-  const score = player.score ?? t("ND");
+  const finished = table.eventStatus === "TERMINATED";
+  const score = (finished ? player.score : undefined) ?? t("ND");
   const positionLabel = `${t("Position")}: ${rank}`;
   const scoreLabel = `${t("Score")}: ${score}`;
   const heading = (
@@ -37,16 +40,18 @@ export const EventFinishedPlayerResult = memo(function EventFinishedPlayerResult
         avatarUrl={player.avatarUrl}
         avatarContent={player.guestName ? <GuestAvatar name={player.guestName} /> : undefined}
         badgeContent={
-          <View pointerEvents="none" style={styles.positionSlot}>
-            <RankPositionBadge rank={player.rank ?? null} />
-          </View>
+          finished ? (
+            <View pointerEvents="none" style={styles.positionSlot}>
+              <RankPositionBadge rank={player.rank ?? null} />
+            </View>
+          ) : undefined
         }
       />
       <View style={styles.identity}>
         <Typography className="font-semibold text-foreground" numberOfLines={1}>
           {name}
         </Typography>
-        {player.rank === 1 ? (
+        {finished && player.rank === 1 ? (
           <Typography className="text-xs text-warning-soft-foreground">{t("Winner")}</Typography>
         ) : null}
         {player.guestName ? (
@@ -67,7 +72,9 @@ export const EventFinishedPlayerResult = memo(function EventFinishedPlayerResult
         <Accordion hideSeparator>
           <Accordion.Item value={player.userId}>
             <Accordion.Trigger
-              accessibilityLabel={`${name}, ${positionLabel}, ${scoreLabel}`}
+              accessibilityLabel={
+                finished ? `${name}, ${positionLabel}, ${scoreLabel}` : `${name}, ${scoreLabel}`
+              }
               accessibilityHint={t("Rating details")}
               testID={`table-result-rating-${player.userId}`}
               style={styles.heading}
@@ -80,7 +87,7 @@ export const EventFinishedPlayerResult = memo(function EventFinishedPlayerResult
               testID={`table-result-ratings-${player.userId}`}
             >
               <Separator />
-              <RatingBreakdown table={table} userId={player.userId} />
+              <RatingBreakdown table={table} userId={player.userId} current={current} />
             </Accordion.Content>
           </Accordion.Item>
         </Accordion>
@@ -89,7 +96,15 @@ export const EventFinishedPlayerResult = memo(function EventFinishedPlayerResult
   );
 });
 
-function RatingBreakdown({ table, userId }: { table: PlannedTableResponse; userId: string }) {
+function RatingBreakdown({
+  table,
+  userId,
+  current,
+}: {
+  table: PlannedTableResponse;
+  userId: string;
+  current?: TableLeaderboardPlayer;
+}) {
   const t = useT();
   const { i18n } = useLingui();
   const [accent, success, danger, muted, warning] = useThemeColor([
@@ -100,12 +115,18 @@ function RatingBreakdown({ table, userId }: { table: PlannedTableResponse; userI
     "warning-soft-foreground",
   ]);
   const format = new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 2 }).format;
-  return tablePlayerRatingRows(table, userId)
+  return tablePlayerRatingRows(table, userId, current)
     .reverse()
     .map((row) => {
       const group = row.scope === "GROUP";
       const Scope = group ? UsersRound : Globe;
       const { before, after, delta } = row;
+      const unavailable =
+        row.state === "notUpdated"
+          ? t("Ranking not updated")
+          : table.eventStatus === "TERMINATED"
+            ? t("Historical ranking unavailable")
+            : t("Ranking unavailable");
       return (
         <View key={row.scope} style={styles.rating}>
           <View style={styles.scope}>
@@ -114,26 +135,30 @@ function RatingBreakdown({ table, userId }: { table: PlannedTableResponse; userI
               {group ? t("Group") : t("Global")}
             </Typography>
           </View>
-          {before === undefined || after === undefined || delta === undefined ? (
+          {after === undefined ? (
             <Typography className="text-sm text-muted" style={styles.message}>
-              {row.state === "notUpdated"
-                ? t("Ranking not updated")
-                : t("Historical ranking unavailable")}
+              {unavailable}
             </Typography>
           ) : (
             <View style={styles.values}>
-              <Typography
-                className="text-sm text-muted"
-                accessibilityLabel={`${t("Rating before")}: ${format(before)}`}
-              >
-                {format(before)}
-              </Typography>
-              <Typography className="text-sm text-muted" accessible={false}>
-                →
-              </Typography>
+              {before === undefined ? null : (
+                <>
+                  <Typography
+                    className="text-sm text-muted"
+                    accessibilityLabel={`${t("Rating before")}: ${format(before)}`}
+                  >
+                    {format(before)}
+                  </Typography>
+                  <Typography className="text-sm text-muted" accessible={false}>
+                    →
+                  </Typography>
+                </>
+              )}
               <Typography
                 className="text-sm font-semibold text-foreground"
-                accessibilityLabel={`${t("Rating after")}: ${format(after)}`}
+                accessibilityLabel={
+                  row.state === "recorded" ? `${t("Rating after")}: ${format(after)}` : undefined
+                }
               >
                 {format(after)}
               </Typography>
@@ -146,12 +171,14 @@ function RatingBreakdown({ table, userId }: { table: PlannedTableResponse; userI
                   <Clock3 size={16} color={warning} accessible={false} />
                 </View>
               ) : null}
-              <RatingDelta
-                delta={delta}
-                format={format}
-                label={t("Rating change")}
-                colors={{ success, danger, muted }}
-              />
+              {delta === undefined ? null : (
+                <RatingDelta
+                  delta={delta}
+                  format={format}
+                  label={t("Rating change")}
+                  colors={{ success, danger, muted }}
+                />
+              )}
             </View>
           )}
         </View>

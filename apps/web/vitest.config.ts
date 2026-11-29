@@ -257,7 +257,7 @@ export default defineConfig({
           branches: 93,
           statements: 93,
         },
-        "src/components/events/EventPlayerRatingPopover.tsx": {
+        "src/components/events/EventTableResultRow.tsx": {
           lines: 93,
           functions: 93,
           branches: 93,

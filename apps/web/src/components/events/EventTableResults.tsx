@@ -2,7 +2,6 @@
 import type { PlannedTableResponse } from "@board-game-organizer/schemas";
 import {
   communityAccessDenied,
-  type EventTablePerson,
   formatUsername,
   useTableLeaderboard,
 } from "@board-game-organizer/shared";
@@ -11,13 +10,11 @@ import { useLingui } from "@lingui/react/macro";
 import { Trophy } from "lucide-react";
 import { useState } from "react";
 import { EmptyList } from "@/components/common/ui/EmptyList";
-import { GroupedList } from "@/components/common/ui/GroupedList";
-import { GuestAvatar } from "@/components/common/ui/GuestAvatar";
-import { UserListRow } from "@/components/common/ui/UserListRow";
 import { GameCatalogMetadata } from "@/components/games/GameCatalogMetadata";
 import { useCommunityApi } from "@/lib/useCommunityApi";
 import { EventFinalResults } from "./EventFinalResults";
-import { EventPlayerRatingPopover } from "./EventPlayerRatingPopover";
+import { EventResultGameCard } from "./EventResultGameCard";
+import { EventTableResultRow } from "./EventTableResultRow";
 
 export function EventTableResults({ table }: { table: PlannedTableResponse }) {
   const o = useCommunityApi();
@@ -60,18 +57,9 @@ function CurrentTableResults({
       (id) => !table.confirmed?.guestPlayers?.some((guest) => guest.participantId === id),
     ),
   );
-  const rows: EventTablePerson[] = communityAccessDenied(q.error)
+  const rows = communityAccessDenied(q.error)
     ? []
-    : q.items
-        .filter((row) => table.confirmed?.playerIds.includes(row.userId))
-        .map((row) => ({
-          ...row,
-          key: row.userId,
-          email: null,
-          profileLoaded: true,
-          rank: undefined,
-          score: undefined,
-        }));
+    : q.items.filter((item) => table.confirmed?.playerIds.includes(item.userId));
   const key = JSON.stringify([
     o.apiUrl,
     o.userId,
@@ -86,32 +74,29 @@ function CurrentTableResults({
   const count = window.key === key ? window.count : 8;
   const more = count < rows.length || q.hasMore;
   if (!table.confirmed) return <p>{t`Excluded from confirmation`}</p>;
-  const visibleRows = rows.slice(0, count).map((row) => {
-    const name = formatUsername(
-      row.username,
-      row.profileLoaded && row.name ? row.name : t`Username unavailable`,
-    );
-    return (
-      <UserListRow
-        key={row.key}
-        name={name}
-        avatarUrl={row.avatarUrl}
-        avatarContent={row.guestName ? <GuestAvatar name={row.guestName} /> : undefined}
-      >
-        {row.guestName ? null : (
-          <EventPlayerRatingPopover
-            table={table}
-            userId={row.userId}
-            name={name}
-            current={q.items.find((item) => item.userId === row.userId)}
-          />
-        )}
-      </UserListRow>
-    );
-  });
+  const game = table.gamesDetail.find((row) => row.id === table.confirmed?.gameId);
   return (
     <section aria-label={t`Results`} className="space-y-3">
-      <GroupedList>{visibleRows}</GroupedList>
+      {game ? <EventResultGameCard game={game} /> : null}
+      {rows.length ? (
+        <ol className="space-y-2">
+          {rows.slice(0, count).map((item) => (
+            <EventTableResultRow
+              key={item.userId}
+              table={table}
+              player={{
+                ...item,
+                key: item.userId,
+                email: null,
+                profileLoaded: true,
+                score: undefined,
+              }}
+              name={formatUsername(item.username, item.name || t`Username unavailable`)}
+              current={item}
+            />
+          ))}
+        </ol>
+      ) : null}
       {q.isPending || q.isFetchingNextPage || (!rows.length && q.isFetching) ? (
         <Skeleton className="h-20 w-full rounded-xl" />
       ) : null}

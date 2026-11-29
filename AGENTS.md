@@ -153,6 +153,9 @@ Report unavailable kernel limits separately from the application limits actually
 - Use `children` for static composition and render props when returning state/actions to children.
   Do not build a universal page renderer with platform flags or `cloneElement` contracts. Share
   behavior such as paging, while keeping web/native rendering and accessibility platform-owned.
+- Table Results reuse one player accordion per client. Confirmed rows show ND and current ratings
+  in authorized scopes. Finished rows show final positions, scores and immutable rating transitions.
+  See [Results, lists and transport](docs/groups-events-tables.md#results-lists-and-transport).
 - Use installed HeroUI controls where available. Custom controls must cover an unsupported need and
   retain accessibility and the existing semantic styling.
 - One public/top-level component per file, named after it. Private components used only in that

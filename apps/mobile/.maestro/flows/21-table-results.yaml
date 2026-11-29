@@ -20,6 +20,26 @@ tags: [manual, tables, results]
     visible:
       id: table-register-result
     timeout: 120000
+- tapOn: ${output.results.results}
+- scrollUntilVisible:
+    element:
+      id: ${output.results.ratingTrigger1}
+    direction: DOWN
+    timeout: 120000
+- assertVisible:
+    id: ${output.results.ratingTrigger1}
+    text: '^.+, (Score|Punteggio): ND$'
+- assertNotVisible:
+    id: ${output.results.ratingPanel1}
+- tapOn:
+    id: ${output.results.ratingTrigger1}
+- assertVisible: ${output.results.global}
+- assertNotVisible: '^(Rating change|Variazione ranking):.+'
+- tapOn:
+    id: ${output.results.ratingTrigger1}
+- assertNotVisible:
+    id: ${output.results.ratingPanel1}
+- tapOn: '^(Details|Dettagli)$'
 - tapOn:
     id: table-register-result
 - extendedWaitUntil:

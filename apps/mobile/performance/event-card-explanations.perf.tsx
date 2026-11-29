@@ -4,13 +4,13 @@ import type {
   TableLeaderboardPlayer,
 } from "@board-game-organizer/schemas";
 import { measureRenders } from "@callstack/reassure-measure";
-import { act, screen } from "@testing-library/react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
 import { createRef, useImperativeHandle, useState } from "react";
 import { DeviceEventEmitter } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EventCardIndicators } from "@/components/events/EventCardIndicators";
 import { EventGuestBadge } from "@/components/events/EventGuestBadge";
-import { EventPlayerRatingPopover } from "@/components/events/EventPlayerRatingPopover";
+import { EventTableResultRow } from "@/components/events/EventTableResultRow";
 import { EventVoteLegend } from "@/components/events/EventVoteLegend";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
 import {
@@ -120,6 +120,7 @@ it("EventVoteLegend: explain eligibility and the single changed choice", async (
   assertRenderMeasurement(measured);
 });
 
+// Keep the scenario name for comparison across the Results UI change.
 it("EventPlayerRatingPopover: retain the current rating popover through an authoritative update", async () => {
   const table: PlannedTableResponse = {
     ...plannedTable,
@@ -148,9 +149,16 @@ it("EventPlayerRatingPopover: retain the current rating popover through an autho
       [],
     );
     return (
-      <EventPlayerRatingPopover
+      <EventTableResultRow
         table={table}
-        userId={player.userId}
+        player={{
+          userId: player.userId,
+          key: player.userId,
+          avatarUrl: null,
+          email: null,
+          name: player.name,
+          profileLoaded: true,
+        }}
         name="@owner"
         current={current}
       />
@@ -159,12 +167,14 @@ it("EventPlayerRatingPopover: retain the current rating popover through an autho
   const measured = await measureRenders(<CurrentRating />, {
     wrapper: NativeTestProviders,
     scenario: async () => {
-      await pressMeasuredPopover(screen.getByRole("button", { name: "Global ranking: @owner" }));
-      const title = screen.getByRole("heading", { name: "Global ranking · Chess" });
+      await userEvent.setup().press(screen.getByRole("button", { name: "@owner, Score: ND" }));
+      expect(screen.getByText("Global")).toBeVisible();
       expect(screen.getByText("1,250")).toBeVisible();
       expect(screen.getAllByLabelText("Provisional rating").length).toBeGreaterThan(0);
       await act(() => driver.current?.update());
-      expect(screen.getByRole("heading", { name: "Global ranking · Chess" })).toBe(title);
+      expect(
+        screen.getByRole("button", { name: "@owner, Score: ND", expanded: true }),
+      ).toBeVisible();
       expect(screen.getByText("1,400")).toBeVisible();
       expect(screen.queryByText("1,250")).toBeNull();
       expect(screen.queryAllByLabelText("Provisional rating")).toHaveLength(0);

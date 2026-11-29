@@ -6,13 +6,13 @@ import {
   formatUsername,
   type tablePlayerRatingRows,
 } from "@board-game-organizer/shared";
-import { Avatar, Button } from "@heroui/react";
+import { Button } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { Dices, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { EmptyList } from "@/components/common/ui/EmptyList";
-import { SectionHeaderCard } from "@/components/common/ui/SectionHeaderCard";
-import { EventFinalResultRow } from "./EventFinalResultRow";
+import { EventResultGameCard } from "./EventResultGameCard";
+import { EventTableResultRow } from "./EventTableResultRow";
 
 type FinalTable = Parameters<typeof eventTablePeople>[0] &
   Parameters<typeof tablePlayerRatingRows>[0] &
@@ -34,26 +34,11 @@ export function EventFinalResults({
 
   return (
     <section aria-label={t`Results`} className="space-y-3">
-      {game ? (
-        <SectionHeaderCard
-          title={game.name}
-          leading={
-            <div className="relative shrink-0">
-              <Avatar size="md" className="rounded-xl">
-                <Avatar.Image src={game.imageUrl ?? undefined} alt="" />
-                <Avatar.Fallback>
-                  <Dices aria-hidden className="size-4" />
-                </Avatar.Fallback>
-              </Avatar>
-              <div className="absolute -end-5 -bottom-5 z-10">{renderGameMetadata(game)}</div>
-            </div>
-          }
-        />
-      ) : null}
+      {game ? <EventResultGameCard game={game} metadata={renderGameMetadata(game)} /> : null}
       {rows.length ? (
         <ol className="space-y-2">
           {rows.slice(0, count).map((player) => (
-            <EventFinalResultRow
+            <EventTableResultRow
               key={player.key}
               table={table}
               player={player}

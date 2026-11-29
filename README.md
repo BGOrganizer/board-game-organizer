@@ -67,7 +67,9 @@ Group event lists can be sorted by name or game date. An event’s Tables tab su
 sorting by game name or seated players. Game covers show the BoardGameGeek details badge in the
 lower-right corner, including in table votes and finished results. Confirmed table cards show the
 chosen game in the dice popover. Date, time and venue stay in the table's schedule. Proposal sections
-are shown during planning.
+are shown during planning. The Results tab uses the same player accordion for confirmed and finished
+tables. Confirmed results show `ND` and current game ratings for the available scopes. Finished rows
+show scores, positions and the recorded rating changes.
 
 ## Get started
 

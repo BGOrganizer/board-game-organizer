@@ -17,7 +17,6 @@ import {
   pressMeasuredPopover,
 } from "@/test/nativePopoverGeometry";
 import { chessMetadata, plannedTable } from "../../../../../web/src/test-fixtures/eventRecords";
-import { EventPlayerRatingPopover } from "../EventPlayerRatingPopover";
 import { EventTableResults } from "../EventTableResults";
 
 const API = "https://table-result-fixtures.test";
@@ -148,10 +147,11 @@ function Fixture({
   table = record,
   header = <Text>Results header</Text>,
   active = true,
-}: ComponentProps<typeof EventTableResults> & { active?: boolean }) {
+  locale = "en",
+}: ComponentProps<typeof EventTableResults> & { active?: boolean; locale?: "en" | "it" }) {
   return (
     <QueryClientProvider client={client}>
-      <NativeTestProviders>
+      <NativeTestProviders locale={locale}>
         <ListActivityContext value={{ current: active }}>
           <EventTableResults table={table} header={header} />
         </ListActivityContext>
@@ -173,16 +173,21 @@ async function press(name: string) {
   await userEvent.setup().press(await screen.findByRole("button", { name }));
 }
 
-it("renders current confirmed roster ratings from authenticated scope and leaves rank/results absent", async () => {
+it("renders current confirmed roster ratings inline with ND and without final position or score", async () => {
   await render(<Fixture table={record} />);
   expect(await screen.findByText("@owner")).toBeVisible();
   expect(screen.getByText("Results header")).toBeVisible();
   expect(screen.queryByLabelText(/Position:/)).toBeNull();
-  expect(screen.queryByLabelText(/Score:/)).toBeNull();
+  expect(screen.getByLabelText("Score: ND")).toBeVisible();
+  expect(screen.getByText("Chess")).toBeVisible();
   expect(reads[0].authorization).toBe("Bearer fixture-table-token");
-  await pressMeasuredPopover(screen.getByRole("button", { name: "Global ranking: @owner" }));
+  expect(screen.queryByText("1,250.5")).toBeNull();
+  await press("@owner, Score: ND");
+  expect(screen.getByText("Global")).toBeVisible();
+  expect(screen.queryByText("Group")).toBeNull();
   expect(screen.getByText("1,250.5")).toBeVisible();
-  expect(screen.getByRole("heading", { name: "Global ranking · Chess" })).toBeVisible();
+  await press("@owner, Score: ND");
+  expect(screen.queryByText("1,250.5")).toBeNull();
 });
 
 it.each(["PLANNING", "CONFIRMED"] as const)(
@@ -342,6 +347,26 @@ it.each([
   },
 );
 
+it("uses Italian scope labels and formats current values in the active locale", async () => {
+  record = confirmed({ groupId: "33333333-3333-4333-8333-333333333333" });
+  response = {
+    ...response,
+    scope: "GROUP",
+    items: [
+      player("owner", {
+        globalRating: { score: 12345.5, provisional: true },
+        groupRating: { score: 900, provisional: false },
+      }),
+    ],
+  };
+  await render(<Fixture table={record} locale="it" />);
+  await press("@owner, Punteggio: ND");
+  expect(screen.getByText("Gruppo")).toBeVisible();
+  expect(screen.getByText("Globale")).toBeVisible();
+  expect(screen.getByText("12.345,5")).toBeVisible();
+  expect(screen.getByText("900")).toBeVisible();
+});
+
 it("keeps finalized results readable when a historical included table lacks a modern confirmed projection", async () => {
   record = history({ confirmed: undefined });
   await render(<Fixture table={record} />);
@@ -476,86 +501,40 @@ it("updates current canonical ratings in place while retained completed results 
       pageParams: [""],
     }),
   );
-  await pressMeasuredPopover(screen.getByRole("button", { name: "Global ranking: @owner" }));
+  await press("@owner, Score: ND");
   expect(screen.getByText("1,400")).toBeVisible();
   await view.rerender(<Fixture table={history()} />);
   expect(screen.getByLabelText("Score: 12.5")).toBeTruthy();
   expect(screen.queryByText("1,400")).toBeNull();
 });
 
-it.each([
-  { scope: "Global ranking", before: "1,200", after: "1,225", change: "+25" },
-  { scope: "Group ranking", before: "800", after: "790", change: "-10" },
-] as const)(
-  "shows immutable $scope before/after/delta rather than replacing history with a current rating",
-  async ({ scope, before, after, change }) => {
-    const table = history({
-      groupId: "33333333-3333-4333-8333-333333333333",
-      ratingChanges: [{ userId: "owner", score: 1225, delta: 25, provisional: true }],
-      groupRatingChanges: [{ userId: "owner", score: 790, delta: -10, provisional: false }],
-    });
-    await render(
-      <NativeTestProviders>
-        <EventPlayerRatingPopover
-          table={table}
-          userId="owner"
-          name="@owner"
-          current={player("owner", { score: 9999 })}
-        />
-      </NativeTestProviders>,
-    );
-    await pressMeasuredPopover(screen.getByRole("button", { name: `${scope}: @owner` }));
-    for (const text of ["Rating before", before, "Rating after", after, "Rating change", change])
-      expect(screen.getByText(text)).toBeVisible();
-    expect(screen.queryByText("9,999")).toBeNull();
-  },
-);
-
-it.each([
-  { rankingEnabled: false, expected: "Ranking not updated" },
-  { rankingEnabled: true, expected: "Historical ranking unavailable" },
-] as const)(
-  "keeps unavailable historical ratings explicit ($expected)",
-  async ({ rankingEnabled, expected }) => {
-    await render(
-      <NativeTestProviders>
-        <EventPlayerRatingPopover
-          table={history({ rankingEnabled })}
-          userId="owner"
-          name="@owner"
-        />
-      </NativeTestProviders>,
-    );
-    await pressMeasuredPopover(screen.getByRole("button", { name: "Global ranking: @owner" }));
-    expect(screen.getByText(expected)).toBeVisible();
-  },
-);
-
-it("keeps missing current scope ratings unavailable and exposes available group/global ratings separately", async () => {
-  const table = confirmed({ groupId: "33333333-3333-4333-8333-333333333333" });
-  const view = await render(
-    <NativeTestProviders>
-      <EventPlayerRatingPopover table={table} userId="owner" name="@owner" />
-    </NativeTestProviders>,
-  );
-  await pressMeasuredPopover(screen.getByRole("button", { name: "Group ranking: @owner" }));
-  expect(screen.getByText("Ranking unavailable")).toBeVisible();
-  await view.rerender(
-    <NativeTestProviders>
-      <EventPlayerRatingPopover
-        table={table}
-        userId="owner"
-        name="@owner"
-        current={{
-          ...player(),
-          globalRating: { score: 1500, provisional: true },
-          groupRating: { score: 900, provisional: false },
-        }}
-      />
-    </NativeTestProviders>,
-  );
+it("keeps both current scopes distinct and shows an unavailable rating without historical labels", async () => {
+  record = confirmed({ groupId: "33333333-3333-4333-8333-333333333333" });
+  response = {
+    ...response,
+    scope: "GROUP",
+    items: [
+      player("owner", { groupRating: { score: 900, provisional: false } }),
+      player("guest", {
+        globalRating: { score: 1500, provisional: true },
+        groupRating: { score: 800, provisional: false },
+      }),
+    ],
+  };
+  await render(<Fixture table={record} />);
+  await press("@owner, Score: ND");
+  expect(screen.getByText("Group")).toBeVisible();
   expect(screen.getByText("900")).toBeVisible();
-  expect(screen.queryByText("1,500")).toBeNull();
+  expect(screen.getByText("Global")).toBeVisible();
+  expect(screen.getByText("Ranking unavailable")).toBeVisible();
+  expect(screen.queryByText("Historical ranking unavailable")).toBeNull();
+  await press("@owner, Score: ND");
+  await press("@guest, Score: ND");
+  expect(screen.getByText("800")).toBeVisible();
+  expect(screen.getByText("1,500")).toBeVisible();
+  expect(screen.getByLabelText("Provisional rating")).toBeVisible();
+  expect(screen.queryByText("→")).toBeNull();
+  expect(screen.queryByLabelText(/Rating (before|after|change):/)).toBeNull();
 });
 
 it("preserves current confirmed results after a later page failure and retries only its original cursor", async () => {
@@ -617,7 +596,7 @@ it("scopes current rankings to registered identities when the confirmed roster a
   expect(await screen.findByText("@owner")).toBeVisible();
   expect(screen.queryByText("Results header")).toBeNull();
   expect(screen.queryByText("Guest Alice")).toBeNull();
-  expect(screen.getByRole("button", { name: "Global ranking: @owner" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "@owner, Score: ND" })).toBeEnabled();
   const registered = tableLeaderboardQuery(options(), record.eventId, record.id, 1, ["owner"]);
   const mixed = tableLeaderboardQuery(options(), record.eventId, record.id, 1, ["owner", guest]);
   expect(client.getQueryData(registered.queryKey)).toMatchObject({ pages: [response] });

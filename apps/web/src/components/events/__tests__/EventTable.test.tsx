@@ -547,14 +547,7 @@ it.each([
     expect(fetcher.mock.calls.some(([url]) => url.includes("/leaderboard?"))).toBe(false);
     fireEvent.click(screen.getByRole("tab", { name: "Results" }));
     expect(await screen.findByText("Current owner")).not.toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name:
-          eventStatus === "CONFIRMED"
-            ? "Global ranking: Current owner"
-            : /Rating details.*Current owner/,
-      }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Rating details.*Current owner/ }));
     expect(
       await screen.findByText(eventStatus === "CONFIRMED" ? "42" : "Ranking not updated"),
     ).not.toBeNull();
