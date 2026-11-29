@@ -7,17 +7,21 @@ const source = (path: string) => readFileSync(new URL(`../../${path}`, import.me
 
 // Source-contract checks only, not native UI acceptance. Maestro exercises actual controls.
 it.each([
-  "app/(tabs)/contacts.tsx",
-  "app/mobile-number.tsx",
-  "components/games/GamePicker.tsx",
-  "components/ratings/Leaderboard.tsx",
-  "components/locations/LocationPicker.tsx",
-  "components/common/ui/ListSearch.tsx",
-])("composes the shared search input without another SDK search-field tree: %s", (path) => {
-  const text = source(path);
-  expect(text).toContain("<SearchInput");
-  expect(text).not.toContain("<SearchField");
-});
+  ["app/(tabs)/contacts.tsx", "SearchInput"],
+  ["app/mobile-number.tsx", "SearchInput"],
+  ["components/games/GamePicker.tsx", "ListSearch"],
+  ["components/profile/ProfileCollection.tsx", "ListSearch"],
+  ["components/ratings/Leaderboard.tsx", "SearchInput"],
+  ["components/locations/LocationPicker.tsx", "SearchInput"],
+  ["components/common/ui/ListSearch.tsx", "SearchInput"],
+])(
+  "composes shared search controls without another SDK search-field tree: %s",
+  (path, component) => {
+    const text = source(path);
+    expect(text).toContain(`<${component}`);
+    expect(text).not.toContain("<SearchField");
+  },
+);
 
 it.each(["components/common/ui/SearchHelpLabel.tsx", "components/events/EventVoteLegend.tsx"])(
   "shares the help container while retaining feature content: %s",
@@ -31,10 +35,14 @@ it("keeps the Contacts legend in the section guide", () => {
   expect(source("components/contacts/ContactLegend.tsx")).toContain("<HelpSectionCard");
 });
 
-it.each(["components/common/ui/ListSearch.tsx", "components/games/GamePicker.tsx"])(
+it.each([
+  ["components/common/ui/ListSearch.tsx", "FilterChips"],
+  ["components/games/GamePicker.tsx", "ListSearch"],
+  ["components/profile/ProfileCollection.tsx", "ListSearch"],
+])(
   "shares theme-aware selected filters without a hardcoded inactive background: %s",
-  (path) => {
-    expect(source(path)).toContain("<FilterChips");
+  (path, component) => {
+    expect(source(path)).toContain(`<${component}`);
     expect(source(path)).not.toContain("#52525b");
   },
 );
@@ -57,7 +65,9 @@ it("keeps IDs, optional input limits, touch targets and selected accessibility s
   expect(source("components/locations/LocationPicker.tsx")).toContain(
     'testID="location-address-input"',
   );
-  expect(source("components/common/ui/ListSearch.tsx")).toContain('testID="list-search-input"');
+  const listSearch = source("components/common/ui/ListSearch.tsx");
+  expect(listSearch).toContain('testID = "list-search-input"');
+  expect(listSearch).toContain("testID={testID}");
   expect(source("app/mobile-number.tsx")).not.toContain(
     't("Type at least 4 characters to search")',
   );
@@ -118,7 +128,7 @@ it("exposes native help titles and children separately instead of grouping the w
   expect(text).toContain("{children}");
 });
 
-it("preserves cancellation and invalidation of the verified address in the search change handler", () => {
+it("keeps the previous address until a replacement is chosen during header search", () => {
   const text = source("components/locations/LocationPicker.tsx");
   const file = ts.createSourceFile(
     "picker.tsx",
@@ -150,6 +160,8 @@ it("preserves cancellation and invalidation of the verified address in the searc
   ])
     expect(handler).toContain(call);
   expect(text).not.toContain("clearButtonStyle=");
-  expect(text).not.toContain("inputStyle=");
+  expect(handler).toMatch(
+    /if \(!headerSearch\.active\)\s*\{\s*setSelected\(null\);\s*setFavoriteKey\(null\);/,
+  );
   expect(source("components/common/ui/SearchInput.tsx")).toContain("<SearchField.ClearButton");
 });
