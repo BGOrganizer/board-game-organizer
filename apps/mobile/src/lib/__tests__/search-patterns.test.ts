@@ -156,7 +156,7 @@ it("keeps the previous address until a replacement is chosen during header searc
     "setQuery(text)",
     "setSelected(null)",
     "setFavoriteKey(null)",
-    "setResults([])",
+    "setAddressResults(null)",
   ])
     expect(handler).toContain(call);
   expect(text).not.toContain("clearButtonStyle=");
