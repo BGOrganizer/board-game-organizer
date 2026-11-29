@@ -86,7 +86,9 @@ it("keeps map/name/favorites/search in one local keyboard-aware virtualized owne
     ),
   ).toHaveLength(0);
   expect(picker.text).toContain("<FormInteractionScope");
-  expect(prop(picker, "KeyboardAvoidingView", "keyboardVerticalOffset")).toBe("headerHeight");
+  const gap = prop(picker, "KeyboardAvoidingView", "keyboardVerticalOffset");
+  expect(evaluate(gap, { headerSearch: { active: true }, headerHeight: 56 })).toBe(0);
+  expect(evaluate(gap, { headerSearch: { active: false }, headerHeight: 56 })).toBe(56);
   expect(
     evaluate(prop(picker, "KeyboardAvoidingView", "behavior"), { Platform: { OS: "ios" } }),
   ).toBe("padding");

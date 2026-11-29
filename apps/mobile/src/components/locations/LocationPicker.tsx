@@ -46,6 +46,7 @@ import { InputField } from "@/components/common/ui/InputField";
 import { InputFlatList } from "@/components/common/ui/InputFlatList";
 import { SearchInput } from "@/components/common/ui/SearchInput";
 import { useT } from "@/lib/i18n";
+import { InputScrollContext } from "@/lib/inputScrollContext";
 import { locationMapPoint } from "@/lib/locations/map-location";
 import { requestUserPosition } from "@/lib/locations/user-location";
 import { useListSearchHeader } from "@/lib/useListSearchHeader";
@@ -284,9 +285,10 @@ export default function LocationPicker({
   return (
     <FormInteractionScope>
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
+        testID="location-picker-viewport"
+        style={{ flex: 1, paddingTop: headerSearch.active ? headerSearch.top + 8 : 0 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={headerHeight}
+        keyboardVerticalOffset={headerSearch.active ? 0 : headerHeight}
       >
         <Stack.Screen
           options={{
@@ -298,7 +300,7 @@ export default function LocationPicker({
         <InputFlatList
           keyboardAvoidance="external"
           ref={headerSearch.listRef}
-          style={{ flex: 1 }}
+          style={{ flex: 1, overflow: "hidden" }}
           data={results}
           keyExtractor={(item) => item.id}
           accessibilityLabel={t("Address results")}
@@ -311,7 +313,7 @@ export default function LocationPicker({
           contentContainerStyle={{
             flexGrow: 1,
             padding: 16,
-            paddingTop: headerSearch.active ? headerSearch.top + 8 : 16,
+            paddingTop: headerSearch.active ? 0 : 16,
             paddingBottom: Math.max(insets.bottom, 16) + 24,
             gap: 4,
           }}
@@ -442,33 +444,35 @@ export default function LocationPicker({
                     {t("Search address/place")}
                   </Typography>
                 ) : null}
-                <SearchInput
-                  isInvalid={attempted && (!selected || !selectedPoint)}
-                  value={query}
-                  onChange={(text) => {
-                    cancelLocate();
-                    setQuery(text);
-                    if (!headerSearch.active) {
-                      setSelected(null);
-                      setFavoriteKey(null);
+                <InputScrollContext value={null}>
+                  <SearchInput
+                    isInvalid={attempted && (!selected || !selectedPoint)}
+                    value={query}
+                    onChange={(text) => {
+                      cancelLocate();
+                      setQuery(text);
+                      if (!headerSearch.active) {
+                        setSelected(null);
+                        setFavoriteKey(null);
+                      }
+                      setResults([]);
+                    }}
+                    onFocus={() => {
+                      if (headerSearch.active) return;
+                      beforeSearch.current = query;
+                      headerSearch.open();
+                    }}
+                    leadingAction={
+                      headerSearch.active ? (
+                        <HeaderBackButton onPress={headerSearch.close} />
+                      ) : undefined
                     }
-                    setResults([]);
-                  }}
-                  onFocus={() => {
-                    if (headerSearch.active) return;
-                    beforeSearch.current = query;
-                    headerSearch.open();
-                  }}
-                  leadingAction={
-                    headerSearch.active ? (
-                      <HeaderBackButton onPress={headerSearch.close} />
-                    ) : undefined
-                  }
-                  inputStyle={headerSearch.active ? { flex: 1 } : undefined}
-                  testID="location-address-input"
-                  label={t("Search address/place")}
-                  placeholder={t("Search address/place")}
-                />
+                    inputStyle={headerSearch.active ? { flex: 1 } : undefined}
+                    testID="location-address-input"
+                    label={t("Search address/place")}
+                    placeholder={t("Search address/place")}
+                  />
+                </InputScrollContext>
                 {attempted && (!selected || !selectedPoint) ? (
                   <Typography accessibilityRole="alert" className="text-danger">
                     {t("Choose a verified address.")}
@@ -501,9 +505,11 @@ export default function LocationPicker({
               accessibilityLabel={item.address}
               onPress={() => {
                 cancelLocate();
-                Keyboard.dismiss();
                 if (headerSearch.active) headerSearch.close();
-                else headerSearch.listRef.current?.scrollToOffset({ offset: 0, animated: false });
+                else {
+                  Keyboard.dismiss();
+                  headerSearch.listRef.current?.scrollToOffset({ offset: 0, animated: false });
+                }
                 setSelected(item);
                 setFavoriteKey(null);
                 setResults([]);

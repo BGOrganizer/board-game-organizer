@@ -25,6 +25,7 @@ import {
   type FlatList,
   Keyboard,
   Linking,
+  StyleSheet,
   View,
 } from "react-native";
 import { Uniwind } from "uniwind";
@@ -232,11 +233,16 @@ afterEach(() => {
 function Fixture({
   showHeader,
   canGoBack,
+  safeTop,
   ...props
-}: Parameters<typeof LocationPicker>[0] & { showHeader?: boolean; canGoBack?: boolean } = {}) {
+}: Parameters<typeof LocationPicker>[0] & {
+  showHeader?: boolean;
+  canGoBack?: boolean;
+  safeTop?: number;
+} = {}) {
   return (
     <QueryClientProvider client={client}>
-      <NativeTestProviders>
+      <NativeTestProviders safeTop={safeTop}>
         <LocationPicker {...props} />
         {showHeader ? <NativeStackHeader canGoBack={canGoBack} /> : null}
       </NativeTestProviders>
@@ -821,14 +827,24 @@ it("shows results in header search and restores the previous verified selection 
     longitude: 12.5,
     latitude: 41.9,
   };
-  await render(<Fixture initial={initial} onSelect={onSelect} />);
+  await render(<Fixture initial={initial} onSelect={onSelect} safeTop={36} />);
+  const viewport = () => screen.getByTestId("location-picker-viewport");
+  expect(viewport()).toHaveStyle({ paddingTop: 0 });
   const input = screen.getByTestId("location-address-input");
   await fireEvent(input, "focus");
   expect(searchNavigation.setOptions).toHaveBeenLastCalledWith({ headerShown: false });
+  expect(viewport()).toHaveStyle({ paddingTop: 44 });
+  expect(screen.getByTestId("location-address-input")).toBe(input);
   expect(screen.queryByRole("button", { name: "Confirm Location" })).toBeNull();
-  await search();
+  const result = await search();
+  let listViewport = result.parent;
+  while (listViewport && StyleSheet.flatten(listViewport.props.style)?.overflow !== "hidden")
+    listViewport = listViewport.parent;
+  expect(listViewport).not.toBeNull();
+  expect(viewport()).toHaveStyle({ paddingTop: 44 });
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(searchNavigation.setOptions).toHaveBeenLastCalledWith({ headerShown: true });
+  expect(viewport()).toHaveStyle({ paddingTop: 0 });
   expect(screen.getByTestId("location-address-input")).toBe(input);
   expect(input).toHaveDisplayValue("");
   expect(screen.queryByTestId("address-result-0")).toBeNull();

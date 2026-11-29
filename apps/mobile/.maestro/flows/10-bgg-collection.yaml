@@ -48,6 +48,9 @@ tags: [ci, bgg]
 - assertVisible:
     id: "location-address-input"
     focused: true
+- assertVisible:
+    id: "location-picker-viewport"
+- takeScreenshot: location-search-safe-area
 - assertNotVisible:
     id: "favorite-location-select"
 - tapOn: "^Back$"

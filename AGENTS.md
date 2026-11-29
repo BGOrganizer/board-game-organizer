@@ -216,7 +216,7 @@ Report unavailable kernel limits separately from the application limits actually
   Use the same ordering control for History, Event-detail Tables and BGG collection and picker lists.
   BGG collection and game picker chips appear only in header search. Back restores default sources
   and clears the text while preserving the selected order. The location picker restores the previous
-  address selection when search is canceled.
+  address selection when search is canceled. Keep the native search viewport below the system bars.
   See the [list contract](docs/groups-events-tables.md#results-lists-and-transport).
 - Reuse Group, Event and Table card indicators in lists and details. Group roles use a neutral
   ID-card trigger with the colored role icon inside. Public Group review uses a danger-soft

@@ -197,7 +197,7 @@ row range changes. Popups and selects keep bounded internal scrolling.
 Group, Event, game collection and picker filters use compact chips with full-size touch targets.
 In the collection and game picker, search takes over the screen header and reveals the chips. The
 shared ordering control stays visible with six BGG criteria. The location picker uses the same
-header search and restores the prior address selection on Back.
+header search within the native safe area and restores the prior address selection on Back.
 Native Query data persists in an account/API-scoped encrypted cache; restoration does not grant authentication
 or permission. Native cache retention, build requirements and implementation rules live in
 [the development reference](docs/development.md#native-cache-and-builds) and

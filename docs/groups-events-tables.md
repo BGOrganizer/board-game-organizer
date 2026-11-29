@@ -199,13 +199,12 @@ Event, Table and result only. See [Community visibility](community.md) and
   distinct semantic surfaces. Review uses textual-month dates in the selected locale; PUBLIC Group
   schedules appear on one date · start · end line. The organizer has no automatic playing seat.
   Nothing is written before final confirmation.
-- Native location picking preserves map → name → favorites → address-search order. Address focus
-  uses the local measured scroll owner and keyboard geometry; it never hides/removes the map/GPS,
-  name, favorites or confirmation from layout, touch or accessibility. Map identity, dimensions,
-  camera and entered values remain stable. One-tap result selection retains its keyboard/selection
-  behavior without a search-only layout mode. Licensed MapTiler/OSM credits remain visible. Existing
-  camera/activity guards, iOS navigation-header accommodation, Android resize behavior,
-  four-character/300-ms search, verified addresses, canonical favorites and native Back remain.
+- Native location picking shows map → name → favorites → address search in the normal form.
+  Focusing the address opens search within a viewport below the system bars. Results scroll inside
+  that viewport and the focused address field uses the header placement. Back and one-tap selection
+  restore the same map and form with stable camera and draft values. The form shows licensed
+  MapTiler/OSM credits and uses verified addresses, canonical favorites and 300-ms search with a
+  four-character minimum.
 - Date options may store their own `startTime`; historical options without it inherit the Event's
   common clock. Times are local to the venue selected by agreement. The API derives IANA zones from
   verified coordinates and rejects clocks invalid at any proposed venue, never guessing a zone from
