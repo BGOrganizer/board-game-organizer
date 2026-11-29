@@ -117,3 +117,18 @@ tags: [manual, profile, bgg]
     timeout: 120000
 - assertVisible: ${output.collection.later}
 - takeScreenshot: profile-collection-paged-personal-ratings
+- scrollUntilVisible:
+    element:
+      id: profile-collection-filter
+    direction: UP
+    timeout: 30000
+- assertVisible:
+    id: list-sort-direction
+- tapOn: "^(Back|Indietro)$"
+- assertNotVisible:
+    id: list-filter-wishlist
+- scrollUntilVisible:
+    element:
+      id: list-sort-direction
+    direction: DOWN
+    timeout: 30000

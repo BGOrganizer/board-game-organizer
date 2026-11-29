@@ -257,6 +257,7 @@ it.each([false, true])(
       );
       const statistics = row.getByRole("button", { name: /Game statistics: @grace/ });
       expect(statistics).toHaveAttribute("aria-expanded", "false");
+      expect(statistics).toHaveClass("py-0", "pe-0");
       expect(position.closest(".ps-4")).toHaveClass("py-3", "pe-3");
       for (const label of ["Played", "Wins", "ND"]) expect(row.queryByText(label)).toBeNull();
       fireEvent.click(statistics);

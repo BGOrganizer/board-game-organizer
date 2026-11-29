@@ -45,7 +45,7 @@ export function EventFinalResults({
                   <Dices aria-hidden className="size-4" />
                 </Avatar.Fallback>
               </Avatar>
-              <div className="absolute -end-4 -bottom-4 z-10">{renderGameMetadata(game)}</div>
+              <div className="absolute -end-5 -bottom-5 z-10">{renderGameMetadata(game)}</div>
             </div>
           }
         />

@@ -363,9 +363,11 @@ Event, Table and result only. See [Community visibility](community.md) and
   warning Trophy, and each winner on a separate row. Missing
   mirror identities are disclosed, never fabricated from display names. The Results tab keeps its
   position badge, ordering and scores without repeating the position below the username.
-  The Event status popover groups date/time and venue under separate labels. On Table cards, the
-  schedule, venue and game popovers appear while confirmed. Planning proposals remain in the
-  detail voting sections.
+  The Event status popover groups date/time and venue under separate labels. Confirmed Table list
+  and detail cards offer the selected game in the dice popover. The Table schedule in Details
+  shows the confirmed date and time. The associated Event status popover shows the venue.
+  Proposed date, location and game sections appear only in planning, even when proposal records
+  remain stored after confirmation or termination.
   Games reuse existing approved metadata, never pending proposals, mutations or per-card detail requests.
   Summary data is projected by the authorized API for lists and details; restricted personal/shared-result
   responses retain only their permitted Tables. Popovers retain bounded presentation and platform-owned
@@ -836,7 +838,16 @@ failures remain observable, stale confirmations remain cancelable, and no propos
 attention. Assess authenticated web/native runtime acceptance with the
 [verification requirements](verification-and-acceptance.md), separately from source/unit checks.
 
+The game picker uses header search and shows collection-source chips only while search is open.
+The shared ordering row is always available with name, BGG rank, BGG rating, duration, difficulty
+and publication year. Ordering applies before paging the selected collection sources or catalog.
+Search Back restores the default sources and empty text while keeping the selected order.
+
 ## Location time zones
+
+In the location picker, focusing the address opens header search with matches below the field.
+Back restores the map, form and previous verified selection. Choosing a match restores the form
+with the new verified address.
 
 The API uses the offline [geo-tz](https://github.com/evansiroky/node-geo-tz) geographic lookup on
 server-verified coordinates; it does not infer offsets from longitude or the device clock.

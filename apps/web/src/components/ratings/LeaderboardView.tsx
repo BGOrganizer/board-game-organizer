@@ -343,7 +343,7 @@ export function LeaderboardView({
                                     <div className="flex items-center gap-1 py-3 pe-3 ps-4">
                                       {identity(player)}
                                       <Accordion.Heading className="shrink-0">
-                                        <Accordion.Trigger className="min-h-11 gap-1.5 ps-2">
+                                        <Accordion.Trigger className="min-h-11 gap-1.5 py-0 pe-0 ps-2">
                                           <span className="sr-only">
                                             {t`Game statistics`}:{" "}
                                             {formatUsername(

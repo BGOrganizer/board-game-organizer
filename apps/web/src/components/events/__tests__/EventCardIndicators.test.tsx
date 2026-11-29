@@ -32,9 +32,6 @@ vi.mock("@/components/common/ui/HelpPopover", () => ({
     </section>
   ),
 }));
-vi.mock("../EventTableSchedulePopover", () => ({
-  EventTableSchedulePopover: ({ kind }: { kind: string }) => <span>{`table-${kind}`}</span>,
-}));
 vi.mock("../EventTableGamesPopover", () => ({ EventTableGamesPopover: () => <span>games</span> }));
 
 const tableSummary = (patch: Partial<TableCardSummary> = {}): TableCardSummary => ({
@@ -395,7 +392,7 @@ it.each(["player", "duty", "observer"] as const)(
     expect(screen.getByRole("button", { name: "Confirmed" }).parentElement?.dataset.tone).toBe(
       role === "player" ? "success" : role === "duty" ? "accent" : "muted",
     );
-    expect(screen.getByText("table-dates")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /^Dates and times:|^Locations:/ })).toBeNull();
     expect(screen.getByText("games")).not.toBeNull();
   },
 );
@@ -415,8 +412,8 @@ it.each([true, false])("shows the finished Table description, loaded=%s", (loade
   expect(loaded ? screen.getByText("@winner") : screen.getByLabelText("Loading…")).not.toBeNull();
   expect(screen.queryByText("Winner") !== null).toBe(loaded);
   expect(screen.queryByText("Minimum players")).toBeNull();
-  for (const control of ["table-dates", "table-locations", "games"])
-    expect(screen.queryByText(control)).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Dates and times:|^Locations:/ })).toBeNull();
+  expect(screen.queryByText("games")).toBeNull();
 });
 
 it("lists tied winners on separate rows beneath a warning trophy in a finished Table popover", () => {

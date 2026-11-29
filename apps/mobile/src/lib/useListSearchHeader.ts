@@ -6,15 +6,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export function useListSearchHeader<Row>(
   reset: () => void,
   onActiveChange?: (active: boolean) => void,
+  scrollSectionToStart?: () => void,
 ) {
   const navigation = useNavigation();
   const { top } = useSafeAreaInsets();
   const listRef = useRef<FlatList<Row>>(null);
   const [active, setActive] = useState(false);
-  const scrollToStart = useCallback(
-    () => listRef.current?.scrollToOffset({ offset: 0, animated: false }),
-    [],
-  );
+  const scrollToStart = useCallback(() => {
+    if (scrollSectionToStart) scrollSectionToStart();
+    else listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [scrollSectionToStart]);
   const open = useCallback(() => setActive(true), []);
   const close = useCallback(() => {
     Keyboard.dismiss();

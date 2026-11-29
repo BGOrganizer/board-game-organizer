@@ -115,7 +115,7 @@ export function EventTableResults({
                     </Avatar>
                     <View
                       pointerEvents="box-none"
-                      style={{ position: "absolute", end: -16, bottom: -16, zIndex: 2 }}
+                      style={{ position: "absolute", end: -20, bottom: -20, zIndex: 2 }}
                     >
                       <GameCatalogMetadata game={game} name={game.name} visible />
                     </View>

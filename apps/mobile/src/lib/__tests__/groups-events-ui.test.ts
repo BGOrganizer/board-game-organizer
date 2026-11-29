@@ -102,7 +102,6 @@ it("keeps Table identity over the image and shares all compact controls with lis
     "table.minPlayers",
     "table.maxPlayers",
     't("Rating enabled")',
-    "<EventTableSchedulePopover",
     "<EventTableGamesPopover",
   ])
     expect(indicators).toContain(token);

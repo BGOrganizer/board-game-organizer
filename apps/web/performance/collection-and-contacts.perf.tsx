@@ -269,6 +269,7 @@ test(collectionScenario, async () => {
       fireEvent.scroll(window);
       expect(await screen.findByText("Collection game 3", { exact: true })).toBeVisible();
       expect(client.getQueryData(collectionKey())).toBe(collectionPages);
+      fireEvent.focus(screen.getByRole("searchbox", { name: "Filter collection" }));
       fireEvent.click(screen.getByRole("button", { name: "Expansions" }));
       expect(screen.getByRole("button", { name: "Expansions" })).toHaveAttribute(
         "aria-pressed",

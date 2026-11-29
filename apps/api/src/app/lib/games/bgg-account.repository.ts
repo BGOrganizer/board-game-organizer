@@ -8,21 +8,23 @@ import type {
   BggIdentity,
   BoardGame,
 } from "@board-game-organizer/schemas";
-import type { ClientSession, Db, Filter } from "mongodb";
+import type { ClientSession, Db, Document, Filter } from "mongodb";
 import { z } from "zod";
 import { CommunityError } from "@/app/lib/community.error";
 import { COLLECTIONS } from "@/app/lib/db";
 import { gameThumbnail, hydrateGames } from "./bgg";
 import { parseBggCollection } from "./bgg-collection";
+import { bggGameSortDirection, bggNumericAfter, bggNumericSortKeys } from "./bgg-game-sort";
 
-const collectionCursor = z
-  .object({
-    snapshot: z.string(),
-    name: z.string().min(1).max(1000),
-    gameId: z.number().int().positive(),
-    scope: z.string(),
-  })
-  .strict();
+const cursorFields = {
+  snapshot: z.string(),
+  gameId: z.number().int().positive(),
+  scope: z.string(),
+};
+const collectionCursor = z.union([
+  z.strictObject({ ...cursorFields, name: z.string().min(1).max(1000) }),
+  z.strictObject({ ...cursorFields, value: z.number().nullable() }),
+]);
 
 export class BggAccountRepository {
   constructor(private db: Db) {}
@@ -230,6 +232,8 @@ export class BggAccountRepository {
     if (!account.active) throw new CommunityError(404, "BGG_COLLECTION_UNAVAILABLE");
     if (account.active.snapshot !== input.snapshot)
       throw new CommunityError(409, "BGG_COLLECTION_CHANGED");
+    const sort = input.sort ?? "name";
+    const direction = bggGameSortDirection(input.direction);
     const scope = JSON.stringify([
       userId,
       viewerId,
@@ -237,6 +241,7 @@ export class BggAccountRepository {
       input.types ?? "all",
       input.wishlist ?? "false",
       input.commonSnapshot ?? null,
+      ...(sort !== "name" || direction !== 1 ? [sort, direction] : []),
     ]);
     if (
       input.commonSnapshot &&
@@ -254,7 +259,8 @@ export class BggAccountRepository {
       }
       if (cursor.snapshot !== input.snapshot)
         throw new CommunityError(409, "BGG_COLLECTION_CHANGED");
-      if (cursor.scope !== scope) throw new CommunityError(400, "INVALID_CURSOR");
+      if (cursor.scope !== scope || "name" in cursor !== (sort === "name"))
+        throw new CommunityError(400, "INVALID_CURSOR");
     }
     const escaped = input.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const conditions: Filter<BggCollectionGame>[] = [{ userId, snapshot: input.snapshot }];
@@ -274,47 +280,59 @@ export class BggAccountRepository {
           },
         ],
       });
-    if (cursor)
+    const comparison = direction === 1 ? "$gt" : "$lt";
+    if (cursor && "name" in cursor)
       conditions.push({
         $or: [
-          { name: { $gt: cursor.name } },
-          { name: cursor.name, gameId: { $gt: cursor.gameId } },
+          { name: { [comparison]: cursor.name } },
+          { name: cursor.name, gameId: { [comparison]: cursor.gameId } },
         ],
       });
     const match = { $and: conditions };
-    const rows = input.commonSnapshot
-      ? await this.collection
-          .aggregate<BggCollectionGame>([
-            { $match: match },
-            {
-              $lookup: {
-                from: COLLECTIONS.BGG_COLLECTION_GAMES,
-                let: { gameId: "$gameId" },
-                pipeline: [
-                  {
-                    $match: {
-                      userId: viewerId,
-                      snapshot: input.commonSnapshot,
-                      $expr: { $eq: ["$gameId", "$$gameId"] },
-                    },
-                  },
-                  { $limit: 1 },
-                  { $project: { _id: 1 } },
-                ],
-                as: "commonGame",
+    const nameOrder = { name: direction, gameId: direction } as const;
+    const pipeline: Document[] = [{ $match: match }];
+    if (input.commonSnapshot)
+      pipeline.push(
+        {
+          $lookup: {
+            from: COLLECTIONS.BGG_COLLECTION_GAMES,
+            let: { gameId: "$gameId" },
+            pipeline: [
+              {
+                $match: {
+                  userId: viewerId,
+                  snapshot: input.commonSnapshot,
+                  $expr: { $eq: ["$gameId", "$$gameId"] },
+                },
               },
-            },
-            { $match: { "commonGame.0": { $exists: true } } },
-            { $unset: "commonGame" },
-            { $sort: { name: 1, gameId: 1 } },
-            { $limit: input.limit + 1 },
-          ])
-          .toArray()
-      : await this.collection
-          .find(match)
-          .sort({ name: 1, gameId: 1 })
-          .limit(input.limit + 1)
-          .toArray();
+              { $limit: 1 },
+              { $project: { _id: 1 } },
+            ],
+            as: "commonGame",
+          },
+        },
+        { $match: { "commonGame.0": { $exists: true } } },
+        { $unset: "commonGame" },
+      );
+    if (sort === "name") pipeline.push({ $sort: nameOrder });
+    else {
+      pipeline.push(...bggNumericSortKeys(sort, { id: "gameId", year: "year", collection: true }));
+      if (cursor && "value" in cursor) pipeline.push(bggNumericAfter(cursor, direction, "gameId"));
+      pipeline.push({ $sort: { _sortMissing: 1, _sortValue: direction, gameId: 1 } });
+    }
+    const rows: (BggCollectionGame & { _sortValue?: number | null })[] =
+      input.commonSnapshot || sort !== "name"
+        ? await this.collection
+            .aggregate<BggCollectionGame & { _sortValue?: number | null }>([
+              ...pipeline,
+              { $limit: input.limit + 1 },
+            ])
+            .toArray()
+        : await this.collection
+            .find(match)
+            .sort(nameOrder)
+            .limit(input.limit + 1)
+            .toArray();
     const visible = rows.slice(0, input.limit);
     const catalog = visible.length
       ? await this.db
@@ -340,6 +358,7 @@ export class BggAccountRepository {
       (input.commonSnapshot && (await this.get(viewerId)).active?.snapshot !== input.commonSnapshot)
     )
       throw new CommunityError(409, "BGG_COLLECTION_CHANGED");
+    const last = visible.at(-1);
     return {
       snapshot: input.snapshot,
       counts: account.active.counts ?? null,
@@ -373,13 +392,13 @@ export class BggAccountRepository {
         };
       }),
       nextCursor:
-        rows.length > input.limit
+        last && rows.length > input.limit
           ? Buffer.from(
               JSON.stringify({
                 snapshot: input.snapshot,
                 scope,
-                name: visible[visible.length - 1].name,
-                gameId: visible[visible.length - 1].gameId,
+                ...(sort === "name" ? { name: last.name } : { value: last._sortValue ?? null }),
+                gameId: last.gameId,
               }),
             ).toString("base64url")
           : null,

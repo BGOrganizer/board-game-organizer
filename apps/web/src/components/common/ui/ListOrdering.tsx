@@ -1,12 +1,25 @@
 "use client";
 
-import type { HistoryTableListSortField, RecordListOrder } from "@board-game-organizer/schemas";
+import type {
+  BggGameSortField,
+  HistoryTableListSortField,
+  RecordListOrder,
+} from "@board-game-organizer/schemas";
 import { Button, Dropdown, Label } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { ArrowDown, ArrowUp, CalendarDays, ListOrdered, UsersRound } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  CalendarDays,
+  Clock,
+  Gauge,
+  ListOrdered,
+  Star,
+  UsersRound,
+} from "lucide-react";
 import { memo, useState } from "react";
 
-function ListOrderingControl<Field extends HistoryTableListSortField>({
+function ListOrderingControl<Field extends HistoryTableListSortField | BggGameSortField>({
   order: { sort, direction },
   onChange,
   fields: availableFields,
@@ -21,6 +34,11 @@ function ListOrderingControl<Field extends HistoryTableListSortField>({
     name: { label: t`Name`, Icon: ListOrdered },
     date: { label: t`Date`, Icon: CalendarDays },
     participants: { label: t`Number of players`, Icon: UsersRound },
+    rank: { label: t`BGG rank`, Icon: ListOrdered },
+    rating: { label: t`Average BGG rating`, Icon: Star },
+    duration: { label: t`Duration`, Icon: Clock },
+    difficulty: { label: t`Difficulty`, Icon: Gauge },
+    year: { label: t`Publication year`, Icon: CalendarDays },
   };
   const { label, Icon } = fields[sort];
   const DirectionIcon = direction === "asc" ? ArrowUp : ArrowDown;

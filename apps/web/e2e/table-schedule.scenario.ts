@@ -71,6 +71,21 @@ for (const width of [390, 1280])
         await expect(region).toHaveCount(0);
         continue;
       }
+      await expect(
+        page.getByRole("button", {
+          name: locale === "it" ? /^(Date e Orari|Luoghi):/ : /^(Dates and times|Locations):/,
+        }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("button", {
+          name: locale === "it" ? /^Giochi da tavolo:/ : /^Board games:/,
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", {
+          name: locale === "it" ? "Giochi Proposti" : "Proposed games",
+        }),
+      ).toHaveCount(0);
       const key = kind as "PUBLIC" | "PRIVATE";
       await expect(region).toBeVisible();
       await expect(region.getByText(dates[key], { exact: true })).toBeVisible();

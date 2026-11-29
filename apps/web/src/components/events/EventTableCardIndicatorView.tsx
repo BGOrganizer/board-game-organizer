@@ -33,7 +33,6 @@ import { useTableTitle } from "@/lib/useTableTitle";
 import { EventCardTableSummaries } from "./EventCardTableSummaries";
 import { EventRolePopover } from "./EventRolePopover";
 import { EventTableRatingInfo } from "./EventTableRatingInfo";
-import { EventTableSchedulePopover } from "./EventTableSchedulePopover";
 
 function FinishedTableStatus({ winners }: { winners?: TableCardSummary["winners"] }) {
   const { t } = useLingui();
@@ -178,13 +177,9 @@ export function EventTableCardIndicatorView({
           )}
         </div>
       </HelpPopover>
-      {table.eventStatus === "CONFIRMED" && table.confirmed ? (
-        <>
-          <EventTableSchedulePopover table={table} kind="locations" />
-          <EventTableSchedulePopover table={table} kind="dates" />
-          {renderGames({ games: tableCardGames(table), name: getTableTitle(table) })}
-        </>
-      ) : null}
+      {table.eventStatus === "CONFIRMED" && table.confirmed
+        ? renderGames({ games: tableCardGames(table), name: getTableTitle(table) })
+        : null}
     </>
   );
 }

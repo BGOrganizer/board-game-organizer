@@ -228,6 +228,29 @@ it.each(["date", "location", "game"] as const)(
   },
 );
 
+it.each(["CONFIRMED", "TERMINATED"] as const)(
+  "hides proposal headings and cached rows after the event becomes %s",
+  async (status) => {
+    const categories = [
+      ["date", "Proposed dates/times"],
+      ["location", "Proposed locations"],
+      ["game", "Proposed games"],
+    ] as const;
+    for (const [kind, heading] of categories) {
+      const saved = proposal(kind);
+      client.setQueryData(pageKey(kind), page([saved]));
+      const view = await render(
+        <Fixture kind={kind} event={allowedEvent({ status })} table={allowedTable()} />,
+      );
+      expect(screen.queryByText(heading)).toBeNull();
+      expect(screen.queryByTestId(`event-proposal-${saved.id}`)).toBeNull();
+      expect(screen.queryByText("No proposals")).toBeNull();
+      await view.unmount();
+    }
+    expect(reads).toHaveLength(0);
+  },
+);
+
 it.each(["date", "location", "game"] as const)(
   "renders and reviews the actual %s proposal without conflating the action with consent",
   async (kind) => {

@@ -64,8 +64,10 @@ Main navigation is **History / Events / Groups / Community / Contacts**:
 > [verification requirements](docs/verification-and-acceptance.md).
 
 Group event lists can be sorted by name or game date. An event’s Tables tab supports title search and
-sorting by game name or seated players. Game covers show the BoardGameGeek details badge in table
-votes and finished results.
+sorting by game name or seated players. Game covers show the BoardGameGeek details badge in the
+lower-right corner, including in table votes and finished results. Confirmed table cards show the
+chosen game in the dice popover. Date, time and venue stay in the table's schedule. Proposal sections
+are shown during planning.
 
 ## Get started
 
@@ -192,7 +194,10 @@ Web pages scroll as documents beneath the persistent main navigation. Secondary-
 and contextual actions share a page toolbar; game collections and pickers retain windowed rendering
 without their own scrolling viewport. Web lists commit viewport-driven updates when the visible
 row range changes. Popups and selects keep bounded internal scrolling.
-Group, Event and game collection filters use compact, reusable chips with full-size touch targets.
+Group, Event, game collection and picker filters use compact chips with full-size touch targets.
+In the collection and game picker, search takes over the screen header and reveals the chips. The
+shared ordering control stays visible with six BGG criteria. The location picker uses the same
+header search and restores the prior address selection on Back.
 Native Query data persists in an account/API-scoped encrypted cache; restoration does not grant authentication
 or permission. Native cache retention, build requirements and implementation rules live in
 [the development reference](docs/development.md#native-cache-and-builds) and

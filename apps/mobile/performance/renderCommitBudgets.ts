@@ -30,7 +30,8 @@ export const renderCommitBudgets: Readonly<Record<string, number>> = {
   "actual native rendering — WizardSteps: progress state": 1,
   "actual Profile: a denied authoritative refresh evicts visited private Collection content while logout remains available": 8,
   "actual Profile: authoritative profile and BGG publication receipts refresh retained panels and evict the old Collection draft": 23,
-  "actual Profile: cached Activity Player Collection entry and reentry preserve independent drafts without HTTP": 65,
+  // Includes opening and closing the Collection header search.
+  "actual Profile: cached Activity Player Collection entry and reentry preserve independent drafts without HTTP": 70,
   "actual resource rendering — EventCard: planning event information and navigation — first layout and native artwork preparation": 8,
   "actual resource rendering — EventCard: planning event information and navigation — initial static frame": 5,
   "actual resource rendering — EventDetailsCard: detail artwork and privacy information — first layout and native artwork preparation": 10,

@@ -532,11 +532,11 @@ it("shows confirmed personal table counts and reconciles current names without r
   );
   expect(screen.getByText("Demonstrator: Current guide")).toBeVisible();
   expect(
-    screen.getByRole("button", {
-      name: "Dates and times: Chess",
-      includeHiddenElements: true,
-    }),
-  ).toBeTruthy();
+    screen.queryByRole("button", { name: "Dates and times: Chess", includeHiddenElements: true }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Locations: Chess", includeHiddenElements: true }),
+  ).toBeNull();
   expect(
     screen.getByRole("button", { name: "Board games: Chess", includeHiddenElements: true }),
   ).toBeTruthy();

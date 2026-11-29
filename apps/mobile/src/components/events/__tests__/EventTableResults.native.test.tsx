@@ -7,7 +7,7 @@ import { tableLeaderboardQuery } from "@board-game-organizer/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import type { ComponentProps } from "react";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ListActivityContext } from "@/lib/listActivity";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
@@ -205,6 +205,11 @@ it("renders immutable completed standings from their frozen profiles without cal
   expect(within(header).getByRole("heading", { name: "Chess" })).toBeVisible();
   const badge = within(header).getByRole("button", { name: "Game information: Chess" });
   expect(badge).toHaveStyle({ width: 22, height: 22 });
+  let anchor = badge.parent;
+  while (anchor && StyleSheet.flatten(anchor.props.style)?.end === undefined) {
+    anchor = anchor.parent;
+  }
+  expect(anchor).toHaveStyle({ position: "absolute", end: -20, bottom: -20 });
   await pressMeasuredPopover(badge);
   expect(screen.getByText("BGG rating:")).toBeVisible();
   expect(screen.getByText("7.30")).toBeVisible();

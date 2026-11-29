@@ -1,8 +1,18 @@
-import type { BggSearchItem, BggThingResponse, PlayerPoll } from "@board-game-organizer/schemas";
+import type {
+  BggGameOrder,
+  BggSearchItem,
+  BggThingResponse,
+  PlayerPoll,
+} from "@board-game-organizer/schemas";
 import { DOMParser } from "@xmldom/xmldom";
 import type { Db } from "mongodb";
 import { COLLECTIONS } from "@/app/lib/db";
-
+import {
+  type BggNumericCursor,
+  bggGameSortDirection,
+  bggNumericAfter,
+  bggNumericSortKeys,
+} from "./bgg-game-sort";
 import { parsePlayerPoll } from "./bgg-player-poll";
 
 type GameRow = {
@@ -246,6 +256,38 @@ export async function hydrateGames(db: Db, games: GameRow[], durations = false):
   }
 }
 
+const catalogProjection = {
+  _id: 0,
+  id: 1,
+  name: 1,
+  yearPublished: 1,
+  bayesAverage: 1,
+  average: 1,
+  rank: 1,
+  image: 1,
+  imageCheckedAt: 1,
+  minPlayers: 1,
+  maxPlayers: 1,
+  playerCountsCheckedAt: 1,
+  minPlayMinutes: 1,
+  maxPlayMinutes: 1,
+  durationCheckedAt: 1,
+  suggestedPlayers: 1,
+  averageWeight: 1,
+  weightCheckedAt: 1,
+  categories: 1,
+  categoriesCheckedAt: 1,
+  metadataAttemptedAt: 1,
+};
+
+function catalogSearchMatch(query: string, excludeIds: readonly number[]) {
+  return {
+    name: { $regex: `^${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, $options: "i" },
+    isExpansion: false,
+    ...(excludeIds.length ? { id: { $nin: excludeIds } } : {}),
+  };
+}
+
 /** Search and game details always read the local catalog, with best-effort cover enrichment. */
 export async function searchGames(
   db: Db,
@@ -253,47 +295,45 @@ export async function searchGames(
   skip = 0,
   limit = 25,
   excludeIds: readonly number[] = [],
+  order?: Pick<BggGameOrder, "direction">,
 ): Promise<BggSearchItem[]> {
+  const direction = bggGameSortDirection(order?.direction);
   const rows = await db
     .collection<GameRow>(COLLECTIONS.BOARD_GAMES)
-    .find(
-      {
-        name: { $regex: `^${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, $options: "i" },
-        isExpansion: false,
-        ...(excludeIds.length ? { id: { $nin: excludeIds } } : {}),
-      },
-      {
-        projection: {
-          _id: 0,
-          id: 1,
-          name: 1,
-          yearPublished: 1,
-          bayesAverage: 1,
-          average: 1,
-          rank: 1,
-          image: 1,
-          imageCheckedAt: 1,
-          minPlayers: 1,
-          maxPlayers: 1,
-          playerCountsCheckedAt: 1,
-          minPlayMinutes: 1,
-          maxPlayMinutes: 1,
-          durationCheckedAt: 1,
-          suggestedPlayers: 1,
-          averageWeight: 1,
-          weightCheckedAt: 1,
-          categories: 1,
-          categoriesCheckedAt: 1,
-          metadataAttemptedAt: 1,
-        },
-      },
-    )
-    .sort({ name: 1, id: 1 })
+    .find(catalogSearchMatch(query, excludeIds), { projection: catalogProjection })
+    .sort({ name: direction, id: direction })
     .skip(skip)
     .limit(limit)
     .toArray();
   await hydrateGames(db, rows, true);
   return rows.map(toBggSearchItem);
+}
+
+export async function searchGamesByMetadata(
+  db: Db,
+  query: string,
+  limit: number,
+  excludeIds: readonly number[],
+  sort: Exclude<BggGameOrder["sort"], "name">,
+  direction: 1 | -1,
+  after?: BggNumericCursor,
+) {
+  const rows = await db
+    .collection<GameRow>(COLLECTIONS.BOARD_GAMES)
+    .aggregate<GameRow & { _sortValue: number | null }>([
+      { $match: catalogSearchMatch(query, excludeIds) },
+      ...bggNumericSortKeys(sort, { id: "id", year: "yearPublished", collection: false }),
+      ...(after ? [bggNumericAfter(after, direction, "id")] : []),
+      { $sort: { _sortMissing: 1, _sortValue: direction, id: 1 } },
+      { $limit: limit + 1 },
+      { $project: { ...catalogProjection, _sortValue: 1 } },
+    ])
+    .toArray();
+  const visible = rows.slice(0, limit);
+  const last = visible.at(-1);
+  const next = last && rows.length > limit ? { value: last._sortValue, gameId: last.id } : null;
+  await hydrateGames(db, visible, true);
+  return { items: visible.map(toBggSearchItem), next };
 }
 
 function toBggSearchItem(row: GameRow): BggSearchItem {

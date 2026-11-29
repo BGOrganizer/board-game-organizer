@@ -7936,3 +7936,12 @@ msgstr "Cerca utenti BGO per nome, cognome, email o username, anche se non sono 
 
 msgid "People already in Connections or Requests appear in those tabs."
 msgstr "Chi è già tra le connessioni o ha una richiesta in attesa compare nel relativo tab."
+
+msgid "BGG rank"
+msgstr "Posizione BGG"
+
+msgid "Publication year"
+msgstr "Anno di pubblicazione"
+
+msgid "Average BGG rating"
+msgstr "Voto BGG"

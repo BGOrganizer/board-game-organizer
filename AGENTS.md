@@ -213,13 +213,18 @@ Report unavailable kernel limits separately from the application limits actually
   and its native or coarse-pointer touch target at least 44 px.
 - Use `ListOrdering` for the name/date selector and direction action in Group and Event lists.
   Apply role and ordering parameters before source pagination, and scope the cache key to both.
+  Use the same ordering control for History, Event-detail Tables and BGG collection and picker lists.
+  BGG collection and game picker chips appear only in header search. Back restores default sources
+  and clears the text while preserving the selected order. The location picker restores the previous
+  address selection when search is canceled.
   See the [list contract](docs/groups-events-tables.md#results-lists-and-transport).
 - Reuse Group, Event and Table card indicators in lists and details. Group roles use a neutral
   ID-card trigger with the colored role icon inside. Public Group review uses a danger-soft
   exclamation for rejected edits and a solid danger X for a rejected first approval.
   The Event status popover shows the chosen schedule and venue, and lists the viewer's confirmed
-  seats and demonstrations while confirmed. Confirmed Tables retain their schedule, venue and game
-  popovers. The finished Table flag lists winners one per row.
+  seats and demonstrations while confirmed. Confirmed Table cards show the selected game popover,
+  and Table Details retains the schedule. The finished Table flag lists winners one per row.
+  Proposed date, location and game sections are visible only in planning.
 - For every variable-length list, default to paginated data and virtualized rendering: use
   `FlatList` or `SectionList` on mobile and pagination (plus windowing when large) on web. Load
   further pages as the user scrolls; do not render an entire address book, search result set, or

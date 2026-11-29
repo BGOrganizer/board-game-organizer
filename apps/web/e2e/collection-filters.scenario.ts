@@ -160,7 +160,11 @@ for (const width of [390, 1280])
     expect(
       Math.max(...cards.map((b) => b!.height)) - Math.min(...cards.map((b) => b!.height)),
     ).toBeLessThan(1);
+    const sort = panel.getByRole("button", { name: it ? "Ordina per Nome" : "Sort by Name" });
+    await expect(sort).toBeVisible();
+    await expect(button(l.expansions)).toHaveCount(0);
     await input.fill(p.emptyQuery);
+    await expect(sort).toBeVisible();
     await expect(panel.getByText(l.empty, { exact: true })).toBeVisible();
     await input.blur();
     await expect(input).toHaveValue(p.emptyQuery);
@@ -266,6 +270,10 @@ for (const width of [390, 1280])
     } else await expect(button(l.common)).toBeDisabled();
     const noSync = await read<ProfileView>(page, `profiles/${p.unsyncedId}`);
     if (noSync.collection) throw new Error("Unsynchronized subject fixture required");
+    await panel.getByRole("button", { name: it ? "Indietro" : "Back", exact: true }).click();
+    await expect(input).toBeEmpty();
+    await expect(button(l.expansions)).toHaveCount(0);
+    await expect(sort).toBeVisible();
     await page.goto(`/profiles/${p.unsyncedId}`);
     await expect(page.getByText(p.unsyncedName, { exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: l.collection, exact: true })).toHaveCount(0);

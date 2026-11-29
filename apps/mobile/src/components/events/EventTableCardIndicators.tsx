@@ -34,7 +34,6 @@ import { EventCardTableSummaries } from "./EventCardTableSummaries";
 import { EventRolePopover } from "./EventRolePopover";
 import { EventTableGamesPopover } from "./EventTableGamesPopover";
 import { EventTableRatingInfo } from "./EventTableRatingInfo";
-import { EventTableSchedulePopover } from "./EventTableSchedulePopover";
 
 function FinishedTableStatus({ winners }: { winners?: TableCardSummary["winners"] }) {
   const t = useT();
@@ -203,11 +202,7 @@ export const EventTableCardIndicators = memo(function EventTableCardIndicators({
         </View>
       </HelpPopover>
       {table.eventStatus === "CONFIRMED" && table.confirmed ? (
-        <>
-          <EventTableSchedulePopover table={table} kind="locations" />
-          <EventTableSchedulePopover table={table} kind="dates" />
-          <EventTableGamesPopover games={tableCardGames(table)} name={title} />
-        </>
+        <EventTableGamesPopover games={tableCardGames(table)} name={title} />
       ) : null}
     </>
   );

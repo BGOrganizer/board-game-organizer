@@ -1,4 +1,10 @@
-import type { BggCollectionCounts, BggCollectionItem } from "@board-game-organizer/schemas";
+import {
+  type BggCollectionCounts,
+  type BggCollectionItem,
+  type BggGameOrder,
+  bggGameDefaultOrder,
+  bggGameSortFields,
+} from "@board-game-organizer/schemas";
 import {
   bggCollectionQuery,
   communityAccessDenied,
@@ -16,16 +22,17 @@ import { useThemeColor } from "heroui-native/hooks";
 import { Skeleton } from "heroui-native/skeleton";
 import { Typography } from "heroui-native/text";
 import { Gamepad2, Heart, LibraryBig, Puzzle, UsersRound } from "lucide-react-native";
-import { memo, type ReactNode, useCallback, useMemo } from "react";
-import { View } from "react-native";
+import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { type SectionList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EmptyList } from "@/components/common/ui/EmptyList";
-import { FilterChips } from "@/components/common/ui/FilterChips";
 import { InputSectionList } from "@/components/common/ui/InputSectionList";
-import { SearchInput } from "@/components/common/ui/SearchInput";
+import { ListOrdering } from "@/components/common/ui/ListOrdering";
+import { ListSearch } from "@/components/common/ui/ListSearch";
 import { GameListCard } from "@/components/games/GameListCard";
 import { useT } from "@/lib/i18n";
 import { useCommunityApi } from "@/lib/useCommunityApi";
+import { useListSearchHeader } from "@/lib/useListSearchHeader";
 import { ProfileStats } from "./ProfileStats";
 
 const noExclusions = new Set<number>();
@@ -50,11 +57,19 @@ export function ProfileCollection({
     insets = useSafeAreaInsets();
   const other = subjectId !== o.userId;
   const filter = useBggCollectionFilters(viewerSnapshot);
+  const [order, setOrder] = useState<BggGameOrder>(bggGameDefaultOrder);
+  const list = useRef<SectionList<BggCollectionItem, { key: string }>>(null);
+  const scrollToStart = useCallback(
+    () => list.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false }),
+    [],
+  );
+  const headerSearch = useListSearchHeader(filter.reset, undefined, scrollToStart);
   const options = {
     ...o,
     snapshot,
     subjectId,
     query: filter.search,
+    order,
     types: filter.types,
     wishlist: filter.wishlist,
     commonSnapshot: other ? filter.commonSnapshot : undefined,
@@ -76,10 +91,11 @@ export function ProfileCollection({
   );
   return (
     <InputSectionList
+      ref={list}
       style={{ flex: 1 }}
       contentContainerStyle={{
         paddingHorizontal: 20,
-        paddingTop: 20,
+        paddingTop: headerSearch.active ? headerSearch.top + 8 : 20,
         paddingBottom: insets.bottom + 24,
         flexGrow: 1,
       }}
@@ -102,7 +118,7 @@ export function ProfileCollection({
       renderItem={renderItem}
       ItemSeparatorComponent={GameGap}
       ListHeaderComponent={
-        <View style={{ gap: 16, paddingBottom: 16 }}>
+        <View style={headerSearch.active ? { display: "none" } : { gap: 16, paddingBottom: 16 }}>
           {header}
           {q.isPending && !counts ? (
             <Skeleton style={{ width: "100%", height: 76, borderRadius: 12 }} />
@@ -133,15 +149,14 @@ export function ProfileCollection({
       }
       renderSectionHeader={() => (
         <View className="bg-background" style={{ gap: 8, paddingVertical: 8 }}>
-          <SearchInput
-            value={filter.query}
-            onChange={filter.setQuery}
+          <ListSearch
+            query={filter.query}
+            onQueryChange={filter.setQuery}
             label={t("Filter collection")}
             placeholder={t("Filter collection games")}
+            showSearchGuidance={false}
+            headerSearch={headerSearch}
             testID="profile-collection-filter"
-            maxLength={120}
-          />
-          <FilterChips
             selected={filter.selected}
             onToggle={filter.toggle}
             options={[
@@ -160,7 +175,8 @@ export function ProfileCollection({
                 : []),
             ]}
           />
-          {other && !viewerSnapshot ? (
+          <ListOrdering fields={bggGameSortFields} order={order} onChange={setOrder} />
+          {headerSearch.active && other && !viewerSnapshot ? (
             <Typography className="text-sm text-muted">
               {t("Synchronize your BGG collection to find games in common.")}
             </Typography>

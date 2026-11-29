@@ -109,8 +109,10 @@ export const LeaderboardPlayerCard = memo(function LeaderboardPlayerCard({
               testID="ranking-player-statistics-toggle"
               accessibilityLabel={`${name}, OpenSkill ${rating}`}
               accessibilityHint={t("Game statistics")}
+              className="px-0 py-0"
               style={{
-                minHeight: 48,
+                minHeight: 44,
+                padding: 0,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 6,

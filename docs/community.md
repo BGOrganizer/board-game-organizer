@@ -6,7 +6,8 @@ localized Coming soon placeholder.
 
 ## Global rankings
 
-Group and global standings share player-row spacing in the compact accordion and the desktop table.
+Group and global standings share player-row spacing. Compact accordion rows use the same
+outer padding as finished Table results, with no additional padding on the statistics trigger.
 
 The authenticated `GET /api/community/leaderboard` uses the same game selection, source pagination
 and sorting as Group Rankings. It returns eligible games when no game is selected and player rows

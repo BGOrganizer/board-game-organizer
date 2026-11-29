@@ -1,6 +1,10 @@
 "use client";
 
-import type { BggCollectionResponse } from "@board-game-organizer/schemas";
+import {
+  type BggCollectionResponse,
+  type BggGameOrder,
+  bggGameDefaultOrder,
+} from "@board-game-organizer/schemas";
 import { infiniteQueryOptions, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { CommunityApiError, communityRequest } from "../../community/communityApi";
@@ -12,6 +16,7 @@ export function bggCollectionQuery(options: {
   getToken: () => Promise<string | null>;
   protectionBypass?: string | null;
   snapshot?: string | null;
+  order?: BggGameOrder;
   query: string;
   subjectId?: string;
   types?: "all" | "games" | "expansions" | "none";
@@ -19,6 +24,8 @@ export function bggCollectionQuery(options: {
   commonSnapshot?: string;
 }) {
   const query = options.query.trim();
+  const { sort, direction } = options.order ?? bggGameDefaultOrder;
+  const ordered = sort !== "name" || direction !== "asc";
   return infiniteQueryOptions({
     queryKey: [
       "bgg-collection",
@@ -30,6 +37,7 @@ export function bggCollectionQuery(options: {
       options.types ?? "all",
       options.wishlist ?? false,
       options.commonSnapshot ?? null,
+      ...(ordered ? [sort, direction] : []),
     ] as const,
     enabled: Boolean(options.userId && options.snapshot),
     staleTime: 5 * 60_000,
@@ -48,6 +56,7 @@ export function bggCollectionQuery(options: {
         ...(options.commonSnapshot ? { commonSnapshot: options.commonSnapshot } : {}),
         snapshot: options.snapshot ?? "",
         query,
+        ...(ordered ? { sort, direction } : {}),
         ...(pageParam ? { cursor: pageParam } : {}),
       });
       const data = await communityRequest<BggCollectionResponse>(

@@ -220,6 +220,33 @@ it.each(Array.from({ length: 16 }, (_, i) => [i % 8, i < 8] as const))(
     expect(fetch).not.toHaveBeenCalled();
   },
 );
+it.each(["CONFIRMED", "TERMINATED"] as const)(
+  "hides the game section for a %s table even with a stored proposal and a planning event",
+  (eventStatus) => {
+    const f = setup();
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const key = eventProposalKeys.page(o, { ...scope, kind: "game", tableId: table.id });
+    const snapshot = page([
+      {
+        ...row(),
+        label: "Stored game idea",
+        payload: { kind: "game", tableId: table.id, gameId: 2 },
+      },
+    ]);
+    f.client.setQueryData(key, snapshot, { updatedAt: 1 });
+    renderWithI18n(
+      <QueryClientProvider client={f.client}>
+        <EventProposalSection event={event} table={{ ...table, eventStatus }} kind="game" />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole("region", { name: "Proposed games" })).toBeNull();
+    expect(screen.queryByText("Stored game idea")).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(f.client.getQueryData(key)).toBe(snapshot);
+  },
+);
+
 it("treats missing historical flags or a missing Table as disabled without requesting proposals", () => {
   const f = setup(),
     value = { ...event },
@@ -710,9 +737,10 @@ it("captures decisions, blocks stale or restored/unverified authority, keeps can
   act(() => h.result.current.cancel());
   expect(h.result.current.decision).toBeNull();
   h.rerender({ value: { ...event, status: "CONFIRMED" }, disabled: false });
+  expect(h.result.current.visible).toBe(false);
   expect(h.result.current.canPropose).toBe(false);
   act(() => h.result.current.open(row(), "accept"));
-  expect(h.result.current.decision).not.toBeNull();
+  expect(h.result.current.decision).toBeNull();
   expect(h.result.current.validDecision).toBe(false);
   act(() => h.result.current.confirm("reject"));
   expect(h.result.current.actions.review.isPending).toBe(false);
@@ -771,7 +799,8 @@ it("renders real proposal queues, confirms one optimistic decision, and exposes 
       <EventProposalSection event={{ ...event, status: "CONFIRMED" }} kind="date" />
     </QueryClientProvider>,
   );
-  expect(screen.queryByRole("button", { name: "Add proposal" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Proposed dates/times" })).toBeNull();
+  expect(screen.queryByText("Accepted")).toBeNull();
   f.client.setQueryData(eventProposalKeys.page(o, { ...scope, mode: "mine" }), page([], "mine"));
   view.rerender(
     <QueryClientProvider client={f.client}>

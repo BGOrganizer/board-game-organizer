@@ -17,6 +17,7 @@ import { useAppStore } from "@board-game-organizer/store";
 import { measureRenders } from "@callstack/reassure-measure";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { type EffectCallback, useEffect } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ProfileScreen from "@/app/profile";
 import UserProfileScreen from "@/app/user/[userId]/index";
@@ -59,7 +60,10 @@ vi.mock("expo-constants", () => ({
     },
   },
 }));
+const searchNavigation = { setOptions: vi.fn() };
 vi.mock("expo-router", () => ({
+  useNavigation: () => searchNavigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
   useRouter: () => ({ push: boundary.push, replace: boundary.replace }),
   useLocalSearchParams: () => ({ userId: OWNER }),
 }));
@@ -282,6 +286,7 @@ it("actual Profile: cached Activity Player Collection entry and reentry preserve
       await draft("player draft");
       await tab("collection");
       const filter = screen.getByTestId("profile-collection-filter");
+      await fireEvent(filter, "focus");
       await fireEvent.changeText(filter, "Chess");
       await userEvent.setup().press(screen.getByTestId("list-filter-expansions"));
       await waitFor(() =>
@@ -297,6 +302,7 @@ it("actual Profile: cached Activity Player Collection entry and reentry preserve
       );
       expect(screen.getByText("Chess benchmark")).toBeVisible();
       expect(screen.getByTestId("list-filter-expansions")).not.toBeSelected();
+      await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
       await tab("activity");
       await expectDraft("activity draft");
       await tab("player");
@@ -304,8 +310,8 @@ it("actual Profile: cached Activity Player Collection entry and reentry preserve
       expect(screen.getByText("Current rating: 33.25")).toBeVisible();
       await tab("collection");
       expect(screen.getByTestId("profile-collection-filter")).toBe(filter);
-      expect(filter).toHaveDisplayValue("Chess");
-      expect(screen.getByTestId("list-filter-expansions")).not.toBeSelected();
+      expect(filter).toHaveDisplayValue("");
+      expect(screen.queryByTestId("list-filter-expansions")).toBeNull();
       expect(
         client
           .getQueryCache()

@@ -7,6 +7,7 @@ import { View } from "react-native";
  */
 type Options = {
   title?: string;
+  headerShown?: boolean;
   headerBackVisible?: boolean;
   gestureEnabled?: boolean;
   headerTitle?: (props: { children: string }) => ReactNode;
@@ -24,15 +25,17 @@ export function resetNativeStackOptionsPort() {
 export function nativeStackOptionsSnapshot() {
   return snapshot;
 }
+export function setNativeStackOptions(options: Options) {
+  snapshot = { ...snapshot, ...options };
+  for (const notify of subscribers) notify();
+}
 export function NativeStackScreen({ options }: { options: Options }) {
-  useLayoutEffect(() => {
-    snapshot = { ...snapshot, ...options };
-    for (const notify of subscribers) notify();
-  }, [options]);
+  useLayoutEffect(() => setNativeStackOptions(options), [options]);
   return null;
 }
 export function NativeStackHeader({ canGoBack = true }: { canGoBack?: boolean }) {
   const options = useSyncExternalStore(subscribe, nativeStackOptionsSnapshot);
+  if (options.headerShown === false) return null;
   return (
     <View testID="native-stack-header">
       {options.headerLeft?.({ canGoBack })}

@@ -7937,3 +7937,12 @@ msgstr "Find BGO users by first name, last name, email, or username, including p
 
 msgid "People already in Connections or Requests appear in those tabs."
 msgstr "People already in Connections or Requests appear in those tabs."
+
+msgid "BGG rank"
+msgstr "BGG rank"
+
+msgid "Publication year"
+msgstr "Publication year"
+
+msgid "Average BGG rating"
+msgstr "Average BGG rating"

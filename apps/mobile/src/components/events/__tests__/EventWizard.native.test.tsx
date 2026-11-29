@@ -21,7 +21,14 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { type ComponentProps, createContext, type ReactNode, useContext } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type EffectCallback,
+  type ReactNode,
+  useContext,
+  useEffect,
+} from "react";
 import { DeviceEventEmitter, View } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import EventWizardScreen from "@/app/event/wizard";
@@ -30,6 +37,7 @@ import {
   NativeStackHeader,
   nativeStackOptionsSnapshot,
   resetNativeStackOptionsPort,
+  setNativeStackOptions,
 } from "@/test/nativeStackOptionsPort";
 import {
   groupRecord,
@@ -72,9 +80,14 @@ vi.mock("@clerk/expo", () => ({
     getToken: options.getToken,
   }),
 }));
+const navigation = {
+  getState: () => ({ type: "stack" }),
+  setOptions: setNativeStackOptions,
+};
 vi.mock("expo-router", async () => ({
   useRouter: () => ({ back: boundary.back, dismissTo: boundary.dismissTo }),
-  useNavigation: () => ({ getState: () => ({ type: "stack" }) }),
+  useNavigation: () => navigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
   useLocalSearchParams: () => useContext(RouteParams),
   Stack: { Screen: (await import("@/test/nativeStackOptionsPort")).NativeStackScreen },
 }));
@@ -670,6 +683,8 @@ it("scopes participants' game collections to the exact saved event and table", a
   await tablesStep();
   await userEvent.setup().press(await screen.findByTestId(`event-draft-table-${table.id}`));
   await press("Choose a game");
+  const search = screen.getByTestId("game-search-input");
+  await fireEvent(search, "focus");
   await press("Participants' collections");
   await waitFor(() => {
     const request = reads.find((url) => url.pathname === "/api/bgg/picker");
@@ -677,6 +692,8 @@ it("scopes participants' game collections to the exact saved event and table", a
     expect(request?.searchParams.get("participantEventId")).toBe(event.id);
     expect(request?.searchParams.get("participantTableId")).toBe(table.id);
   });
+  await act(() => DeviceEventEmitter.emit("hardwareBackPress"));
+  expect(screen.getByTestId("game-search-input")).toBe(search);
   await act(() => DeviceEventEmitter.emit("hardwareBackPress"));
   expect(await screen.findByText("Table #1")).toBeVisible();
   expect(writes).toHaveLength(0);
@@ -806,6 +823,14 @@ it("dismisses either inline picker through its normal native navigation control 
   await userEvent.setup().press(screen.getByTestId("event-draft-table-local-table-key"));
   await press("Choose a game");
   expect(screen.getByTestId("game-search-input")).toBeVisible();
+  const search = screen.getByTestId("game-search-input");
+  await fireEvent(search, "focus");
+  expect(screen.queryByTestId("native-stack-header")).toBeNull();
+  await fireEvent.changeText(search, "Additional");
+  await press("Back");
+  expect(screen.getByTestId("game-search-input")).toBe(search);
+  expect(search).toHaveDisplayValue("");
+
   await userEvent
     .setup()
     .press(within(screen.getByTestId("native-stack-header")).getByRole("button", { name: "Back" }));

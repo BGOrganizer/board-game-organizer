@@ -96,8 +96,12 @@ it("switches own and participant collections independently, then uses four-chara
   });
   vi.stubGlobal("fetch", fetch);
   const { onClose } = mount({ getToken, tableScope, protectionBypass: "preview-bypass" });
-  const own = await screen.findByRole("button", { name: "Collection" });
   await screen.findByRole("button", { name: "Select: Own collection" });
+  const input = screen.getByRole("searchbox", { name: "Search board games" });
+  expect(screen.queryByRole("button", { name: "Participants' collections" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Sort by Name" })).toBeVisible();
+  fireEvent.focus(input);
+  const own = screen.getByRole("button", { name: "Collection" });
   const participants = screen.getByRole("button", { name: "Participants' collections" });
   expect(own.getAttribute("aria-pressed")).toBe("true");
   expect(participants.getAttribute("aria-pressed")).toBe("false");
@@ -113,6 +117,7 @@ it("switches own and participant collections independently, then uses four-chara
   expect(participantRequest?.searchParams.get("search")).toBe("0");
   fireEvent.click(participants);
   expect(screen.queryByRole("list", { name: "Board games" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Sort descending" }));
   const previousRequests = pickerRequests.length;
   fireEvent.change(screen.getByRole("searchbox", { name: "Search board games" }), {
     target: { value: "abc" },
@@ -131,6 +136,12 @@ it("switches own and participant collections independently, then uses four-chara
   expect(catalog?.searchParams.get("collection")).toBe("0");
   expect(catalog?.searchParams.get("participants")).toBe("0");
   expect(getToken).toHaveBeenCalledTimes(fetch.mock.calls.length);
+  expect(catalog?.searchParams.get("direction")).toBe("desc");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(onClose).not.toHaveBeenCalled();
+  expect(input).toHaveValue("");
+  expect(screen.queryByRole("button", { name: "Participants' collections" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Sort ascending" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   expect(onClose).toHaveBeenCalledOnce();
 });

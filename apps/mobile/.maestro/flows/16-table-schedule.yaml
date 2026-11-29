@@ -16,6 +16,9 @@ tags: [manual, tables]
     visible: ${output.duration}
     timeout: 120000
 - assertVisible: ${output.settings}
+- assertNotVisible: ${output.schedulePopover}
+- assertVisible: ${output.gamePopover}
+- assertNotVisible: ${output.gameProposals}
 - assertVisible: ${output.publicDate}
 - assertVisible: ${output.publicTime}
 - assertVisible: ${output.guide}
@@ -28,6 +31,9 @@ tags: [manual, tables]
 - extendedWaitUntil:
     visible: ${output.unknownDuration}
     timeout: 120000
+- assertNotVisible: ${output.schedulePopover}
+- assertVisible: ${output.gamePopover}
+- assertNotVisible: ${output.gameProposals}
 - assertVisible: ${output.privateDate}
 - assertVisible: ${output.privateTime}
 - assertNotVisible: ${output.guideLabel}

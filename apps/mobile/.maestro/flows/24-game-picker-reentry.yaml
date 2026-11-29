@@ -36,6 +36,13 @@ tags: [manual, games, performance]
 - hideKeyboard
 - takeScreenshot: game-picker-immediate-entry
 - tapOn: ${output.picker.back}
+- assertVisible:
+    id: game-search-input
+- assertNotVisible:
+    id: list-filter-collection
+- assertVisible:
+    id: list-sort-direction
+- tapOn: ${output.picker.back}
 - extendedWaitUntil:
     notVisible:
       id: game-search-input

@@ -495,7 +495,14 @@ async function fixture(page: Page) {
 async function chooseLocation(page: Page, label = "Choose a location") {
   await page.getByRole("button", { name: label, exact: true }).click();
   await page.getByRole("textbox", { name: "Location name" }).fill(location.name);
-  await page.getByRole("searchbox", { name: "Search address/place" }).fill("Via Roma Rome");
+  const search = page.getByRole("searchbox", { name: "Search address/place" });
+  await search.fill("Via Roma Rome");
+  await expect(search).toBeFocused();
+  await expect(page.getByRole("button", { name: "Confirm Location" })).toHaveCount(0);
+  await page.locator("[data-location-picker]").getByRole("button", { name: "Back" }).click();
+  await expect(search).toBeEmpty();
+  await expect(page.getByRole("textbox", { name: "Location name" })).toHaveValue(location.name);
+  await search.fill("Via Roma Rome");
   await page.getByRole("button", { name: location.address, exact: true }).click();
   await page.getByRole("button", { name: "Confirm Location" }).click();
 }

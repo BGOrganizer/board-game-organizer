@@ -13,6 +13,7 @@ export function ListSearch<Filter extends string>({
   placeholder,
   mode = "search",
   showSearchGuidance = true,
+  searchHelp,
   options,
   selected,
   onToggle,
@@ -24,7 +25,8 @@ export function ListSearch<Filter extends string>({
   placeholder: string;
   mode?: "search" | "filter";
   showSearchGuidance?: boolean;
-  options: readonly { key: Filter; label: string; icon: LucideIcon }[];
+  searchHelp?: string;
+  options: readonly { key: Filter; label: string; icon: LucideIcon; disabled?: boolean }[];
   selected: readonly Filter[];
   onToggle: (key: Filter) => void;
   headerSearch?: { active: boolean; open: () => void; close: () => void };
@@ -46,7 +48,10 @@ export function ListSearch<Filter extends string>({
         clearLabel={mode === "filter" ? t`Clear filter` : undefined}
         label={
           showGuidance ? (
-            <SearchHelpLabel label={label} help={t`Type at least 4 characters to search`} />
+            <SearchHelpLabel
+              label={label}
+              help={searchHelp ?? t`Type at least 4 characters to search`}
+            />
           ) : (
             <Label className="sr-only">{label}</Label>
           )
@@ -74,6 +79,7 @@ export function ListSearch<Filter extends string>({
             ? (event) => {
                 if (event.key !== "Escape") return;
                 event.preventDefault();
+                event.stopPropagation();
                 closeSearch();
               }
             : undefined,
@@ -82,7 +88,7 @@ export function ListSearch<Filter extends string>({
       {!headerSearch || headerSearch.active ? (
         <FilterChips options={options} selected={selected} onToggle={onToggle} />
       ) : null}
-      {showGuidance && query.trim().length > 0 && query.trim().length < 4 ? (
+      {showGuidance && !searchHelp && query.trim().length > 0 && query.trim().length < 4 ? (
         <p className="text-sm text-muted">{t`Enter at least 4 characters to search`}</p>
       ) : null}
     </div>

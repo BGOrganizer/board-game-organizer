@@ -43,13 +43,17 @@ visibility with a current-network/time selection; no offline mode is enabled.
   owned games; the intersection remains based on exact IDs rather than inferred status. It is disabled with a sync hint if the viewer
   has no published snapshot. Both snapshot epochs are pinned/rechecked; no full collection is fetched
   into client memory to calculate an intersection. Canonical Collection cache identity includes viewer,
-  subject, both applicable snapshots and every filter.
+  subject, both applicable snapshots, each filter and the selected order. The shared ordering row
+  stays available in both views, with Name, BGG rank, BGG rating, Duration, Difficulty and
+  Publication year. The API applies the order before paging. Duration uses the maximum BGG play
+  time, falling back to the minimum. Numeric values that are unavailable stay last in both directions.
   Native uses one SectionList without a scrolling parent and bounded eight-item cached chunks; web
   uses the shared document-scrolling WindowedList with measured variable row sizes. Infinite scroll
   reveals/fetches more; Collection has no visible load-more button (native retains an accessibility
-  paging action). Native keeps search/chips sticky; web scrolls the complete profile beneath its
-  persistent main header. Focus reveals search
-  through its measured local keyboard/scroll owner; manual navigation cancels repinning and deferred
+  paging action). Focus moves the search field to the screen header and reveals the chips below it.
+  Back clears the text and restores the default chips and normal profile layout. The selected sort
+  remains active. Web keeps its persistent main navigation above the profile. Manual navigation
+  cancels repinning and deferred
   error focus. Empty/few-result lists retain enough range without focus-driven bulk reveal/fetch. Picker/Collection rows
   reuse the same platform game-card component and spacing. Query changes never reset
   the list to the Profile header. Blur/keyboard dismissal preserve text/chips; clear removes text only.

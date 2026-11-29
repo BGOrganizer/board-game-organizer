@@ -123,6 +123,12 @@ export default defineConfig({
           branches: 93,
           statements: 93,
         },
+        "src/app/lib/games/bgg-game-sort.ts": {
+          lines: 98,
+          functions: 98,
+          branches: 98,
+          statements: 98,
+        },
         "src/app/lib/games/bgg-player-poll.ts": {
           lines: 93,
           functions: 93,
