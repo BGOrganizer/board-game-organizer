@@ -122,8 +122,8 @@ Hosted runs of unchanged components occasionally observed either one or two extr
 individual list, popover or tab transition. Single-commit scenarios keep a strict ceiling on every
 sample. An excess exceeding two commits, in one sample or across several, fails. Recheck a changed
 scenario before updating its
-ceiling; do not raise budgets merely to obtain a passing run. Native detail and score-save
-scenarios deliver actual Query notifications within the React action to avoid a timer racing
+ceiling; do not raise budgets merely to obtain a passing run. The web list refresh and native detail
+and score-save scenarios deliver actual Query notifications within the React action to avoid a timer racing
 the next interaction. The score-save fixture releases the held HTTP response separately so the
 pending edit and the authoritative receipt both contribute to the result. Duration samples remain
 recorded separately: a deterministic commit-count contract is not a native latency guarantee.
