@@ -1,12 +1,7 @@
 import { groupRecordKeys } from "@board-game-organizer/shared";
 import { useAppStore } from "@board-game-organizer/store";
 import { configure, measureRenders } from "@callstack/reassure-measure";
-import {
-  defaultScheduler,
-  notifyManager,
-  QueryClient,
-  QueryClientProvider,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   type Dispatch,
@@ -146,76 +141,70 @@ const mainScenario =
   "Main list owners: Groups Events History cached reentry and real authoritative refresh";
 test(mainScenario, async () => {
   const events = await EventsPage({ searchParams: Promise.resolve({}) });
-  // Keep refetch notifications in the action that awaits the authoritative response.
-  notifyManager.setScheduler(queueMicrotask);
-  try {
-    const result = await measureRenders(<MainOwnerJourney events={events} />, {
-      scenario: async () => {
-        const { client, fixture } = current();
+  const result = await measureRenders(<MainOwnerJourney events={events} />, {
+    scenario: async () => {
+      const { client, fixture } = current();
+      expect(await screen.findByText("Cached private group")).toBeVisible();
+      expect(screen.queryByText("Retained private group")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+      expect(await screen.findByText("Retained private group")).toBeVisible();
+      expect(client.getQueryData(fixture.keys.groups)).toBe(fixture.snapshots.groups);
+      for (let visit = 0; visit < 2; visit++) {
+        fireEvent.click(screen.getByRole("tab", { name: "Public groups" }));
+        expect(await screen.findByText("Cached public group")).toBeVisible();
+        fireEvent.click(screen.getByRole("tab", { name: "Private groups" }));
         expect(await screen.findByText("Cached private group")).toBeVisible();
+      }
+      await visit("events", "Cached scheduled event");
+      for (const [tab, name] of [
+        ["Available", "Cached available event"],
+        ["Terminated events", "Cached terminated event"],
+        ["Scheduled", "Cached scheduled event"],
+      ]) {
+        fireEvent.click(screen.getByRole("tab", { name: tab }));
+        expect(await screen.findByText(name)).toBeVisible();
+      }
+      expect(client.getQueryData(fixture.keys.events)).toBe(fixture.snapshots.events);
+      await visit("history", "Cached history table");
+      expect(screen.queryByText("Retained history table")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+      expect(await screen.findByText("Retained history table")).toBeVisible();
+      expect(client.getQueryData(fixture.keys.history)).toBe(fixture.snapshots.history);
+      expect(fixture.reads).toEqual([]);
+      const firstTable = screen.getByRole("link", { name: "Open table: Cached history table" });
+      await act(() => fixture.refresh("history"));
+      expect(await screen.findByRole("link", { name: "Open table: Updated history table" })).toBe(
+        firstTable,
+      );
+      await visit("events", "Cached scheduled event");
+      await act(() => fixture.refresh("events"));
+      expect(await screen.findByText("Updated scheduled event")).toBeVisible();
+      await visit("groups", "Cached private group");
+      await act(() => fixture.refresh("groups"));
+      expect(await screen.findByText("Updated private group")).toBeVisible();
+      for (let reentry = 0; reentry < 2; reentry++) {
+        await visit("events", "Updated scheduled event");
+        await visit("history", "Updated history table");
+        await visit("groups", "Updated private group");
         expect(screen.queryByText("Retained private group")).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Load more" }));
-        expect(await screen.findByText("Retained private group")).toBeVisible();
-        expect(client.getQueryData(fixture.keys.groups)).toBe(fixture.snapshots.groups);
-        for (let visit = 0; visit < 2; visit++) {
-          fireEvent.click(screen.getByRole("tab", { name: "Public groups" }));
-          expect(await screen.findByText("Cached public group")).toBeVisible();
-          fireEvent.click(screen.getByRole("tab", { name: "Private groups" }));
-          expect(await screen.findByText("Cached private group")).toBeVisible();
-        }
-        await visit("events", "Cached scheduled event");
-        for (const [tab, name] of [
-          ["Available", "Cached available event"],
-          ["Terminated events", "Cached terminated event"],
-          ["Scheduled", "Cached scheduled event"],
-        ]) {
-          fireEvent.click(screen.getByRole("tab", { name: tab }));
-          expect(await screen.findByText(name)).toBeVisible();
-        }
-        expect(client.getQueryData(fixture.keys.events)).toBe(fixture.snapshots.events);
-        await visit("history", "Cached history table");
-        expect(screen.queryByText("Retained history table")).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Load more" }));
-        expect(await screen.findByText("Retained history table")).toBeVisible();
-        expect(client.getQueryData(fixture.keys.history)).toBe(fixture.snapshots.history);
-        expect(fixture.reads).toEqual([]);
-        const firstTable = screen.getByRole("link", { name: "Open table: Cached history table" });
-        await act(() => fixture.refresh("history"));
-        expect(await screen.findByRole("link", { name: "Open table: Updated history table" })).toBe(
-          firstTable,
-        );
-        await visit("events", "Cached scheduled event");
-        await act(() => fixture.refresh("events"));
-        expect(await screen.findByText("Updated scheduled event")).toBeVisible();
-        await visit("groups", "Cached private group");
-        await act(() => fixture.refresh("groups"));
-        expect(await screen.findByText("Updated private group")).toBeVisible();
-        for (let reentry = 0; reentry < 2; reentry++) {
-          await visit("events", "Updated scheduled event");
-          await visit("history", "Updated history table");
-          await visit("groups", "Updated private group");
-          expect(screen.queryByText("Retained private group")).toBeNull();
-        }
-        expect(fixture.reads).toEqual([
-          "history:first",
-          "history:retained",
-          "events:first",
-          "events:retained",
-          "groups:first",
-          "groups:retained",
-        ]);
-        expect(client.getQueryData(fixture.foreignKey)).toBe(fixture.foreignSnapshot);
-        expect(screen.queryByText("Foreign private group")).toBeNull();
-        await waitFor(() => expect(client.isFetching()).toBe(0));
-        expect(fixture.unexpected).toEqual([]);
-        expect(fetch).toHaveBeenCalledTimes(fixture.reads.length);
-        expect(boundary.push).not.toHaveBeenCalled();
-      },
-    });
-    assertRenderMeasurement(result, mainScenario);
-  } finally {
-    notifyManager.setScheduler(defaultScheduler);
-  }
+      }
+      expect(fixture.reads).toEqual([
+        "history:first",
+        "history:retained",
+        "events:first",
+        "events:retained",
+        "groups:first",
+        "groups:retained",
+      ]);
+      expect(client.getQueryData(fixture.foreignKey)).toBe(fixture.foreignSnapshot);
+      expect(screen.queryByText("Foreign private group")).toBeNull();
+      await waitFor(() => expect(client.isFetching()).toBe(0));
+      expect(fixture.unexpected).toEqual([]);
+      expect(fetch).toHaveBeenCalledTimes(fixture.reads.length);
+      expect(boundary.push).not.toHaveBeenCalled();
+    },
+  });
+  assertRenderMeasurement(result, mainScenario);
 });
 
 const communityScenario =
