@@ -8,6 +8,7 @@ import { useAppStore } from "@board-game-organizer/store";
 import { type InfiniteData, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ComponentProps, ReactNode } from "react";
+import { type EffectCallback, useEffect } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
 import { measureNativeList, measureNativeListCells } from "@/test/nativeListGeometry";
@@ -30,7 +31,10 @@ vi.mock("@clerk/expo", () => ({
     getToken: boundary.getToken,
   }),
 }));
+const searchNavigation = { setOptions: vi.fn() };
 vi.mock("expo-router", () => ({
+  useNavigation: () => searchNavigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
   useRouter: () => ({ back: boundary.back }),
   useLocalSearchParams: () => boundary.params,
   // Router owns placement; render the application's actual back control from
@@ -208,6 +212,7 @@ it("uses an owned collection without catalog minimum and can switch deliberately
   page = { ...page, items: [game(1, "collection")] };
   await render(<Fixture />);
   expect(await screen.findByText("Strategy game 1")).toBeVisible();
+  await fireEvent(screen.getByTestId("game-search-input"), "focus");
   const collection = screen.getByRole("button", { name: "Collection" });
   expect(collection).toBeSelected();
   expect(requests.at(-1)?.searchParams.get("collection")).toBe("1");
@@ -227,6 +232,7 @@ it("composes participant and proposal scopes through real source-filter controls
       proposalScope={{ eventId: "proposal-event", tableId: "proposal-table" }}
     />,
   );
+  await fireEvent(screen.getByTestId("game-search-input"), "focus");
   const participants = screen.getByRole("button", { name: "Participants' collections" });
   expect(participants).not.toBeSelected();
   await userEvent.setup().press(participants);
@@ -542,8 +548,10 @@ it.each(["snapshot", "filter", "search", "sourceEpoch"] as const)(
         client.setQueryData(bggAccountQuery(options()).queryKey, account);
       }
     });
-    if (change === "filter")
+    if (change === "filter") {
+      await fireEvent(searchHost, "focus");
       await userEvent.setup().press(screen.getByRole("button", { name: "Collection" }));
+    }
     if (change === "search") {
       await fireEvent.changeText(searchHost, "Different");
     }
@@ -599,4 +607,25 @@ it("makes all returned catalog choices selectable when the standalone route has 
   expect(screen.getByRole("button", { name: "Select: Strategy game 2" })).toBeEnabled();
   await select(2);
   expect(boundary.back).toHaveBeenCalledOnce();
+});
+
+it("keeps the game sort visible and closes only the focused search on Back", async () => {
+  account = linked;
+  await render(<Fixture />);
+  await screen.findByText("Strategy game 1");
+  expect(screen.queryByTestId("list-filter-collection")).toBeNull();
+  await userEvent.setup().press(screen.getByTestId("list-sort-direction"));
+  await waitFor(() => expect(requests.at(-1)?.searchParams.get("direction")).toBe("desc"));
+  const input = screen.getByTestId("game-search-input");
+  await fireEvent(input, "focus");
+  expect(searchNavigation.setOptions).toHaveBeenLastCalledWith({ headerShown: false });
+  await userEvent.setup().press(screen.getByTestId("list-filter-collection"));
+  await fireEvent.changeText(input, "Strategy");
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(searchNavigation.setOptions).toHaveBeenLastCalledWith({ headerShown: true });
+  expect(input).toHaveDisplayValue("");
+  expect(screen.getByTestId("game-search-input")).toBe(input);
+  expect(screen.queryByTestId("list-filter-collection")).toBeNull();
+  expect(screen.getByTestId("list-sort-direction")).toBeOnTheScreen();
+  expect(boundary.back).not.toHaveBeenCalled();
 });

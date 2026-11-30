@@ -13,14 +13,23 @@ import { recordServices } from "../community/record-services";
 import { CommunityError } from "../community.error";
 import { COLLECTIONS } from "../db";
 import { ProfileService } from "../profile/profile.service";
-import { gameThumbnail, hydrateGames, searchGames } from "./bgg";
+import { gameThumbnail, hydrateGames, searchGames, searchGamesByMetadata } from "./bgg";
+import {
+  type BggNumericCursor,
+  bggGameSortDirection,
+  bggNumericAfter,
+  bggNumericSortKeys,
+} from "./bgg-game-sort";
 
-const cursorSchema = z
-  .object({
-    offset: z.number().int().nonnegative().max(1_000_000),
-    scope: z.string().regex(/^[a-f0-9]{64}$/),
-  })
-  .strict();
+const cursorScope = z.string().regex(/^[a-f0-9]{64}$/);
+const cursorSchema = z.union([
+  z.strictObject({ offset: z.number().int().nonnegative().max(1_000_000), scope: cursorScope }),
+  z.strictObject({
+    value: z.number().nullable(),
+    gameId: z.number().int().positive(),
+    scope: cursorScope,
+  }),
+]);
 
 async function contexts(db: Db, userId: string, input: BggPickerQuery) {
   if (!input.proposalEventId && input.participants !== "1")
@@ -97,6 +106,9 @@ async function sources(db: Db, userId: string, input: BggPickerQuery) {
         participantScope,
         snapshots,
         excluded,
+        ...((input.sort && input.sort !== "name") || input.direction === "desc"
+          ? [input.sort ?? "name", input.direction ?? "asc"]
+          : []),
       ]),
     )
     .digest("hex");
@@ -110,7 +122,10 @@ export async function bggPickerPage(
   input: BggPickerQuery,
 ): Promise<BggPickerResponse> {
   const before = await sources(db, userId, input);
+  const sort = input.sort ?? "name";
+  const direction = bggGameSortDirection(input.direction);
   let offset = 0;
+  let after: BggNumericCursor | undefined;
   if (input.cursor) {
     let cursor: z.infer<typeof cursorSchema>;
     try {
@@ -120,17 +135,25 @@ export async function bggPickerPage(
     } catch {
       throw new CommunityError(409, "BGG_PICKER_CHANGED");
     }
-    if (cursor.scope !== before.scope) throw new CommunityError(409, "BGG_PICKER_CHANGED");
-    offset = cursor.offset;
+    if (cursor.scope !== before.scope || "offset" in cursor !== (sort === "name"))
+      throw new CommunityError(409, "BGG_PICKER_CHANGED");
+    if ("offset" in cursor) offset = cursor.offset;
+    else after = cursor;
   }
   const collections = input.collection === "1" || input.participants === "1";
   let items: BggPickerItem[] = [];
-  let more = false;
+  let next: { offset: number } | BggNumericCursor | null = null;
   if (collections && before.snapshots.length) {
     const prefix = new RegExp(`^${input.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i");
     const rows = await db
       .collection<BggCollectionGame>(COLLECTIONS.BGG_COLLECTION_GAMES)
-      .aggregate<{ _id: number; name: string; year: number | null; imageUrl: string | null }>([
+      .aggregate<{
+        _id: number;
+        name: string;
+        year: number | null;
+        imageUrl: string | null;
+        _sortValue?: number | null;
+      }>([
         {
           $match: {
             $or: before.snapshots,
@@ -149,13 +172,23 @@ export async function bggPickerPage(
             imageUrl: { $first: "$imageUrl" },
           },
         },
-        { $sort: { name: 1, _id: 1 } },
-        { $skip: offset },
+        ...(sort === "name"
+          ? [{ $sort: { name: direction, _id: direction } }, { $skip: offset }]
+          : [
+              ...bggNumericSortKeys(sort, { id: "_id", year: "year", collection: true }),
+              ...(after ? [bggNumericAfter(after, direction, "_id")] : []),
+              { $sort: { _sortMissing: 1, _sortValue: direction, _id: 1 } },
+            ]),
         { $limit: input.limit + 1 },
       ])
       .toArray();
-    more = rows.length > input.limit;
     const visible = rows.slice(0, input.limit);
+    const last = visible.at(-1);
+    if (last && rows.length > input.limit)
+      next =
+        sort === "name"
+          ? { offset: offset + visible.length }
+          : { value: last._sortValue ?? null, gameId: last._id };
     const catalog = visible.length
       ? await db
           .collection<BoardGame>(COLLECTIONS.BOARD_GAMES)
@@ -210,19 +243,33 @@ export async function bggPickerPage(
       };
     });
   } else if (!collections && input.query.length >= 4) {
-    const rows = await searchGames(db, input.query, offset, input.limit + 1, before.excluded);
-    more = rows.length > input.limit;
-    items = rows.slice(0, input.limit).map((game) => ({ ...game, source: "search" }));
+    if (sort === "name") {
+      const rows = await searchGames(db, input.query, offset, input.limit + 1, before.excluded, {
+        direction: input.direction ?? "asc",
+      });
+      items = rows.slice(0, input.limit).map((game) => ({ ...game, source: "search" }));
+      if (rows.length > input.limit) next = { offset: offset + items.length };
+    } else {
+      const page = await searchGamesByMetadata(
+        db,
+        input.query,
+        input.limit,
+        before.excluded,
+        sort,
+        direction,
+        after,
+      );
+      items = page.items.map((game) => ({ ...game, source: "search" }));
+      next = page.next;
+    }
   }
   // Re-read current manager/Profile authority, roster and active publications after source paging.
   if ((await sources(db, userId, input)).scope !== before.scope)
     throw new CommunityError(409, "BGG_PICKER_CHANGED");
   return {
     items,
-    nextCursor: more
-      ? Buffer.from(
-          JSON.stringify({ offset: offset + items.length, scope: before.scope }),
-        ).toString("base64url")
+    nextCursor: next
+      ? Buffer.from(JSON.stringify({ ...next, scope: before.scope })).toString("base64url")
       : null,
     sourceEpoch: before.scope,
   };

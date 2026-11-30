@@ -110,7 +110,9 @@ it("defaults neither chip to local catalog, observes the four-character minimum 
   const result = await f.read({ query: "Azul", search: "0", limit: 1 });
   expect(result.items).toEqual([{ ...card(1), source: "search" }]);
   expect(result.nextCursor).toBeTruthy();
-  expect(mocks.search).toHaveBeenCalledWith(f.db, "Azul", 0, 2, []);
+  expect(mocks.search).toHaveBeenCalledWith(f.db, "Azul", 0, 2, [], {
+    direction: "asc",
+  });
   expect(f.accountFind).not.toHaveBeenCalled();
   expect(f.startSession).not.toHaveBeenCalled();
 });
@@ -261,7 +263,9 @@ it("source-excludes canonical and all own proposal history in both selected coll
     $nin: [98, 99],
   });
   await f.read({ ...scope, query: "Azul" });
-  expect(mocks.search).toHaveBeenCalledWith(f.db, "Azul", 0, 26, [98, 99]);
+  expect(mocks.search).toHaveBeenCalledWith(f.db, "Azul", 0, 26, [98, 99], {
+    direction: "asc",
+  });
 });
 
 it("rejects stale exclusion, actor, query, Table and snapshot cursors instead of mixing source pages", async () => {

@@ -228,6 +228,7 @@ it("renders canonical role, former-member, provisional and statistical player fa
   const admin = within(screen.getByTestId("group-ranking-player-admin"));
   for (const value of ["OpenSkill", "25.50"]) expect(admin.getByText(value)).toBeVisible();
   const details = admin.getByRole("button", { name: "@admin, OpenSkill 25.50", expanded: false });
+  expect(details).toHaveStyle({ minHeight: 44, padding: 0 });
   expect(admin.queryByTestId("ranking-player-statistics")).toBeNull();
   await fireEvent.press(details);
   expect(
@@ -610,6 +611,7 @@ it("uses native menu and direction controls to order the global leaderboard at t
   const globalPlayer = within(screen.getByTestId("group-ranking-player-global-player"));
   expect(globalPlayer.getByRole("image", { name: "Position: #1" })).toBeVisible();
   const statistics = globalPlayer.getByTestId("ranking-player-statistics-toggle");
+  expect(statistics).toHaveStyle({ minHeight: 44, padding: 0 });
   expect(globalPlayer.queryByText("ND")).toBeNull();
   await fireEvent.press(statistics);
   expect(globalPlayer.getByText("ND")).toBeVisible();

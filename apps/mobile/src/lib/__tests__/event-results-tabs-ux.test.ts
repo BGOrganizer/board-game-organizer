@@ -27,19 +27,15 @@ it("owns confirmed/terminated Table top tabs with platform-specific virtualized 
     expect(source("events", file)).toContain("useSafeAreaInsets");
   }
   const results = source("events", "EventTableResults");
-  expect(results).toContain("<EventPlayerRatingPopover");
-  expect(results).toContain("<EventFinishedPlayerResult");
+  expect(results).toContain("<EventTableResultRow");
   expect(results).toContain('table.eventStatus === "CONFIRMED"');
   expect(results).toContain("!table.sharedResultsOnly");
   expect(results).toContain("table.confirmed?.playerIds");
-  const rating = source("events", "EventPlayerRatingPopover");
-  expect(rating).toContain('t("Group ranking")');
-  expect(rating).toContain('t("Global ranking")');
-  const finished = source("events", "EventFinishedPlayerResult");
-  expect(finished).toContain("<Accordion.Trigger");
-  expect(finished).toContain("<Accordion.Content");
-  expect(finished).toContain('t("Rating before")');
-  expect(finished).toContain('t("Historical ranking unavailable")');
+  const row = source("events", "EventTableResultRow");
+  expect(row).toContain("<Accordion.Trigger");
+  expect(row).toContain("<Accordion.Content");
+  expect(row).toContain('t("Rating before")');
+  expect(row).toContain('t("Historical ranking unavailable")');
 });
 it("places admin result registration on included confirmed Tables and finalization in the Event header", () => {
   const detail = source("events", "EventDetail"),

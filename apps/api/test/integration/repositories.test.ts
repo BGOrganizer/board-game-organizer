@@ -2,6 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  type BggGameOrder,
+  bggGameSortFields,
+  bggPickerQuerySchema,
   locationFavoriteKey,
   type NotificationChangesScope,
   notificationItemId,
@@ -18,6 +21,7 @@ import { COLLECTIONS } from "../../src/app/lib/db";
 import { gameDetails, searchGames } from "../../src/app/lib/games/bgg";
 import { BggAccountRepository } from "../../src/app/lib/games/bgg-account.repository";
 import { parseBggCollection } from "../../src/app/lib/games/bgg-collection";
+import { bggPickerPage } from "../../src/app/lib/games/bgg-picker";
 import { BoardGamesRepository } from "../../src/app/lib/games/boardGames.repository";
 import { GroupService } from "../../src/app/lib/groups/group.service";
 import { GroupsRepository } from "../../src/app/lib/groups/groups.repository";
@@ -2697,6 +2701,101 @@ describe("BGG account collection snapshots on MongoDB replica set", () => {
     await expect(
       repo.page(TARGET, { ...input, commonSnapshot: undefined }, ACTOR),
     ).rejects.toMatchObject({ status: 409 });
+  });
+  it("sorts collection and picker sources before paging, with stable ties and missing metadata last", async () => {
+    const repository = new BggAccountRepository(db);
+    const identity = { id: 41, username: "alice", avatarUrl: null };
+    const snapshot = await repository.stage(ACTOR, identity);
+    const games = [
+      {
+        id: 987701,
+        name: "Order C",
+        yearPublished: 2023,
+        rank: 3,
+        average: 8,
+        minPlayMinutes: 5,
+        maxPlayMinutes: 90,
+        averageWeight: 4,
+      },
+      {
+        id: 987702,
+        name: "Order A",
+        yearPublished: 2019,
+        rank: 1,
+        average: 6,
+        minPlayMinutes: 45,
+        averageWeight: 2,
+      },
+      {
+        id: 987703,
+        name: "Order B",
+        yearPublished: 2019,
+        rank: 1,
+        average: 7,
+        maxPlayMinutes: 60,
+        averageWeight: 3,
+      },
+      { id: 987704, name: "Order D", yearPublished: 0, rank: 0 },
+      { id: 987705, name: "Order E" },
+    ];
+    await repository.publish(
+      ACTOR,
+      snapshot,
+      identity,
+      parseBggCollection(
+        `<items>${games.map((game) => `<item objectid="${game.id}" subtype="boardgame"><name>${game.name}</name><yearpublished>${game.yearPublished ?? 0}</yearpublished><status own="1"/></item>`).join("")}</items>`,
+        ACTOR,
+        snapshot,
+      ),
+    );
+    const catalog = db.collection(COLLECTIONS.BOARD_GAMES);
+    for (const game of games)
+      await catalog.updateOne(
+        { id: game.id },
+        { $set: { ...game, isExpansion: false } },
+        { upsert: true },
+      );
+    const input = { snapshot, query: "Order", limit: 1 };
+    const expected = {
+      name: { asc: [2, 3, 1, 4, 5], desc: [5, 4, 1, 3, 2] },
+      rank: { asc: [2, 3, 1, 4, 5], desc: [1, 2, 3, 4, 5] },
+      rating: { asc: [2, 3, 1, 4, 5], desc: [1, 3, 2, 4, 5] },
+      duration: { asc: [2, 3, 1, 4, 5], desc: [1, 3, 2, 4, 5] },
+      difficulty: { asc: [2, 3, 1, 4, 5], desc: [1, 3, 2, 4, 5] },
+      year: { asc: [2, 3, 1, 4, 5], desc: [1, 2, 3, 4, 5] },
+    };
+    const reads = [
+      (order: BggGameOrder, cursor?: string) =>
+        repository.page(ACTOR, { ...input, ...order, cursor }),
+      ...(["0", "1"] as const).map(
+        (collection) => (order: BggGameOrder, cursor?: string) =>
+          bggPickerPage(
+            db,
+            ACTOR,
+            bggPickerQuerySchema.parse({ query: "Order", collection, limit: 1, ...order, cursor }),
+          ),
+      ),
+    ];
+    for (const read of reads) {
+      for (const sort of bggGameSortFields) {
+        for (const direction of ["asc", "desc"] as const) {
+          const found: number[] = [];
+          let cursor: string | undefined;
+          for (const position of expected[sort][direction]) {
+            const page = await read({ sort, direction }, cursor);
+            expect(page.items.map((game) => game.id)).toEqual([987700 + position]);
+            found.push(...page.items.map((game) => game.id));
+            cursor = page.nextCursor ?? undefined;
+            if (found.length < games.length) expect(cursor).toBeTruthy();
+          }
+          expect(cursor).toBeUndefined();
+        }
+      }
+      const first = await read({ sort: "rank", direction: "asc" });
+      await expect(
+        read({ sort: "rank", direction: "desc" }, first.nextCursor ?? ""),
+      ).rejects.toMatchObject({ status: expect.any(Number) });
+    }
   });
   it("source-pages the complete personal collection, counts expansions and isolates owners/snapshots", async () => {
     const repository = new BggAccountRepository(db);

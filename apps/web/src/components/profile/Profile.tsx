@@ -5,6 +5,7 @@ import { Button, Skeleton, Tabs } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Gamepad2, LibraryBig, UsersRound } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { HeaderActions } from "@/components/common/layout/HeaderActions";
 import { HeaderBackButton } from "@/components/common/layout/HeaderBackButton";
 import { GroupedList } from "@/components/common/ui/GroupedList";
@@ -41,32 +42,38 @@ export function Profile({ userId }: { userId?: string }) {
   const storedTab = useAppStore((s) => s.profileViews[viewKey]?.tab ?? "activity"),
     setView = useAppStore((s) => s.setProfileView);
   const tab = storedTab === "collection" && !active ? "activity" : storedTab;
+  const [collectionSearchActive, setCollectionSearchActive] = useState(false);
+  const searching = tab === "collection" && collectionSearchActive;
   const data = communityAccessDenied(q.error) ? undefined : q.data;
   const number = new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 1 });
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 p-5 pb-24">
-      {userId ? <HeaderActions back={<HeaderBackButton onPress={() => router.back()} />} /> : null}
-      <h1 className="sr-only">{t`Profile`}</h1>
-      {q.isPending && !data ? <Skeleton className="h-16 w-full rounded-xl" /> : null}
-      {q.isError ? (
-        <div role="alert">
-          <p className="text-danger">
-            {communityAccessDenied(q.error) ? t`Profile unavailable` : t`Could not load profile`}
-          </p>
-          <Button variant="secondary" onPress={() => void q.refetch()}>{t`Try again`}</Button>
-        </div>
-      ) : null}
-      {data ? (
-        <GroupedList>
-          <ProfileIdentity
-            name={data.name || data.username || t`Unknown`}
-            avatarUrl={data.avatarUrl}
-            username={data.username}
-            ownerId={own ? subject : undefined}
-          />
-        </GroupedList>
-      ) : null}
-      {own ? <ProfileBggCard bgg={bgg} /> : null}
+      <div hidden={searching} className={searching ? "hidden" : "contents"}>
+        {userId ? (
+          <HeaderActions back={<HeaderBackButton onPress={() => router.back()} />} />
+        ) : null}
+        <h1 className="sr-only">{t`Profile`}</h1>
+        {q.isPending && !data ? <Skeleton className="h-16 w-full rounded-xl" /> : null}
+        {q.isError ? (
+          <div role="alert">
+            <p className="text-danger">
+              {communityAccessDenied(q.error) ? t`Profile unavailable` : t`Could not load profile`}
+            </p>
+            <Button variant="secondary" onPress={() => void q.refetch()}>{t`Try again`}</Button>
+          </div>
+        ) : null}
+        {data ? (
+          <GroupedList>
+            <ProfileIdentity
+              name={data.name || data.username || t`Unknown`}
+              avatarUrl={data.avatarUrl}
+              username={data.username}
+              ownerId={own ? subject : undefined}
+            />
+          </GroupedList>
+        ) : null}
+        {own ? <ProfileBggCard bgg={bgg} /> : null}
+      </div>
       {data ? (
         <Tabs
           selectedKey={tab}
@@ -75,19 +82,21 @@ export function Profile({ userId }: { userId?: string }) {
               setView(viewKey, { tab: value });
           }}
         >
-          <TabBar label={t`Profile navigation`}>
-            <TabTrigger icon={UsersRound} id="activity">
-              {t`Activities`}
-            </TabTrigger>
-            <TabTrigger icon={Gamepad2} id="player">
-              {t`Player`}
-            </TabTrigger>
-            {active ? (
-              <TabTrigger icon={LibraryBig} id="collection">
-                {t`Collection`}
+          <div hidden={searching} className={searching ? "hidden" : "contents"}>
+            <TabBar label={t`Profile navigation`}>
+              <TabTrigger icon={UsersRound} id="activity">
+                {t`Activities`}
               </TabTrigger>
-            ) : null}
-          </TabBar>
+              <TabTrigger icon={Gamepad2} id="player">
+                {t`Player`}
+              </TabTrigger>
+              {active ? (
+                <TabTrigger icon={LibraryBig} id="collection">
+                  {t`Collection`}
+                </TabTrigger>
+              ) : null}
+            </TabBar>
+          </div>
           <Tabs.Panel id="activity" className="space-y-4 pt-0">
             <ProfileStats
               items={[
@@ -117,6 +126,7 @@ export function Profile({ userId }: { userId?: string }) {
               <ProfileCollection
                 key={`${viewKey}:${active.snapshot}`}
                 snapshot={active.snapshot}
+                onSearchActiveChange={setCollectionSearchActive}
                 counts={active.counts}
                 subjectId={subject}
                 viewerSnapshot={

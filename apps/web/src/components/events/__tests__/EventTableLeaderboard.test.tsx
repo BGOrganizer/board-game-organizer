@@ -90,12 +90,20 @@ it("shows the frozen game/current ranking and source-pages with fresh tokens and
   mount();
   expect(await screen.findByText("alpha")).not.toBeNull();
   expect(screen.queryByRole("heading", { name: "Selected game" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Global ranking: alpha" }));
-  expect(await screen.findByRole("heading", { name: "Global ranking · Chess" })).toBeTruthy();
-  expect(within(screen.getByRole("dialog")).queryByText("Global ranking")).toBeNull();
-  expect(screen.getByRole("img", { name: "Provisional rating" })).not.toBeNull();
-  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("Chess")).toBeVisible();
+  const trigger = screen.getByRole("button", {
+    name: /Rating details.*alpha.*Score.*ND/,
+    expanded: false,
+  });
+  expect(within(trigger).queryByRole("img", { name: /Position/ })).toBeNull();
+  expect(screen.queryByText("Global", { exact: true })).toBeNull();
+  fireEvent.click(trigger);
+  expect(await screen.findByText("Global", { exact: true })).toBeVisible();
+  expect(screen.getByRole("img", { name: "Provisional rating" })).toBeVisible();
+  expect(screen.getByText("35.5")).toBeVisible();
+  expect(screen.queryByText("Rating change")).toBeNull();
+  fireEvent.click(trigger);
+  expect(screen.queryByText("35.5")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Load more" }));
   expect(await screen.findByText("beta")).not.toBeNull();
   expect(screen.getByText("alpha")).not.toBeNull();
@@ -214,10 +222,11 @@ it("preserves cached rows during next-page loading/failure and retries that page
   expect(screen.getByText("alpha")).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("Username unavailable")).not.toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Global ranking: Username unavailable" }));
-  expect(await screen.findByText("56")).not.toBeNull();
-  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const trigger = screen.getByRole("button", { name: /Rating details.*Username unavailable/ });
+  fireEvent.click(trigger);
+  expect(await screen.findByText("56")).toBeVisible();
+  fireEvent.click(trigger);
+  expect(screen.queryByText("56")).toBeNull();
   expect(attempts).toBe(2);
   expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
 });

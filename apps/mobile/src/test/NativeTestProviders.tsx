@@ -12,9 +12,11 @@ const { SafeAreaProvider } = createRequire(import.meta.url)(
 export function NativeTestProviders({
   children,
   locale = "en",
+  safeTop = 0,
 }: {
   children: ReactNode;
   locale?: "en" | "it";
+  safeTop?: number;
 }) {
   const i18n = useMemo(() => createAppI18n(locale), [locale]);
   return (
@@ -22,7 +24,7 @@ export function NativeTestProviders({
       <SafeAreaProvider
         initialMetrics={{
           frame: { x: 0, y: 0, width: 390, height: 844 },
-          insets: { top: 0, bottom: 0, left: 0, right: 0 },
+          insets: { top: safeTop, bottom: 0, left: 0, right: 0 },
         }}
       >
         <HeroUINativeProvider config={{ devInfo: { stylingPrinciples: false } }}>

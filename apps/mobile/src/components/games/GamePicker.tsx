@@ -1,4 +1,10 @@
-import type { BggPickerItem, BggThingResponse } from "@board-game-organizer/schemas";
+import {
+  type BggGameOrder,
+  type BggPickerItem,
+  type BggThingResponse,
+  bggGameDefaultOrder,
+  bggGameSortFields,
+} from "@board-game-organizer/schemas";
 import {
   type BggPickerTableScope,
   bggGameMetadataQuery,
@@ -21,15 +27,15 @@ import { Skeleton } from "heroui-native/skeleton";
 import { Typography } from "heroui-native/text";
 import { Gamepad2, LibraryBig, Plus, UsersRound } from "lucide-react-native";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type FlatList, View } from "react-native";
+import { View } from "react-native";
 import { HeaderBackButton } from "@/components/common/layout/HeaderBackButton";
 import { EmptyList } from "@/components/common/ui/EmptyList";
-import { FilterChips } from "@/components/common/ui/FilterChips";
 import { InputFlatList } from "@/components/common/ui/InputFlatList";
-import { SearchHelpLabel } from "@/components/common/ui/SearchHelpLabel";
-import { SearchInput } from "@/components/common/ui/SearchInput";
+import { ListOrdering } from "@/components/common/ui/ListOrdering";
+import { ListSearch } from "@/components/common/ui/ListSearch";
 import { GameListCard } from "@/components/games/GameListCard";
 import { useT } from "@/lib/i18n";
+import { useListSearchHeader } from "@/lib/useListSearchHeader";
 import { useSessionAuth } from "@/lib/useSessionAuth";
 
 function apiUrl(): string {
@@ -62,11 +68,19 @@ export default function GamePicker({
     [excluded],
   );
   const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<BggGameOrder>(bggGameDefaultOrder);
   const [debounced, setDebounced] = useState("");
   const [collection, setCollection] = useState(true);
   const [participantSource, setParticipants] = useState(false);
+  const reset = useCallback(() => {
+    setQuery("");
+    setDebounced("");
+    setCollection(true);
+    setParticipants(false);
+  }, []);
+  const headerSearch = useListSearchHeader<BggPickerItem>(reset);
   const selected = useRef(false);
-  const list = useRef<FlatList<BggPickerItem>>(null);
+  const list = headerSearch.listRef;
   const account = useBggAccount({
     apiUrl: apiUrl(),
     getToken,
@@ -81,6 +95,7 @@ export default function GamePicker({
     getToken,
     userId,
     query: debounced,
+    order,
     search,
     collection: collection && hasCollection,
     snapshot: account.account.data?.active?.snapshot,
@@ -99,7 +114,7 @@ export default function GamePicker({
   scopeRef.current = scope;
   useEffect(() => {
     list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [scope]);
+  }, [list, scope]);
   const { items, hasMore, loadMore, beginScroll, endReached } = useGameListWindow({
     scope,
     pages: denied ? undefined : picker.data?.pages,
@@ -164,7 +179,11 @@ export default function GamePicker({
       ref={list}
       keyboardShouldPersistTaps="handled"
       style={{ flex: 1 }}
-      contentContainerStyle={{ padding: 16, gap: 8 }}
+      contentContainerStyle={{
+        padding: 16,
+        paddingTop: headerSearch.active ? headerSearch.top + 8 : 16,
+        gap: 8,
+      }}
       data={items}
       keyExtractor={gameKey}
       initialNumToRender={GAME_PICKER_CHUNK_SIZE}
@@ -194,20 +213,17 @@ export default function GamePicker({
               }}
             />
           ) : null}
-          <SearchHelpLabel
-            label={t("Search board games")}
-            help={t(
-              "Choose collections to filter, or turn all collection filters off to search the catalog (at least 4 characters).",
-            )}
-          />
-          <SearchInput
-            value={query}
-            onChange={setQuery}
+          <ListSearch
+            query={query}
+            onQueryChange={setQuery}
             label={t("Search board games")}
             placeholder={t("Search board games")}
+            showSearchGuidance={!headerSearch.active}
+            searchHelp={t(
+              "Choose collections to filter, or turn all collection filters off to search the catalog (at least 4 characters).",
+            )}
+            headerSearch={headerSearch}
             testID="game-search-input"
-          />
-          <FilterChips
             options={[
               ...(hasCollection
                 ? [{ key: "collection" as const, label: t("Collection"), icon: LibraryBig }]
@@ -231,6 +247,7 @@ export default function GamePicker({
               else setCollection((value) => !value);
             }}
           />
+          <ListOrdering fields={bggGameSortFields} order={order} onChange={setOrder} />
           {picker.isError || account.account.isError ? (
             <Button
               variant="outline"

@@ -290,6 +290,7 @@ it("shows an authorized foreign published collection and common filter without s
   bgg = { active: { ...active, snapshot: "viewer-snapshot" }, pending: null };
   renderWithI18n(<Profile userId="guest" />);
   fireEvent.click(await screen.findByRole("tab", { name: "Collection" }));
+  fireEvent.focus(screen.getByRole("searchbox", { name: "Filter collection" }));
   await screen.findByText("Games without expansions");
   await waitFor(() =>
     expect((screen.getByRole("button", { name: "In common" }) as HTMLButtonElement).disabled).toBe(

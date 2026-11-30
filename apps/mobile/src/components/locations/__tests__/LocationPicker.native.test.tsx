@@ -12,13 +12,20 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { type ReactNode, type Ref, useImperativeHandle } from "react";
+import {
+  type EffectCallback,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+} from "react";
 import {
   AppState,
   type AppStateStatus,
   type FlatList,
   Keyboard,
   Linking,
+  StyleSheet,
   View,
 } from "react-native";
 import { Uniwind } from "uniwind";
@@ -60,7 +67,10 @@ vi.mock("@clerk/expo", () => ({
     getToken: boundary.getToken,
   }),
 }));
+const searchNavigation = { setOptions: vi.fn() };
 vi.mock("expo-router", async () => ({
+  useNavigation: () => searchNavigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
   useRouter: () => ({ back: boundary.back }),
   useLocalSearchParams: () => boundary.params,
   Stack: { Screen: (await import("@/test/nativeStackOptionsPort")).NativeStackScreen },
@@ -223,11 +233,16 @@ afterEach(() => {
 function Fixture({
   showHeader,
   canGoBack,
+  safeTop,
   ...props
-}: Parameters<typeof LocationPicker>[0] & { showHeader?: boolean; canGoBack?: boolean } = {}) {
+}: Parameters<typeof LocationPicker>[0] & {
+  showHeader?: boolean;
+  canGoBack?: boolean;
+  safeTop?: number;
+} = {}) {
   return (
     <QueryClientProvider client={client}>
-      <NativeTestProviders>
+      <NativeTestProviders safeTop={safeTop}>
         <LocationPicker {...props} />
         {showHeader ? <NativeStackHeader canGoBack={canGoBack} /> : null}
       </NativeTestProviders>
@@ -376,7 +391,10 @@ it("reports empty and failed search results, then recovers on the next search wi
   searchItems = [];
   await render(<Fixture />);
   await fireEvent.changeText(screen.getByTestId("location-address-input"), "Empty place");
+  expect(screen.queryByText("No addresses found")).toBeNull();
   expect(await screen.findByText("No addresses found")).toBeVisible();
+  await fireEvent.changeText(screen.getByTestId("location-address-input"), "Empty place");
+  expect(screen.getByText("No addresses found")).toBeVisible();
   searchStatus = 503;
   await fireEvent.changeText(screen.getByTestId("location-address-input"), "Failed place");
   expect(await screen.findByText("Could not search addresses")).toBeVisible();
@@ -801,4 +819,43 @@ it("disposes a pending initial permission read with the closed picker and honors
   );
   expect(closedChoice).not.toHaveBeenCalled();
   expect(settings).not.toHaveBeenCalled();
+});
+
+it("shows results in header search and restores the previous verified selection on Back", async () => {
+  const onSelect = vi.fn();
+  const initial = {
+    id: "11111111-1111-4111-8111-111111111111",
+    name: "Game cafe",
+    address: "Verified original address",
+    longitude: 12.5,
+    latitude: 41.9,
+  };
+  await render(<Fixture initial={initial} onSelect={onSelect} safeTop={36} />);
+  const viewport = () => screen.getByTestId("location-picker-viewport");
+  expect(viewport()).toHaveStyle({ paddingTop: 0 });
+  const input = screen.getByTestId("location-address-input");
+  await fireEvent(input, "focus");
+  expect(searchNavigation.setOptions).toHaveBeenLastCalledWith({ headerShown: false });
+  expect(viewport()).toHaveStyle({ paddingTop: 44 });
+  expect(screen.getByTestId("location-address-input")).toBe(input);
+  expect(screen.queryByRole("button", { name: "Confirm Location" })).toBeNull();
+  const result = await search();
+  let listViewport = result.parent;
+  while (listViewport && StyleSheet.flatten(listViewport.props.style)?.overflow !== "hidden")
+    listViewport = listViewport.parent;
+  expect(listViewport).not.toBeNull();
+  expect(viewport()).toHaveStyle({ paddingTop: 44 });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(searchNavigation.setOptions).toHaveBeenLastCalledWith({ headerShown: true });
+  expect(viewport()).toHaveStyle({ paddingTop: 0 });
+  expect(screen.getByTestId("location-address-input")).toBe(input);
+  expect(input).toHaveDisplayValue("");
+  expect(screen.queryByTestId("address-result-0")).toBeNull();
+  await confirm();
+  expect(onSelect).toHaveBeenCalledWith(initial);
+  await fireEvent(input, "focus");
+  await search();
+  await choose();
+  expect(searchNavigation.setOptions).toHaveBeenLastCalledWith({ headerShown: true });
+  expect(input).toHaveDisplayValue(places[0].address);
 });

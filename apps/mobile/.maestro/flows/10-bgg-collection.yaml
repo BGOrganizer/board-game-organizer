@@ -43,6 +43,22 @@ tags: [ci, bgg]
 - assertVisible:
     id: "location-address-input"
     text: ".*(Roma|Rome).*"
+- tapOn:
+    id: "location-address-input"
+- assertVisible:
+    id: "location-address-input"
+    focused: true
+- assertVisible:
+    id: "location-picker-viewport"
+- takeScreenshot: location-search-safe-area
+- assertNotVisible:
+    id: "favorite-location-select"
+- tapOn: "^Back$"
+- assertVisible:
+    id: "favorite-location-select"
+- assertVisible:
+    id: "location-address-input"
+    text: ".*(Roma|Rome).*"
 - scrollUntilVisible:
     element: "Confirm Location"
     direction: DOWN
@@ -63,8 +79,12 @@ tags: [ci, bgg]
     visible: "Board games"
     timeout: 60000
 - tapOn: "Select a board game"
+- tapOn:
+    id: game-search-input
+- hideKeyboard
 - extendedWaitUntil:
-    visible: "Collection"
+    visible:
+      id: list-filter-collection
     timeout: 30000
 - assertVisible: "Cascadia"
 - tapOn: "Collection"

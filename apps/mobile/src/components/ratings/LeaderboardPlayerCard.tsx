@@ -76,8 +76,9 @@ export const LeaderboardPlayerCard = memo(function LeaderboardPlayerCard({
               flexDirection: "row",
               alignItems: "center",
               gap: 8,
-              paddingStart: 8,
-              paddingBottom: roles.length ? 8 : 0,
+              paddingStart: 16,
+              paddingEnd: 12,
+              paddingVertical: 12,
             }}
           >
             <View style={{ minWidth: 24, alignItems: "center" }}>
@@ -108,13 +109,13 @@ export const LeaderboardPlayerCard = memo(function LeaderboardPlayerCard({
               testID="ranking-player-statistics-toggle"
               accessibilityLabel={`${name}, OpenSkill ${rating}`}
               accessibilityHint={t("Game statistics")}
+              className="px-0 py-0"
               style={{
-                minHeight: 48,
+                minHeight: 44,
+                padding: 0,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 6,
-                paddingVertical: 8,
-                paddingEnd: 8,
               }}
             >
               <View style={{ alignItems: "flex-end" }}>
@@ -146,7 +147,14 @@ export const LeaderboardPlayerCard = memo(function LeaderboardPlayerCard({
               <Accordion.Indicator iconProps={{ size: 16, color: muted }} />
             </Accordion.Trigger>
           </View>
-          <Accordion.Content style={{ paddingHorizontal: 8, paddingTop: 0, paddingBottom: 8 }}>
+          <Accordion.Content
+            style={{
+              paddingStart: 16,
+              paddingEnd: 12,
+              paddingTop: 0,
+              paddingBottom: 12,
+            }}
+          >
             <View
               testID="ranking-player-statistics"
               className="border-separator border-t"

@@ -16,7 +16,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { createContext, useContext, useMemo } from "react";
+import { createContext, type EffectCallback, useContext, useEffect, useMemo } from "react";
 import { Keyboard } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MobileCacheContext } from "@/lib/cache/mobileCacheContext";
@@ -54,7 +54,10 @@ vi.mock("@clerk/expo", () => ({
     user: { id: useContext(ApiContext).userId, createdAt: new Date("2020-02-03T12:00:00.000Z") },
   }),
 }));
+const searchNavigation = { setOptions: vi.fn() };
 vi.mock("expo-router", () => ({
+  useNavigation: () => searchNavigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
   useRouter: () => ({ push: boundary.push, replace: boundary.replace }),
 }));
 vi.mock("expo-constants", () => ({
@@ -290,11 +293,13 @@ it("retains independent native Activity/Player/Collection viewports and local co
   const filter = screen.getByTestId("profile-collection-filter");
   expect(scrollAncestors(filter)).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Sign out of your account" })).toBeNull();
+  await fireEvent(filter, "focus");
   await fireEvent.changeText(filter, "Chess");
   await userEvent.setup().press(screen.getByTestId("list-filter-expansions"));
   expect(screen.getByTestId("list-filter-expansions")).not.toBeSelected();
   await waitFor(() => expect(screen.getByText("Chess collection")).toBeVisible());
   expect(screen.queryByText("Chess expansion")).toBeNull();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   await select("activity");
   expect(screen.getByText("No activities yet")).toBe(activity);
   expect(scrollAncestors(activity)[0]).toBe(activityScroll[0]);
@@ -302,12 +307,12 @@ it("retains independent native Activity/Player/Collection viewports and local co
   expect(screen.getByText("OpenSkill statistics")).toBe(player);
   await select("collection");
   expect(screen.getByTestId("profile-collection-filter")).toBe(filter);
-  expect(filter).toHaveDisplayValue("Chess");
-  expect(screen.getByTestId("list-filter-expansions")).not.toBeSelected();
+  expect(filter).toHaveDisplayValue("");
+  expect(screen.queryByTestId("list-filter-expansions")).toBeNull();
   expect(
     client.getQueryCache().findAll({ queryKey: bggAccountQuery(options()).queryKey, exact: true }),
   ).toHaveLength(1);
-  expect(dismiss).toHaveBeenCalledTimes(5);
+  expect(dismiss).toHaveBeenCalledTimes(6);
 });
 
 it("retains the Player selector's search draft and selected game through tab handoffs at the callback boundary", async () => {
@@ -450,6 +455,7 @@ it("replaces private retained content for another account/API and exposes only p
   expect(screen.queryByText("private-bgg-other", { includeHiddenElements: true })).toBeNull();
   await select("collection");
   expect(screen.getByTestId("profile-collection-filter")).toHaveDisplayValue("");
+  await fireEvent(screen.getByTestId("profile-collection-filter"), "focus");
   expect(screen.getByTestId("list-filter-common")).toBeEnabled();
 });
 

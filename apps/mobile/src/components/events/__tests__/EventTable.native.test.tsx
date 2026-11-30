@@ -398,7 +398,7 @@ it("updates a retained hidden overview and roster from fresh authoritative serve
   });
   expect(await screen.findByRole("header", { name: "Table #1" })).toBeVisible();
   expect(screen.queryByText("Current server legacy name")).toBeNull();
-  expect(screen.getByText("Current server game")).toBeVisible();
+  expect(await screen.findByText("Current server game")).toBeVisible();
   await select("participants");
   expect(await screen.findByText("@new-guest-handle")).toBeVisible();
   expect(screen.queryByText("@guest")).toBeNull();

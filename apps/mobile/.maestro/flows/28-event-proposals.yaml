@@ -30,6 +30,9 @@ tags: [manual, events, proposals]
           id: game-search-input
           focused: true
       - tapOn: ${output.eventProposal.back}
+      - assertVisible:
+          id: list-sort-direction
+      - tapOn: ${output.eventProposal.back}
       - assertVisible: ${output.eventProposal.empty}
       - tapOn: ${output.eventProposal.add}
       - tapOn:
@@ -61,6 +64,7 @@ tags: [manual, events, proposals]
           visible: ${output.eventProposal.noGames}
           timeout: 120000
       - assertNotVisible: ${output.eventProposal.select}
+      - tapOn: ${output.eventProposal.back}
       - tapOn: ${output.eventProposal.back}
 - runFlow:
     when:

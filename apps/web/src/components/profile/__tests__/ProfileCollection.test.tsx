@@ -110,12 +110,13 @@ it("covers every type combination, toggle direction and common eligibility witho
 it("keeps search/chips on blur and empty results, clears only text, and combines source filters without changing snapshot totals", async () => {
   renderWithI18n(<ProfileCollection snapshot="snapshot" />);
   await screen.findByText("Chess");
+  const input = screen.getByRole("searchbox", { name: "Filter collection" });
+  expect(screen.queryByRole("button", { name: "Expansions" })).toBeNull();
+  fireEvent.focus(input);
   fireEvent.click(screen.getByRole("button", { name: "Expansions" }));
   await waitFor(() => expect(screen.queryByText("Expansion", { exact: true })).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Wishlist" }));
   await screen.findByText("Expansion");
-  const input = screen.getByRole("searchbox", { name: "Filter collection" });
-  fireEvent.focus(input);
   fireEvent.change(input, { target: { value: "missing" } });
   fireEvent.blur(input);
   await waitFor(() =>
@@ -145,11 +146,14 @@ it("keeps search/chips on blur and empty results, clears only text, and combines
   );
   fireEvent.click(screen.getByRole("button", { name: "Expansions" }));
   await screen.findByText("Expansion");
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(screen.queryByRole("button", { name: "Wishlist" })).toBeNull();
   expect(screen.getByText("Games including expansions").parentElement?.textContent).toContain("2");
   expect(screen.queryByRole("button", { name: "Load more games" })).toBeNull();
 });
 it("disables common without viewer synchronization, otherwise pins viewer and subject epochs", async () => {
   const view = renderWithI18n(<ProfileCollection snapshot="snapshot" subjectId="guest" />);
+  fireEvent.focus(screen.getByRole("searchbox", { name: "Filter collection" }));
   await screen.findByText("Synchronize your BGG collection to find games in common.");
   expect((screen.getByRole("button", { name: "In common" }) as HTMLButtonElement).disabled).toBe(
     true,
@@ -186,10 +190,8 @@ it("renders global snapshot counters before filter, personal votes/N/A in place 
   expect(screen.queryByRole("button", { name: /Select:/ })).toBeNull();
   expect(screen.getByText("Games without expansions")).not.toBeNull();
   expect(screen.getByText("Games including expansions")).not.toBeNull();
-  expect(screen.getByRole("button", { name: "Wishlist" }).getAttribute("aria-pressed")).toBe(
-    "false",
-  );
-  expect(screen.getAllByText("Wishlist")).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: "Wishlist" })).toBeNull();
+  expect(screen.getAllByText("Wishlist")).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Load more games" })).toBeNull();
   expect(within(collectionRow("Chess")).queryByText("8.5")).not.toBeNull();
   fireEvent.change(screen.getByRole("searchbox", { name: "Filter collection" }), {
@@ -291,4 +293,41 @@ it("reveals retained pages on document interaction, resets the entry budget, and
     await new Promise((resolve) => setTimeout(resolve, 30));
   });
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("uses the standard sort menu throughout search and restores the original source on Back", async () => {
+  renderWithI18n(<ProfileCollection snapshot="snapshot" />);
+  await screen.findByText("Chess");
+  const sort = screen.getByRole("button", { name: "Sort by Name" });
+  fireEvent.click(sort);
+  for (const label of [
+    "Name",
+    "BGG rank",
+    "Average BGG rating",
+    "Duration",
+    "Difficulty",
+    "Publication year",
+  ])
+    expect(await screen.findByRole("menuitemradio", { name: label })).toBeVisible();
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Average BGG rating" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sort descending" }));
+  const input = screen.getByRole("searchbox", { name: "Filter collection" });
+  fireEvent.focus(input);
+  fireEvent.click(screen.getByRole("button", { name: "Wishlist" }));
+  fireEvent.change(input, { target: { value: "Chess" } });
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("searchbox", { name: "Filter collection" })).toBe(input);
+  expect(input).toHaveValue("");
+  expect(screen.queryByRole("button", { name: "Wishlist" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Sort by Average BGG rating" })).toBeVisible();
+  await waitFor(() =>
+    expect(
+      Object.fromEntries(new URL(fetch.mock.calls.at(-1)?.[0] ?? "").searchParams),
+    ).toMatchObject({
+      sort: "rating",
+      direction: "desc",
+      types: "all",
+      query: "",
+    }),
+  );
 });

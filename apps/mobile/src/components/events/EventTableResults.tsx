@@ -1,4 +1,4 @@
-import type { PlannedTableResponse } from "@board-game-organizer/schemas";
+import type { PlannedTableResponse, TableLeaderboardPlayer } from "@board-game-organizer/schemas";
 import {
   communityAccessDenied,
   type EventTablePerson,
@@ -16,15 +16,13 @@ import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EmptyList } from "@/components/common/ui/EmptyList";
-import { GroupedList } from "@/components/common/ui/GroupedList";
 import { ScreenScrollView } from "@/components/common/ui/ScreenScrollView";
 import { SectionHeaderCard } from "@/components/common/ui/SectionHeaderCard";
-import { UserListRow } from "@/components/common/ui/UserListRow";
+import { GameCatalogMetadata } from "@/components/games/GameCatalogMetadata";
 import { useT } from "@/lib/i18n";
 import { useListActivity } from "@/lib/listActivity";
 import { useCommunityApi } from "@/lib/useCommunityApi";
-import { EventFinishedPlayerResult } from "./EventFinishedPlayerResult";
-import { EventPlayerRatingPopover } from "./EventPlayerRatingPopover";
+import { EventTableResultRow } from "./EventTableResultRow";
 
 export function EventTableResults({
   table,
@@ -39,9 +37,7 @@ export function EventTableResults({
     o = useCommunityApi(),
     insets = useSafeAreaInsets();
   const terminated = table.eventStatus === "TERMINATED";
-  const game = terminated
-    ? table.gamesDetail.find((row) => row.id === table.confirmed?.gameId)
-    : undefined;
+  const game = table.gamesDetail.find((row) => row.id === table.confirmed?.gameId);
   const q = useTableLeaderboard(
     {
       ...o,
@@ -54,25 +50,21 @@ export function EventTableResults({
       (id) => !table.confirmed?.guestPlayers?.some((guest) => guest.participantId === id),
     ),
   );
-  const history = useMemo(
-    () => (terminated ? eventTablePeople(table, []) : []),
-    [table, terminated],
-  );
-  const rows: EventTablePerson[] =
-    communityAccessDenied(q.error) && !terminated
-      ? []
-      : terminated
-        ? history
-        : q.items
-            .filter((row) => table.confirmed?.playerIds.includes(row.userId))
-            .map((row) => ({
-              ...row,
-              key: row.userId,
-              email: null,
-              profileLoaded: true,
-              rank: undefined,
-              score: undefined,
-            }));
+  const denied = communityAccessDenied(q.error);
+  const rows = useMemo<(EventTablePerson & { current?: TableLeaderboardPlayer })[]>(() => {
+    if (terminated) return eventTablePeople(table, []);
+    if (denied) return [];
+    return q.items
+      .filter((item) => table.confirmed?.playerIds.includes(item.userId))
+      .map((item) => ({
+        ...item,
+        key: item.userId,
+        email: null,
+        profileLoaded: true,
+        score: undefined,
+        current: item,
+      }));
+  }, [denied, q.items, table, terminated]);
   const scrolled = useRef<string | null>(null);
   const owner = JSON.stringify([
     o.apiUrl,
@@ -105,12 +97,22 @@ export function EventTableResults({
               <SectionHeaderCard
                 title={game.name}
                 leading={
-                  <Avatar size="md" alt={game.name} accessible={false} className="rounded-lg">
-                    {game.imageUrl ? <Avatar.Image source={{ uri: game.imageUrl }} /> : null}
-                    <Avatar.Fallback>
-                      <Dices size={18} color={muted} accessible={false} />
-                    </Avatar.Fallback>
-                  </Avatar>
+                  <View style={{ position: "relative", overflow: "visible" }}>
+                    <Avatar size="md" alt={game.name} accessible={false} className="rounded-lg">
+                      {game.imageUrl ? <Avatar.Image source={{ uri: game.imageUrl }} /> : null}
+                      <Avatar.Fallback>
+                        <Dices size={18} color={muted} accessible={false} />
+                      </Avatar.Fallback>
+                    </Avatar>
+                    <View
+                      pointerEvents="box-none"
+                      style={{ position: "absolute", end: -20, bottom: -20, zIndex: 2 }}
+                    >
+                      {terminated ? (
+                        <GameCatalogMetadata game={game} name={game.name} visible />
+                      ) : null}
+                    </View>
+                  </View>
                 }
               />
             ) : null}
@@ -171,21 +173,8 @@ export function EventTableResults({
           item.username,
           item.profileLoaded && item.name ? item.name : t("Username unavailable"),
         );
-        if (terminated)
-          return <EventFinishedPlayerResult table={table} player={item} name={name} />;
         return (
-          <GroupedList>
-            <UserListRow name={name} avatarUrl={item.avatarUrl}>
-              <View style={{ alignSelf: "flex-start" }}>
-                <EventPlayerRatingPopover
-                  table={table}
-                  userId={item.userId}
-                  name={name}
-                  current={q.items.find((row) => row.userId === item.userId)}
-                />
-              </View>
-            </UserListRow>
-          </GroupedList>
+          <EventTableResultRow table={table} player={item} name={name} current={item.current} />
         );
       }}
     />

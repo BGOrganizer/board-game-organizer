@@ -35,13 +35,13 @@ it.each([
   expect(dialog).not.toContain("useHeaderHeight");
 });
 
-it("uses the same optional height in LocationPicker without relaxing the inline Back guard", () => {
+it("uses the optional header height only while LocationPicker shows its native header", () => {
   const picker = source("components/locations/LocationPicker.tsx");
   expect(picker).toContain(
     'import { useOptionalHeaderHeight } from "@/lib/useOptionalHeaderHeight"',
   );
   expect(picker).toContain("const headerHeight = useOptionalHeaderHeight()");
-  expect(picker).toContain("keyboardVerticalOffset={headerHeight}");
+  expect(picker).toContain("keyboardVerticalOffset={headerSearch.active ? 0 : headerHeight}");
   expect(picker).toContain("usePreventRemove(Boolean(onClose), () => onClose?.())");
   for (const path of [
     "components/locations/LocationPicker.tsx",

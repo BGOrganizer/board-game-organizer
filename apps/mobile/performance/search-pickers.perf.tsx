@@ -10,6 +10,7 @@ import { measureRenders } from "@callstack/reassure-measure";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
+import { type EffectCallback, useEffect } from "react";
 import { DeviceEventEmitter, View } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import GamePicker from "@/components/games/GamePicker";
@@ -40,7 +41,10 @@ vi.mock("expo-constants", () => ({
     expoConfig: { extra: { apiUrl: boundary.apiUrl, maptilerApiKey: "fixture-public-map-key" } },
   },
 }));
+const searchNavigation = { setOptions: vi.fn() };
 vi.mock("expo-router", () => ({
+  useNavigation: () => searchNavigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
   useRouter: () => ({ back: boundary.back }),
   useLocalSearchParams: () => ({ slotId: "picker-perf-slot" }),
   Stack: { Screen: () => null },

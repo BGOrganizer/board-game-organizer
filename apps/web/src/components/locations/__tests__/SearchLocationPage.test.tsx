@@ -501,3 +501,47 @@ it("keeps address search usable when map key is missing", () => {
   expect(screen.getByText("Map unavailable")).toBeTruthy();
   expect(screen.getByRole("searchbox", { name: "Search address/place" })).toBeTruthy();
 });
+
+it("replaces the picker header with focused search and restores the verified location on Back", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        items: [{ ...location, id: "other-address", address: "Via Nuova 10, Rome" }],
+      }),
+    ),
+  );
+  const onSelect = vi.fn();
+  const onClose = vi.fn();
+  renderWithI18n(
+    <SearchLocationPage
+      apiUrl="https://api.example.com"
+      getToken={async () => "fresh"}
+      initial={location}
+      favorites={favorites()}
+      onSelect={onSelect}
+      onClose={onClose}
+    />,
+  );
+  const input = screen.getByRole("searchbox", { name: "Search address/place" });
+  fireEvent.focus(input);
+  expect(screen.queryByRole("heading", { name: "Select location" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Confirm Location" })).toBeNull();
+  fireEvent.change(input, { target: { value: "Via Nuova" } });
+  expect(await screen.findByRole("button", { name: "Via Nuova 10, Rome" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("searchbox", { name: "Search address/place" })).toBe(input);
+  expect(input).toHaveValue("");
+  expect(screen.queryByRole("list", { name: "Address results" })).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm Location" }));
+  expect(onSelect).toHaveBeenCalledWith(location);
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: "Via Nuova" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Via Nuova 10, Rome" }));
+  expect(screen.getByRole("heading", { name: "Select location" })).toBeVisible();
+  expect(input).toHaveValue("Via Nuova 10, Rome");
+  fireEvent.focus(input);
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(screen.getByRole("button", { name: "Confirm Location" })).toBeVisible();
+});

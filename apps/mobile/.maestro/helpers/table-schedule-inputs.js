@@ -57,3 +57,6 @@ output.unknownDuration = literal(it ? "Durata: Non indicato" : "Duration: Unknow
 output.excluded = literal(it ? "Escluso dalla conferma" : "Excluded from confirmation");
 output.settings = literal(it ? "Impostazioni" : "Settings");
 output.durationAny = it ? "^Durata:.*" : "^Duration:.*";
+output.schedulePopover = it ? "^(Date e Orari|Luoghi):.*" : "^(Dates and times|Locations):.*";
+output.gamePopover = it ? "^Giochi da tavolo:.*" : "^Board games:.*";
+output.gameProposals = literal(it ? "Giochi Proposti" : "Proposed games");

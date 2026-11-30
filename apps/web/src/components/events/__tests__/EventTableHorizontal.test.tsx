@@ -150,7 +150,7 @@ it.each(["dates", "locations"] as const)(
   },
 );
 it.each(["CONFIRMED", "TERMINATED"] as const)(
-  "shows only actual Table start, chosen venue and chosen game for %s",
+  "shows only the chosen game popover on a confirmed Table card (%s)",
   async (eventStatus) => {
     const start = "2030-06-04T22:30:00Z";
     renderWithI18n(
@@ -167,18 +167,15 @@ it.each(["CONFIRMED", "TERMINATED"] as const)(
         }}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Dates and times: Selected game" }));
-    let dialog = await screen.findByRole("dialog");
-    expect(dialog.querySelectorAll("li")).toHaveLength(1);
-    expect(dialog.querySelector(`time[datetime="${start}"]`)).not.toBeNull();
-    expect(dialog.querySelector('time[datetime="2030-06-03T20:00Z"]')).toBeNull();
-    await close();
-    fireEvent.click(screen.getByRole("button", { name: "Locations: Selected game" }));
-    dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(b.address)).not.toBeNull();
-    expect(within(dialog).queryByText(a.address)).toBeNull();
-    expect(within(dialog).queryByText(b.name)).toBeNull();
-    await close();
+    if (eventStatus === "TERMINATED") {
+      expect(
+        screen.queryAllByRole("button", { name: /^Dates and times:|^Locations:|^Board games:/ }),
+      ).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Terminated" })).toBeVisible();
+      return;
+    }
+    expect(screen.queryByRole("button", { name: "Dates and times: Selected game" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Locations: Selected game" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Board games: Selected game" }));
     expect(
       await within(await screen.findByRole("dialog")).findByText("Selected game"),

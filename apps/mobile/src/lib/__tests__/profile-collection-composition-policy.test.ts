@@ -45,7 +45,10 @@ it("delegates collection keyboard and measurement ownership to the shared native
   const list = attributes("InputSectionList");
   expect(list.has("onLayout")).toBe(false);
   expect(list.has("onContentSizeChange")).toBe(false);
-  expect(attributes("SearchInput").has("onFocus")).toBe(false);
+  const search = attributes("ListSearch");
+  expect(search.has("onFocus")).toBe(false);
+  expect(search.get("headerSearch")?.getText(file)).toBe("{headerSearch}");
+  expect(search.get("testID")?.getText(file)).toBe('"profile-collection-filter"');
   expect(source).not.toContain("Keyboard.addListener");
   expect(source).not.toContain("useHeaderHeight");
   expect(source).not.toContain("ProfileBggAttribution");

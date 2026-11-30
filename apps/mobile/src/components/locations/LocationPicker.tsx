@@ -23,10 +23,9 @@ import { useThemeColor } from "heroui-native/hooks";
 import { Skeleton } from "heroui-native/skeleton";
 import { Typography } from "heroui-native/text";
 import { Check, LocateFixed, MapPin } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
-  type FlatList,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -37,7 +36,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScopedTheme, useUniwind } from "uniwind";
-import { headerBackOptions } from "@/components/common/layout/HeaderBackButton";
+import { HeaderBackButton, headerBackOptions } from "@/components/common/layout/HeaderBackButton";
 import { HeaderTitle } from "@/components/common/layout/HeaderTitle";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { FormInteractionScope } from "@/components/common/ui/FormInteractionScope";
@@ -47,8 +46,10 @@ import { InputField } from "@/components/common/ui/InputField";
 import { InputFlatList } from "@/components/common/ui/InputFlatList";
 import { SearchInput } from "@/components/common/ui/SearchInput";
 import { useT } from "@/lib/i18n";
+import { InputScrollContext } from "@/lib/inputScrollContext";
 import { locationMapPoint } from "@/lib/locations/map-location";
 import { requestUserPosition } from "@/lib/locations/user-location";
+import { useListSearchHeader } from "@/lib/useListSearchHeader";
 import { useMutationFeedback } from "@/lib/useMutationFeedback";
 import { useOptionalHeaderHeight } from "@/lib/useOptionalHeaderHeight";
 import { useSessionAuth } from "@/lib/useSessionAuth";
@@ -58,6 +59,7 @@ import { LocationListRow } from "./LocationListRow";
 type Result = Pick<MatchLocation, "address" | "longitude" | "latitude" | "timeZone"> & {
   id: string;
 };
+const noAddresses: Result[] = [];
 const apiKey = Constants.expoConfig?.extra?.maptilerApiKey as string | undefined;
 
 export default function LocationPicker({
@@ -79,7 +81,6 @@ export default function LocationPicker({
   usePreventRemove(Boolean(onClose), () => onClose?.());
   const insets = useSafeAreaInsets();
   const headerHeight = useOptionalHeaderHeight();
-  const resultsList = useRef<FlatList<Result>>(null);
   const { getToken, userId } = useSessionAuth();
   const feedback = useMutationFeedback();
   const [foreground, accentForeground, muted, accent] = useThemeColor([
@@ -109,9 +110,20 @@ export default function LocationPicker({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Result | null>(initial ? { ...initial } : null);
   const [favoriteKey, setFavoriteKey] = useState<string | null>(null);
-  const [results, setResults] = useState<Result[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [addressResults, setAddressResults] = useState<Result[] | null>(null);
+  const trimmedQuery = query.trim();
+  const searchableQuery =
+    trimmedQuery.length >= 4 && selected?.address !== trimmedQuery ? query : null;
+  const searching = searchableQuery !== null && addressResults === null;
+  const results = addressResults ?? noAddresses;
   const [error, setError] = useState("");
+  const beforeSearch = useRef("");
+  const resetSearch = useCallback(() => {
+    setQuery(beforeSearch.current);
+    setAddressResults(null);
+    setError("");
+  }, []);
+  const headerSearch = useListSearchHeader<Result>(resetSearch);
   const [permission, setPermission] = useState({ granted: false, canAskAgain: true });
   const locationRequest = useRef(0);
   const { lookup, cancel } = useCurrentLocationAddress({
@@ -152,12 +164,7 @@ export default function LocationPicker({
   }, [center, mapReady, mapActive]);
 
   useEffect(() => {
-    if (query.trim().length < 4 || selected?.address === query.trim()) {
-      setResults([]);
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
+    if (searchableQuery === null) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -165,7 +172,7 @@ export default function LocationPicker({
         if (!token) throw new Error("Unauthorized");
         const apiUrl = resolveApiUrl(Constants.expoConfig?.extra?.apiUrl as string | undefined);
         const url = withProtectionBypass(
-          `${apiUrl}/api/locations/search?query=${encodeURIComponent(query.trim())}`,
+          `${apiUrl}/api/locations/search?query=${encodeURIComponent(searchableQuery.trim())}`,
         );
         const response = await fetch(url, {
           headers: { Authorization: `Bearer ${token}` },
@@ -174,23 +181,21 @@ export default function LocationPicker({
         if (!response.ok) throw new Error("Geocoding unavailable");
         const body = (await response.json()) as { items: Result[] };
         if (!controller.signal.aborted) {
-          setResults(body.items.slice(0, 5));
+          setAddressResults(body.items.slice(0, 5));
           setError("");
         }
       } catch {
         if (!controller.signal.aborted) {
-          setResults([]);
+          setAddressResults(noAddresses);
           setError(t("Could not search addresses"));
         }
-      } finally {
-        if (!controller.signal.aborted) setSearching(false);
       }
     }, 300);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, selected?.address, getToken, t]);
+  }, [searchableQuery, getToken, t]);
 
   useEffect(() => {
     let active = true;
@@ -198,7 +203,11 @@ export default function LocationPicker({
       try {
         const next = await Location.getForegroundPermissionsAsync();
         if (active) {
-          setPermission({ granted: next.granted, canAskAgain: next.canAskAgain });
+          setPermission((current) =>
+            current.granted === next.granted && current.canAskAgain === next.canAskAgain
+              ? current
+              : { granted: next.granted, canAskAgain: next.canAskAgain },
+          );
           if (next.granted)
             setError((current) => (current === t("Location permission denied") ? "" : current));
         }
@@ -236,7 +245,7 @@ export default function LocationPicker({
     setFavoriteKey(key);
     setName(location.name);
     setQuery(location.address);
-    setResults([]);
+    setAddressResults(null);
     moveTo(location.longitude, location.latitude);
   };
   const locate = async () => {
@@ -258,7 +267,7 @@ export default function LocationPicker({
       moveTo(position.coords.longitude, position.coords.latitude);
       setSelected(null);
       setFavoriteKey(null);
-      setResults([]);
+      setAddressResults(null);
       setQuery("");
       resolvingAddress = true;
       const address = await lookup(position.coords.longitude, position.coords.latitude);
@@ -277,9 +286,10 @@ export default function LocationPicker({
   return (
     <FormInteractionScope>
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
+        testID="location-picker-viewport"
+        style={{ flex: 1, paddingTop: headerSearch.active ? headerSearch.top + 8 : 0 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={headerHeight}
+        keyboardVerticalOffset={headerSearch.active ? 0 : headerHeight}
       >
         <Stack.Screen
           options={{
@@ -290,8 +300,8 @@ export default function LocationPicker({
         />
         <InputFlatList
           keyboardAvoidance="external"
-          ref={resultsList}
-          style={{ flex: 1 }}
+          ref={headerSearch.listRef}
+          style={{ flex: 1, overflow: "hidden" }}
           data={results}
           keyExtractor={(item) => item.id}
           accessibilityLabel={t("Address results")}
@@ -304,146 +314,167 @@ export default function LocationPicker({
           contentContainerStyle={{
             flexGrow: 1,
             padding: 16,
+            paddingTop: headerSearch.active ? 0 : 16,
             paddingBottom: Math.max(insets.bottom, 16) + 24,
             gap: 4,
           }}
           ListHeaderComponent={
             <View style={{ gap: 12 }}>
-              {mapStyle ? (
-                <View
-                  collapsable={false}
-                  style={{
-                    height: 240,
-                    width: "100%",
-                    top: 0,
-                    left: 0,
-                    position: "relative",
-                  }}
-                >
-                  <MapLibreMap
-                    style={{ flex: 1 }}
-                    mapStyle={mapStyle}
-                    androidView="texture"
-                    onWillStartLoadingMap={() => setMapReady(false)}
-                    onDidFinishLoadingStyle={() => setMapReady(true)}
-                    onDidFailLoadingMap={() => {
-                      setMapReady(false);
-                      setError(t("Map unavailable"));
-                    }}
-                    attribution
-                    logo
-                  >
-                    <Camera ref={camera} initialViewState={initialViewState} />
-                    {mapReady && selectedPoint && (
-                      <GeoJSONSource
-                        id="selected-location"
-                        data={{
-                          type: "Feature",
-                          properties: {},
-                          geometry: { type: "Point", coordinates: selectedPoint },
-                        }}
-                      >
-                        <Layer
-                          id="selected-location-point"
-                          type="circle"
-                          paint={{ "circle-radius": 9, "circle-color": accent }}
-                        />
-                      </GeoJSONSource>
-                    )}
-                  </MapLibreMap>
-                  <Button
-                    testID="location-map-locate"
-                    isIconOnly
-                    size="sm"
-                    variant="secondary"
-                    // Leave native map attribution reachable below the GPS control.
+              <View style={headerSearch.active ? { display: "none" } : { gap: 12 }}>
+                {mapStyle ? (
+                  <View
+                    collapsable={false}
                     style={{
-                      position: "absolute",
-                      right: 12,
-                      bottom: 40,
-                      minWidth: 44,
-                      minHeight: 44,
+                      height: 240,
+                      width: "100%",
+                      top: 0,
+                      left: 0,
+                      position: "relative",
                     }}
-                    isDisabled={locating}
-                    accessibilityLabel={
-                      !permission.granted && !permission.canAskAgain
-                        ? t("Open settings")
-                        : t("Center map on my location")
-                    }
-                    onPress={() => void locate()}
                   >
-                    <LocateFixed size={20} color={foreground} />
-                  </Button>
-                  <ScopedTheme theme="light">
-                    <Pressable
-                      className="bg-surface"
-                      accessibilityRole="link"
-                      accessibilityLabel={t("Map by MapTiler")}
-                      hitSlop={6}
-                      onPress={() => void Linking.openURL("https://www.maptiler.com/")}
+                    <MapLibreMap
+                      style={{ flex: 1 }}
+                      mapStyle={mapStyle}
+                      androidView="texture"
+                      onWillStartLoadingMap={() => setMapReady(false)}
+                      onDidFinishLoadingStyle={() => setMapReady(true)}
+                      onDidFailLoadingMap={() => {
+                        setMapReady(false);
+                        setError(t("Map unavailable"));
+                      }}
+                      attribution
+                      logo
+                    >
+                      <Camera ref={camera} initialViewState={initialViewState} />
+                      {mapReady && selectedPoint && (
+                        <GeoJSONSource
+                          id="selected-location"
+                          data={{
+                            type: "Feature",
+                            properties: {},
+                            geometry: { type: "Point", coordinates: selectedPoint },
+                          }}
+                        >
+                          <Layer
+                            id="selected-location-point"
+                            type="circle"
+                            paint={{ "circle-radius": 9, "circle-color": accent }}
+                          />
+                        </GeoJSONSource>
+                      )}
+                    </MapLibreMap>
+                    <Button
+                      testID="location-map-locate"
+                      isIconOnly
+                      size="sm"
+                      variant="secondary"
+                      // Leave native map attribution reachable below the GPS control.
                       style={{
                         position: "absolute",
-                        top: 8,
-                        left: 8,
-                        padding: 4,
-                        borderRadius: 4,
+                        right: 12,
+                        bottom: 40,
+                        minWidth: 44,
+                        minHeight: 44,
                       }}
+                      isDisabled={locating}
+                      accessibilityLabel={
+                        !permission.granted && !permission.canAskAgain
+                          ? t("Open settings")
+                          : t("Center map on my location")
+                      }
+                      onPress={() => void locate()}
                     >
-                      <Image
-                        source={require("../../../assets/maptiler-logo.png")}
-                        resizeMode="contain"
-                        style={{ width: 92, height: 24 }}
-                      />
-                    </Pressable>
-                  </ScopedTheme>
-                </View>
-              ) : (
-                <Typography className="text-danger">{t("Map unavailable")}</Typography>
-              )}
-              <InputField style={{ gap: 12 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <MapPin size={18} color={foreground} />
+                      <LocateFixed size={20} color={foreground} />
+                    </Button>
+                    <ScopedTheme theme="light">
+                      <Pressable
+                        className="bg-surface"
+                        accessibilityRole="link"
+                        accessibilityLabel={t("Map by MapTiler")}
+                        hitSlop={6}
+                        onPress={() => void Linking.openURL("https://www.maptiler.com/")}
+                        style={{
+                          position: "absolute",
+                          top: 8,
+                          left: 8,
+                          padding: 4,
+                          borderRadius: 4,
+                        }}
+                      >
+                        <Image
+                          source={require("../../../assets/maptiler-logo.png")}
+                          resizeMode="contain"
+                          style={{ width: 92, height: 24 }}
+                        />
+                      </Pressable>
+                    </ScopedTheme>
+                  </View>
+                ) : (
+                  <Typography className="text-danger">{t("Map unavailable")}</Typography>
+                )}
+                <InputField style={{ gap: 12 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <MapPin size={18} color={foreground} />
+                    <Typography className="font-medium text-foreground">
+                      {t("Location name")}
+                    </Typography>
+                  </View>
+                  <Input
+                    accessibilityLabel={t("Location name")}
+                    isInvalid={attempted && invalidName}
+                    placeholder={t("Location name")}
+                    value={name}
+                    onChangeText={setName}
+                    maxLength={120}
+                  />
+                  {attempted && invalidName ? (
+                    <Typography accessibilityRole="alert" className="text-danger">
+                      {t("Enter a location name between 4 and 120 characters.")}
+                    </Typography>
+                  ) : null}
+                  <LocationFavoriteSelect
+                    favorites={favorites}
+                    selectedKey={favoriteKey}
+                    onSelect={chooseFavorite}
+                  />
+                </InputField>
+              </View>
+              <InputField style={{ gap: 8 }}>
+                {!headerSearch.active ? (
                   <Typography className="font-medium text-foreground">
-                    {t("Location name")}
-                  </Typography>
-                </View>
-                <Input
-                  accessibilityLabel={t("Location name")}
-                  isInvalid={attempted && invalidName}
-                  placeholder={t("Location name")}
-                  value={name}
-                  onChangeText={setName}
-                  maxLength={120}
-                />
-                {attempted && invalidName ? (
-                  <Typography accessibilityRole="alert" className="text-danger">
-                    {t("Enter a location name between 4 and 120 characters.")}
+                    {t("Search address/place")}
                   </Typography>
                 ) : null}
-                <LocationFavoriteSelect
-                  favorites={favorites}
-                  selectedKey={favoriteKey}
-                  onSelect={chooseFavorite}
-                />
-              </InputField>
-              <InputField style={{ gap: 8 }}>
-                <Typography className="font-medium text-foreground">
-                  {t("Search address/place")}
-                </Typography>
-                <SearchInput
-                  isInvalid={attempted && (!selected || !selectedPoint)}
-                  value={query}
-                  onChange={(text) => {
-                    cancelLocate();
-                    setQuery(text);
-                    setSelected(null);
-                    setFavoriteKey(null);
-                    setResults([]);
-                  }}
-                  testID="location-address-input"
-                  label={t("Search address/place")}
-                  placeholder={t("Search address/place")}
-                />
+                <InputScrollContext value={null}>
+                  <SearchInput
+                    isInvalid={attempted && (!selected || !selectedPoint)}
+                    value={query}
+                    onChange={(text) => {
+                      if (text === query) return;
+                      cancelLocate();
+                      setQuery(text);
+                      if (!headerSearch.active) {
+                        setSelected(null);
+                        setFavoriteKey(null);
+                      }
+                      setAddressResults(null);
+                    }}
+                    onFocus={() => {
+                      if (headerSearch.active) return;
+                      beforeSearch.current = selected?.address === trimmedQuery ? query : "";
+                      headerSearch.open();
+                    }}
+                    leadingAction={
+                      headerSearch.active ? (
+                        <HeaderBackButton onPress={headerSearch.close} />
+                      ) : undefined
+                    }
+                    inputStyle={headerSearch.active ? { flex: 1 } : undefined}
+                    testID="location-address-input"
+                    label={t("Search address/place")}
+                    placeholder={t("Search address/place")}
+                  />
+                </InputScrollContext>
                 {attempted && (!selected || !selectedPoint) ? (
                   <Typography accessibilityRole="alert" className="text-danger">
                     {t("Choose a verified address.")}
@@ -460,8 +491,7 @@ export default function LocationPicker({
               {!searching &&
               !locating &&
               !error &&
-              query.trim().length >= 4 &&
-              selected?.address !== query.trim() &&
+              searchableQuery !== null &&
               results.length === 0 ? (
                 <EmptyList icon={<MapPin size={28} color={muted} />}>
                   {t("No addresses found")}
@@ -476,11 +506,14 @@ export default function LocationPicker({
               accessibilityLabel={item.address}
               onPress={() => {
                 cancelLocate();
-                Keyboard.dismiss();
-                resultsList.current?.scrollToOffset({ offset: 0, animated: false });
+                if (headerSearch.active) headerSearch.close();
+                else {
+                  Keyboard.dismiss();
+                  headerSearch.listRef.current?.scrollToOffset({ offset: 0, animated: false });
+                }
                 setSelected(item);
                 setFavoriteKey(null);
-                setResults([]);
+                setAddressResults(null);
                 setQuery(item.address);
                 moveTo(item.longitude, item.latitude);
               }}
@@ -493,38 +526,40 @@ export default function LocationPicker({
                   {error}
                 </Typography>
               ) : null}
-              <View>
-                <FormSubmitButton
-                  variant="primary"
-                  isDisabled={locating || !mapStyle}
-                  onPress={() => {
-                    if (locating || !mapStyle) return;
-                    setAttempted(true);
-                    if (!selected || !selectedPoint || invalidName) return;
-                    const location: MatchLocation = {
-                      id:
-                        initial?.id ??
-                        "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
-                          const digit = Math.floor(Math.random() * 16);
-                          return (char === "x" ? digit : (digit & 3) | 8).toString(16);
-                        }),
-                      name: name.trim(),
-                      address: selected.address,
-                      longitude: selected.longitude,
-                      latitude: selected.latitude,
-                      timeZone: selected.timeZone,
-                    };
-                    if (onSelect) onSelect(location);
-                    else {
-                      setPendingLocation(slotId, location);
-                      router.back();
-                    }
-                  }}
-                >
-                  <Check size={20} color={accentForeground} />
-                  <Button.Label>{t("Confirm Location")}</Button.Label>
-                </FormSubmitButton>
-              </View>
+              {!headerSearch.active ? (
+                <View>
+                  <FormSubmitButton
+                    variant="primary"
+                    isDisabled={locating || !mapStyle}
+                    onPress={() => {
+                      if (locating || !mapStyle) return;
+                      setAttempted(true);
+                      if (!selected || !selectedPoint || invalidName) return;
+                      const location: MatchLocation = {
+                        id:
+                          initial?.id ??
+                          "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+                            const digit = Math.floor(Math.random() * 16);
+                            return (char === "x" ? digit : (digit & 3) | 8).toString(16);
+                          }),
+                        name: name.trim(),
+                        address: selected.address,
+                        longitude: selected.longitude,
+                        latitude: selected.latitude,
+                        timeZone: selected.timeZone,
+                      };
+                      if (onSelect) onSelect(location);
+                      else {
+                        setPendingLocation(slotId, location);
+                        router.back();
+                      }
+                    }}
+                  >
+                    <Check size={20} color={accentForeground} />
+                    <Button.Label>{t("Confirm Location")}</Button.Label>
+                  </FormSubmitButton>
+                </View>
+              ) : null}
             </View>
           }
         />
