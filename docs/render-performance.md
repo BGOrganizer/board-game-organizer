@@ -143,6 +143,14 @@ table labels, clickable vote choices and restored HeroUI tab indicators. Those t
 in the full candidate suite with their calibrated ceilings and current behavior assertions.
 Comparisons against these two immutable revisions report the three scenarios as additions.
 
+On Mobile, revision `39627b3d` measured the confirmed player's rating in an isolated popover.
+Its replacement measures the complete Results row, opening its rating and applying an update to
+the same cached player. For this exact baseline, the pair runs the same full-row fixture on both
+product revisions. It archives the unchanged fixture and records its hash for both phases, while
+retaining the original popover and its measurements in the raw baseline. The comparator accepts
+that one superseded scenario only if it can compare both full rows. The render ceiling remains six
+commits, and the same timing thresholds apply to the full-row comparison.
+
 PR uses its immutable base SHA; a branch push resolves the repository's default branch to the
 actual checked-out SHA. Main uses the push event's previous SHA. The candidate is the actual
 workflow checkout, including a PR merge checkout when GitHub supplies one. The
@@ -165,9 +173,10 @@ The [comparison wrapper](../scripts/performance/compare-render-reports.mjs) uses
 `@callstack/reassure-compare` package directly in a fresh Node process. It validates the current
 named budget inventory, ten raw render counts, ten duration samples including removed outliers,
 one warmup and each calibrated commit ceiling before accepting the report. The historical report
-must include every scenario selected from the baseline checkout's budgets. Official errors,
-statistically significant duration increases of at least 0.2 ms and 15%, and removed scenarios fail the
-gate. One Web reactivation run observed shifts up to 0.152 ms with identical application code
+must include every scenario selected from the baseline checkout's budgets plus the approved
+full-row replay when applicable. Official errors, statistically significant duration increases of
+at least 0.2 ms and 15%, and removed scenarios without an approved same-fixture replacement fail
+the gate. One Web reactivation run observed shifts up to 0.152 ms with identical application code
 and scenario assertions. A second run with the same application code observed phase drift up to
 12.35% on previously matched scenarios. The report retains smaller timing differences, improvements, added
 scenarios, warnings and stability. The commit-count ceilings remain independently enforced.

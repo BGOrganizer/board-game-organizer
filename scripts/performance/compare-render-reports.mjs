@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { confirmedResultRowReplay } from "./confirmed-result-row-replay.mjs";
 import { withinRenderCommitBudget } from "./render-commit-counts.mjs";
 
 const initialMain = "466220e26f672ad8de644e0a2c2ce223f02879df";
@@ -218,7 +219,8 @@ export async function compareRenderReports(argv) {
       ),
     "Invalid app budget inventory",
   );
-  measurements(options.current, options["current-ref"], renderCommitBudgets);
+  const current = measurements(options.current, options["current-ref"], renderCommitBudgets);
+  const superseded = new Set();
   if (!options.bootstrap) {
     const baseline = measurements(options.baseline, options["baseline-ref"]);
     const approved = provenance.baseline.scenarios;
@@ -229,6 +231,24 @@ export async function compareRenderReports(argv) {
         approved.every((name) => baseline.has(name)),
       "Baseline measurement inventory does not match its approved scenarios",
     );
+    const baselineFixture = provenance.baseline.confirmedResultRowFixtureSha256;
+    const currentFixture = provenance.current.confirmedResultRowFixtureSha256;
+    if (baselineFixture !== undefined || currentFixture !== undefined) {
+      const { archive, baseline: baselineRef, previous, scenario } = confirmedResultRowReplay;
+      ensure(
+        options.app === "mobile" &&
+          options["baseline-ref"] === baselineRef &&
+          digest.test(baselineFixture ?? "") &&
+          baselineFixture === currentFixture &&
+          hash(resolve(dirname(options.provenance), archive)) === baselineFixture &&
+          baseline.has(previous) &&
+          baseline.has(scenario) &&
+          current.has(scenario) &&
+          !current.has(previous),
+        "Missing matched full-row replay or its fixture provenance",
+      );
+      superseded.add(previous);
+    }
   }
   // One fresh CLI process per pair avoids upstream module-scoped warning/error
   // accumulation. The official package owns the statistics; no custom estimator.
@@ -254,7 +274,9 @@ export async function compareRenderReports(argv) {
   const reasons = [
     ...report.errors,
     ...slowdowns.map((entry) => `Significant duration regression: ${entry.name}`),
-    ...report.removed.map((entry) => `Removed measured scenario: ${entry.name}`),
+    ...report.removed
+      .filter((entry) => !superseded.has(entry.name))
+      .map((entry) => `Removed measured scenario: ${entry.name}`),
   ];
   const gate = {
     passed: reasons.length === 0,
@@ -264,7 +286,10 @@ export async function compareRenderReports(argv) {
     minimumRelativeDurationIncrease,
     reasons,
   };
-  writeFileSync(options.output, `${JSON.stringify({ ...report, provenance, gate }, null, 2)}\n`);
+  writeFileSync(
+    options.output,
+    `${JSON.stringify({ ...report, superseded: [...superseded], provenance, gate }, null, 2)}\n`,
+  );
   console.log(
     JSON.stringify({
       app: options.app,

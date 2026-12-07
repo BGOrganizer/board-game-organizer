@@ -59,7 +59,7 @@ export const renderCommitBudgets: Readonly<Record<string, number>> = {
   "EventInvitationPicker: validate guest input and return only after the guest receipt": 19,
   "EventJoinSheet: incomplete ballots, explicit votes and pending registration reconcile the authoritative seat": 12,
   "EventPlayerCard: retain player identity and show avatar fallback on image failure": 3,
-  "EventPlayerRatingPopover: retain the current rating popover through an authoritative update": 6,
+  "Confirmed results: retain the open player's rating through an authoritative update": 6,
   "EventProposalEditor: authoritative category revocation removes the draft action without submitting consent": 8,
   "EventProposalEditor: invalid date, Android selection and pending proposal preserve the authenticated server receipt": 12,
   "EventProposalSection: review an authorized proposal and dismiss it without a decision": 5,

@@ -1,16 +1,10 @@
-import type {
-  PlannedEventResponse,
-  PlannedTableResponse,
-  TableLeaderboardPlayer,
-} from "@board-game-organizer/schemas";
+import type { PlannedEventResponse } from "@board-game-organizer/schemas";
 import { measureRenders } from "@callstack/reassure-measure";
-import { act, screen, userEvent } from "@testing-library/react-native";
-import { createRef, useImperativeHandle, useState } from "react";
+import { act, screen } from "@testing-library/react-native";
 import { DeviceEventEmitter } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EventCardIndicators } from "@/components/events/EventCardIndicators";
 import { EventGuestBadge } from "@/components/events/EventGuestBadge";
-import { EventTableResultRow } from "@/components/events/EventTableResultRow";
 import { EventVoteLegend } from "@/components/events/EventVoteLegend";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
 import {
@@ -117,69 +111,5 @@ it("EventVoteLegend: explain eligibility and the single changed choice", async (
       },
     },
   );
-  assertRenderMeasurement(measured);
-});
-
-// Keep the scenario name for comparison across the Results UI change.
-it("EventPlayerRatingPopover: retain the current rating popover through an authoritative update", async () => {
-  const table: PlannedTableResponse = {
-    ...plannedTable,
-    eventStatus: "CONFIRMED",
-    confirmed: { gameId: 1, playerIds: ["owner", "guest"], startsAt: "2030-06-03T18:00:00Z" },
-  };
-  const player: TableLeaderboardPlayer = {
-    userId: "owner",
-    name: "Owner Player",
-    username: "owner",
-    avatarUrl: null,
-    score: 1250,
-    provisional: true,
-    gamesPlayed: 8,
-    gamesWon: 3,
-    nd: 1,
-  };
-  const driver = createRef<{ update: () => void }>();
-  function CurrentRating() {
-    const [current, setCurrent] = useState(player);
-    useImperativeHandle(
-      driver,
-      () => ({
-        update: () => setCurrent({ ...player, score: 1400, provisional: false }),
-      }),
-      [],
-    );
-    return (
-      <EventTableResultRow
-        table={table}
-        player={{
-          userId: player.userId,
-          key: player.userId,
-          avatarUrl: null,
-          email: null,
-          name: player.name,
-          profileLoaded: true,
-        }}
-        name="@owner"
-        current={current}
-      />
-    );
-  }
-  const measured = await measureRenders(<CurrentRating />, {
-    wrapper: NativeTestProviders,
-    scenario: async () => {
-      await userEvent.setup().press(screen.getByRole("button", { name: "@owner, Score: ND" }));
-      expect(screen.getByText("Global")).toBeVisible();
-      expect(screen.getByText("1,250")).toBeVisible();
-      expect(screen.getAllByLabelText("Provisional rating").length).toBeGreaterThan(0);
-      await act(() => driver.current?.update());
-      expect(
-        screen.getByRole("button", { name: "@owner, Score: ND", expanded: true }),
-      ).toBeVisible();
-      expect(screen.getByText("1,400")).toBeVisible();
-      expect(screen.queryByText("1,250")).toBeNull();
-      expect(screen.queryAllByLabelText("Provisional rating")).toHaveLength(0);
-      expect(screen.queryByText("Rating before")).toBeNull();
-    },
-  });
   assertRenderMeasurement(measured);
 });
