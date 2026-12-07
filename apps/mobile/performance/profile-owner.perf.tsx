@@ -269,6 +269,17 @@ function assertNoWrites() {
   expect(boundary.signOut).not.toHaveBeenCalled();
 }
 
+async function expectCollectionObserver(query: string, types: "all" | "games") {
+  await waitFor(() =>
+    expect(
+      client
+        .getQueryCache()
+        .find({ queryKey: queryKey("snapshot-one", query, types), exact: true })
+        ?.getObserversCount(),
+    ).toBe(1),
+  );
+}
+
 it("actual Profile: cached Activity Player Collection entry and reentry preserve independent drafts without HTTP", async () => {
   const result = await measureRenders(<Root direct />, {
     beforeEach: resetRun,
@@ -289,22 +300,14 @@ it("actual Profile: cached Activity Player Collection entry and reentry preserve
       await fireEvent(filter, "focus");
       await userEvent.setup().press(screen.getByTestId("list-filter-expansions"));
       expect(screen.queryByText("Expansion benchmark")).toBeNull();
-      // Finish the filter gesture before starting the debounced text search.
+      // Check each cache transition before moving on to the next gesture.
+      await expectCollectionObserver("", "games");
       await fireEvent.changeText(filter, "Chess");
-      await waitFor(() =>
-        expect(
-          client
-            .getQueryCache()
-            .find({
-              queryKey: queryKey("snapshot-one", "Chess", "games"),
-              exact: true,
-            })
-            ?.getObserversCount(),
-        ).toBe(1),
-      );
+      await expectCollectionObserver("Chess", "games");
       expect(screen.getByText("Chess benchmark")).toBeVisible();
       expect(screen.getByTestId("list-filter-expansions")).not.toBeSelected();
       await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+      await expectCollectionObserver("", "all");
       await tab("activity");
       await expectDraft("activity draft");
       await tab("player");
