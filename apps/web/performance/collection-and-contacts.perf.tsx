@@ -121,10 +121,10 @@ const foreignFriends = {
   pageParams: [""],
 };
 const attentionTargets: NotificationAttentionTarget[] = [
-  ...(["connections", "requests", "search"] as const).map(
+  ...(["connections", "requests"] as const).map(
     (id): NotificationAttentionTarget => ({ kind: "contacts", id }),
   ),
-  ...[...friends, incoming, suggestion].map(
+  ...[...friends, incoming].map(
     (user): NotificationAttentionTarget => ({ kind: "contact", id: user.id }),
   ),
 ];

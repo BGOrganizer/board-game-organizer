@@ -282,7 +282,10 @@ function prepare(client: QueryClient) {
     [
       { kind: "event", id: event.id },
       ...eventItemTargets(event),
-      ...tables.map(({ id }) => ({ kind: "table" as const, id })),
+      ...tables.flatMap(({ id }) => [
+        { kind: "table" as const, id },
+        { kind: "item" as const, id: notificationItemId(event.id, "table", id) },
+      ]),
     ],
     [{ kind: "table", id: table.id }, { kind: "event", id: event.id }, ...tableItemTargets(table)],
   ];
