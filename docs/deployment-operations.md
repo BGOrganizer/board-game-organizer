@@ -266,9 +266,10 @@ Run the regression suite with `node --test .github/scripts/__tests__/*.test.mjs`
 
 Mobile change detection compares against the last successful PR workflow run on the branch, not the
 PR base. Mobile code, related workspace packages, compiled localization and changes to the mobile
-lockfile dependency graph trigger APK rebuilds. Web/API-only, Maestro-only, unit-test-only and
-unrelated lockfile changes do not. Compare each reusable artifact's own source commit with the PR
-head, and verify its checksum/size and matching API/environment inputs before reuse.
+lockfile dependency graph trigger APK rebuilds. Changes limited to Web, API, Maestro, Reassure,
+unit tests or unrelated lockfile entries remain eligible for APK reuse. Compare each reusable
+artifact's own source commit with the PR head, and verify its checksum, size and matching
+API/environment inputs before reuse.
 The distributed Development workflow reuses a fresh-build artifact from the same trusted PR.
 It compares the original build merge tree with the current merge, including base-branch changes,
 and checks the original producer head, APK checksum, API URL, channel and configuration digest.

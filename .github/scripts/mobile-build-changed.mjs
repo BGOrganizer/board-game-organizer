@@ -26,7 +26,12 @@ function git(cwd, ...args) {
 }
 
 export function sourceAffectsMobile(path) {
-  if (path.startsWith("apps/mobile/.maestro/") || path.includes("/__tests__/")) return false;
+  if (
+    path.startsWith("apps/mobile/.maestro/") ||
+    path.startsWith("apps/mobile/performance/") ||
+    path.includes("/__tests__/")
+  )
+    return false;
   if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(path) || /(^|\/)(README|vitest\.config)\b/i.test(path))
     return false;
   if (path.endsWith(".md") || path.endsWith(".env.example")) return false;
