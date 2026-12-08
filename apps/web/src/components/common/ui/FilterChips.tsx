@@ -27,14 +27,10 @@ export function FilterChips<Key extends string>({
             isDisabled={disabled}
             aria-pressed={active}
             onPress={() => onToggle(key)}
-            className="group/filter h-7 min-w-11 rounded-lg bg-transparent p-0 [@media(pointer:coarse)]:h-11"
+            className="relative isolate h-7 min-w-11 gap-1 rounded-lg bg-transparent px-1.5 py-0 text-foreground text-xs before:pointer-events-none before:absolute before:inset-x-0 before:top-1/2 before:-z-10 before:h-7 before:-translate-y-1/2 before:rounded-lg before:bg-surface-secondary hover:before:bg-default aria-pressed:text-accent-foreground aria-pressed:before:bg-accent aria-pressed:hover:before:bg-accent [@media(pointer:coarse)]:h-11"
           >
-            <span
-              className={`inline-flex h-7 items-center gap-1 rounded-lg px-1.5 text-xs ${active ? "bg-accent text-accent-foreground" : "bg-surface-secondary text-foreground group-hover/filter:bg-default"}`}
-            >
-              <Icon className="m-0 size-3.5" aria-hidden="true" />
-              {label}
-            </span>
+            <Icon className="m-0 size-3.5" aria-hidden="true" />
+            {label}
           </Button>
         );
       })}
