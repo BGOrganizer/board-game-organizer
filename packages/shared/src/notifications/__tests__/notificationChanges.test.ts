@@ -108,6 +108,20 @@ describe("notificationChanges canonical classification", () => {
     expect(notificationChangeTab(scope("table"), "event_updated")).toBe("details");
   });
   it("uses only truthful persisted categories, not translated descriptions or invented old/new labels", () => {
+    expect(
+      notificationChangeMessage(
+        scope("table"),
+        "table_invitation_accepted",
+        notificationItemId(id, "participant", "user_attendee"),
+      ),
+    ).toBe("participation");
+    expect(
+      notificationChangeMessage(
+        scope("event"),
+        "event_table_added",
+        notificationItemId(id, "table", id),
+      ),
+    ).toBe("tables");
     for (const field of [
       "date",
       "dates",

@@ -43,7 +43,10 @@ export function NotificationChangesPopover({ model }: { model: Model }) {
     };
   }, [open]);
   const canRead = model.changes.some((row) => !row.requiresResponse) || model.hasNextPage;
-  const unread = model.changes.length > 0 || model.hasNextPage;
+  const { details, members, participants } = model.tabCounts;
+  // The Event Tables count includes activity that belongs only to the Table bell.
+  const unread =
+    model.changes.length > 0 || model.hasNextPage || details + members + participants > 0;
   const label = (row: NotificationChangeRow) => `${row.title}. ${row.description}`;
   const more = () => {
     if (

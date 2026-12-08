@@ -2058,14 +2058,18 @@ describe("source-paged entity notification attention", () => {
         });
         expect((await changes.read(ACTOR, groupSelection)).updated).toBe(1);
         const result = (await repository.snapshot(ACTOR, targets)).snapshot;
-        expect(result.targets.map((row) => row.count)).toEqual([1, 1, 0, 2, 1, 1]);
+        expect(result.targets.map((row) => row.count)).toEqual([1, 2, 0, 2, 1, 1]);
         const eventSelection = await captureDisplayedInformation(changes, {
           kind: "event",
           id: eventId,
           tab: "details",
         });
         expect((await changes.read(ACTOR, eventSelection)).updated).toBe(1);
-        expect((await repository.snapshot(ACTOR, targets)).snapshot.targets[0].count).toBe(1);
+        expect(
+          (await repository.snapshot(ACTOR, targets)).snapshot.targets
+            .slice(0, 2)
+            .map((row) => row.count),
+        ).toEqual([1, 1]);
         expect(
           (await repository.read(ACTOR, { target: targets[4], through: new Date().toISOString() }))
             .updated,

@@ -216,6 +216,27 @@ it("recognizes singleton replacements without an added-game cover indicator", ()
   expect(eventEditNotifications(after, after, [updated], [updated])).toEqual([]);
 });
 
+it("groups several added dates under one notice with independently readable points", () => {
+  const dates = [
+    ...event.dates,
+    { id: other, day: "2027-01-06" },
+    { id: "33333333-3333-4333-8333-333333333333", day: "2027-01-07" },
+  ];
+  expect(eventEditNotifications(event, { ...event, dates }, [table], [table])).toEqual([
+    {
+      kind: "event_date_added",
+      items: dates.slice(1).map(({ id: dateId }) => ({
+        id: notificationItemId(event.id, "date", dateId),
+        sectionId: notificationItemId(event.id, "dates"),
+        eventId: event.id,
+        groupId: event.groupId,
+        tableIds: [table.id],
+        revision: event.version,
+      })),
+    },
+  ]);
+});
+
 it("classifies incremental games, proposals, ranking and seat range only on existing tables", () => {
   const secondGame = { gameId: 2, durationMinutes: 45 };
   const addedGame = { gameId: 3, durationMinutes: 60 };

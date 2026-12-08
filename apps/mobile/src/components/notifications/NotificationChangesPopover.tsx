@@ -42,7 +42,10 @@ export function NotificationChangesPopover({ model }: { model: Model }) {
   const maxWidth = Math.max(0, width - insets.left - insets.right - 24);
   const bodyHeight = Math.max(0, maxHeight - 24 - headingHeight - 8);
   const canRead = model.changes.some((row) => !row.requiresResponse) || model.hasNextPage;
-  const unread = model.changes.length > 0 || model.hasNextPage;
+  const { details, members, participants } = model.tabCounts;
+  // The Event Tables count includes activity that belongs only to the Table bell.
+  const unread =
+    model.changes.length > 0 || model.hasNextPage || details + members + participants > 0;
   const more = useCallback(() => {
     if (
       isActive() &&

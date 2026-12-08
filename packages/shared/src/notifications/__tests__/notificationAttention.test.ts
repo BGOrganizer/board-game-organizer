@@ -124,6 +124,58 @@ it("prunes History ownership when its only Table item has already been read", ()
   expect(attentionReference({ ...notice, attentionItems: [] })?.historyTableIds).toEqual([tableId]);
 });
 
+it("keeps the authoritative Event and Scheduled indicators until the last Table point is read", () => {
+  const eventTarget = target("event", eventId);
+  const tableTarget = target("table", tableId);
+  const groupTarget = target("group", groupId);
+  const first = { id: notificationItemId(tableId, "game", 8), revision: 1, readAt: null };
+  const second = { id: notificationItemId(tableId, "game", 9), revision: 1, readAt: null };
+  const readAt = "2030-01-01T00:00:00.000Z";
+  const scheduled = { kind: "event-list", id: "mine" } as const;
+  const notice: Parameters<typeof attentionReference>[0] = {
+    kind: "table_game_added",
+    href: `/events/${eventId}/tables/${tableId}`,
+    attention: {
+      ...table,
+      containers: [tableTarget, groupTarget, eventTarget],
+      lists: [scheduled],
+    },
+    attentionItems: [{ ...first, readAt }, second],
+  };
+  expect(attentionReference(notice)).toMatchObject({
+    containers: [tableTarget, eventTarget],
+    lists: [scheduled],
+    itemIds: [second.id],
+  });
+  expect(attentionReference({ ...notice, attentionItems: [{ ...second, readAt }] })).toMatchObject({
+    containers: [],
+    lists: [],
+    itemIds: [],
+  });
+  expect(
+    attentionReference({
+      ...notice,
+      attention: { ...table, containers: [tableTarget, groupTarget], lists: [scheduled] },
+    }),
+  ).toMatchObject({ containers: [tableTarget], lists: [], itemIds: [second.id] });
+  expect(
+    attentionReference({
+      ...notice,
+      attention: {
+        ...table,
+        containers: [tableTarget, target("event", groupId)],
+        lists: [scheduled],
+      },
+    }),
+  ).toMatchObject({ containers: [tableTarget], lists: [] });
+});
+
+it("keeps a legacy Group ban in the global inbox when it has no canonical Group href", () => {
+  expect(
+    attentionReference({ kind: "group_banned", href: "/groups", attention: null }),
+  ).toBeUndefined();
+});
+
 describe("notification attention entity ownership", () => {
   it("uses explicit server references first and never guesses parents or actor IDs", () => {
     expect(attentionReference({ kind: "table_invitation", href: "/wrong", attention: table })).toBe(
