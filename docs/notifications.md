@@ -63,20 +63,41 @@ or place edit also marks Details and the corresponding existing option. A Table 
 removal marks Tables, with an additional dot on a newly added card. The Event bell and global
 inbox can read the notices.
 
-## Other notices
+## Tables
 
 | Kind | Title in English / Italian | Icon | Link from the inbox |
 | --- | --- | --- | --- |
-| `event_updated` | Event updated / Evento aggiornato | `CalendarClock` | Event detail or the Table that owns the first unread change. |
+| `table_game_added`, `table_game_removed`, `table_game_updated` | Table game added, removed or changed / Gioco aggiunto, rimosso o modificato | `Dice5` | Table → Details |
+| `table_game_proposals_enabled`, `table_game_proposals_disabled` | Table game proposals enabled or disabled / Proposte di giochi abilitate o disabilitate | `Dice5` | Table → Details |
+| `table_ranking_enabled`, `table_ranking_disabled` | Table ranking enabled or disabled / Ranking del tavolo abilitato o disabilitato | `Trophy` | Table → Details |
+| `table_player_count_changed` | Table player count changed / Numero di giocatori modificato | `UsersRound` | Table → Details |
+| `table_invitation` | Table invitation / Invito a un tavolo | `CalendarPlus` | Table → Participants, at the invitation |
+| `table_invitation_accepted`, `table_invitation_declined` | Table invitation accepted or declined / Invito al tavolo accettato o rifiutato | `UserRoundCheck`, `UserRoundX` | Table → Participants |
+| `event_booking_confirmed` | Table booked / Prenotazione effettuata per un tavolo | `CalendarCheck` | Table → Participants |
+| `event_booking_removed` | Table booking cancelled / Prenotazione annullata per un tavolo | `CalendarX` | Table → Participants for a withdrawal. Existing administrative notices retain their destination. |
+
+Table edit notices and booking activity go to the Event managers, the Table's registered players
+including waitlisted players, and its registered demonstrator. The actor is excluded. The initial
+invitation goes to its invitee and the response goes to the invitation's sender. Accepting an
+invitation also creates a booking notice for the usual audience. Both use the same participant
+identity for their row dot. Withdrawal leaves the participant list without a dot for the departed row.
+
+All these notices mark Events, the eligible Scheduled list, the Event card, its Tables tab and
+the affected Table card. Table edits appear in both resource bells and mark Details. Adding a game
+marks the upper-right corner of its cover. Invitations and booking activity appear in the Table bell
+and mark Participants. Each applicable bell can read the same source notification as the global
+inbox. Reading an invitation leaves it available to accept or decline.
+
+## Proposals and other notices
+
+| Kind | Title in English / Italian | Icon | Link from the inbox |
+| --- | --- | --- | --- |
 | `event_proposal_created` | New participant proposal / Nuova proposta di un partecipante | `CalendarPlus` | Event detail for dates and places, Table detail for games. |
 | `event_proposal_accepted` | Participant proposal accepted / Proposta del partecipante accettata | `CalendarCheck` | Event detail for dates and places, Table detail for games. |
 | `event_proposal_rejected` | Participant proposal rejected / Proposta del partecipante rifiutata | `CalendarX` | Event detail for dates and places, Table detail for games. |
-| `table_invitation` | Table invitation / Invito a un tavolo | `CalendarPlus` | Table → Participants, at the associated invitation. |
-| `event_booking_confirmed` | Table booking confirmed / Prenotazione del tavolo confermata | `CalendarCheck` | Table → Participants. |
-| `event_booking_removed` | Table booking cancelled / Prenotazione del tavolo annullata | `CalendarX` | Table → Participants or Event detail, according to the source. |
 
-The inbox retains active proposal and Table notices. It hides retired Group notices and replaced
-generic Event history before paging and counting. The original records remain stored. Source
+The inbox retains active proposal and Table notices. It hides retired Group notices and the
+generic `event_updated` kind before paging and counting. The original records remain stored. Source
 supersession marks older duplicates as read and keeps the latest relevant notice in the resource
 bell. Reading a notice with several items can clear one item while the others remain unread.
 Current clients request the detailed notice kinds and Table anchors. Older clients receive

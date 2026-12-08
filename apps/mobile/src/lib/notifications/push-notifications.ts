@@ -140,7 +140,8 @@ export function notificationHref(
     else if (field === "member" || field === "members") tab = "members";
   } else if (route.startsWith("/event/")) {
     if (route.startsWith("/event/table?")) {
-      if (requestedTab === "participants" || field === "invitation") tab = "participants";
+      if (requestedTab === "participants" || field === "invitation" || field === "participant")
+        tab = "participants";
     } else if (requestedTab === "details" || requestedTab === "tables") tab = requestedTab;
     else if (kind === "event_table_added" || kind === "event_table_removed") tab = "tables";
     else if (typeof kind === "string" && kind.startsWith("event_")) tab = "details";

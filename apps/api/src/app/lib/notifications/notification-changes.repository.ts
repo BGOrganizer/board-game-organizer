@@ -9,6 +9,7 @@ import {
   type NotificationChangesQuery,
   type NotificationChangesScope,
   type ReadNotificationChangesInput,
+  TABLE_ACTIVITY_NOTIFICATION_KINDS,
 } from "@board-game-organizer/schemas";
 import {
   notificationChangeFieldTabs,
@@ -25,6 +26,8 @@ import { notificationRequiresResponse } from "./notification-response-protection
 type SourceRow = Notification & {
   _item?: { id: string; revision?: number; sectionId?: string };
   _lists: NotificationAttentionTarget[];
+  _ownerEvents: string[];
+  _tableIds: string[];
   _effectiveAt: Date;
   _tab: string;
 };
@@ -43,6 +46,7 @@ export class NotificationChangesRepository {
     asOf: string,
     filter: Document = {},
     eligibilityAt?: string,
+    includeTableActivity = false,
   ): Promise<Document[]> {
     const attention = new NotificationAttentionRepository(this.db, this.session);
     const owner = { kind: scope.kind, id: scope.id };
@@ -70,6 +74,15 @@ export class NotificationChangesRepository {
           _fieldMatch: {
             $regexFind: { input: { $ifNull: ["$_changeItems.id", ""] }, regex: pattern },
           },
+          _eventTableActivity:
+            scope.kind === "event"
+              ? {
+                  $and: [
+                    "$_tableNotice",
+                    { $in: ["$kind", [...TABLE_ACTIVITY_NOTIFICATION_KINDS]] },
+                  ],
+                }
+              : { $literal: false },
         },
       },
       {
@@ -77,7 +90,9 @@ export class NotificationChangesRepository {
           $or: [
             { _fieldMatch: { $ne: null } },
             { _item: null, _kind: scope.kind, _idTarget: scope.id },
+            ...(scope.kind === "event" ? [{ _tableNotice: true }] : []),
           ],
+          ...(includeTableActivity ? {} : { _eventTableActivity: false }),
         },
       },
       {
@@ -114,6 +129,9 @@ export class NotificationChangesRepository {
           },
         },
       },
+      ...(scope.kind === "event"
+        ? [{ $set: { _tab: { $cond: ["$_tableNotice", "tables", "$_tab"] } } }]
+        : []),
       {
         $match: {
           _tab: { $ne: null },
@@ -148,7 +166,9 @@ export class NotificationChangesRepository {
       ...reference,
       ...localizedNotificationText(note, locale),
       messageCode: notificationChangeMessage(scope, note.kind, reference.itemId),
-      requiresResponse: await notificationRequiresResponse(this.db, note, this.session),
+      requiresResponse:
+        note.kind !== "table_invitation" &&
+        (await notificationRequiresResponse(this.db, note, this.session)),
       readReference: reference,
     };
   }
@@ -188,8 +208,16 @@ export class NotificationChangesRepository {
             userId,
             query,
             asOf,
-            query.tableLinks === "2" ? {} : { kind: { $ne: "event_table_added" } },
+            query.tableLinks === "2"
+              ? {}
+              : {
+                  kind: { $nin: ["event_table_added", "table_invitation_accepted"] },
+                  $nor: [
+                    { kind: "event_booking_confirmed", "copy.tableNumber": { $exists: true } },
+                  ],
+                },
             at,
+            true,
           )),
           {
             $facet: {
@@ -216,6 +244,7 @@ export class NotificationChangesRepository {
                 { $group: { _id: "$_tab", count: { $sum: 1 } } },
               ],
               rows: [
+                { $match: { _eventTableActivity: false } },
                 ...(query.tab === "all" ? [] : [{ $match: { _tab: query.tab } }]),
                 ...after,
                 { $sort: { _effectiveAt: -1, _id: -1, _itemId: 1 } },
@@ -295,11 +324,18 @@ export class NotificationChangesRepository {
         )
         .toArray();
       const note = candidates[0];
-      if (!note || (await notificationRequiresResponse(this.db, note, this.session))) continue;
+      if (
+        !note ||
+        (note.kind !== "table_invitation" &&
+          (await notificationRequiresResponse(this.db, note, this.session)))
+      )
+        continue;
       readReferences.push(reference);
       if (reference.itemId) targets.push({ kind: "item", id: reference.itemId });
       if (note._item?.sectionId && (JSON.parse(note._item.id) as string[])[2] !== "overview")
         targets.push({ kind: "item", id: note._item.sectionId });
+      targets.push(...note._ownerEvents.map((id) => ({ kind: "event" as const, id })));
+      targets.push(...note._tableIds.map((id) => ({ kind: "table" as const, id })));
       targets.push(...note._lists);
       selected.push({ note, reference });
     }

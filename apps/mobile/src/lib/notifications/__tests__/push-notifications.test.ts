@@ -149,6 +149,28 @@ describe("mobile push notifications", () => {
       notificationHref({ href: `https://evil.test/groups/${id}`, attentionItemId: point }),
     ).toBe("/notifications");
   });
+
+  it("opens the table participant selected by an accepted invitation or booking", () => {
+    const eventId = "11111111-1111-4111-8111-111111111111";
+    const tableId = "22222222-2222-4222-8222-222222222222";
+    const point = notificationItemId(tableId, "participant", "user_player", "table");
+    const href = `/events/${eventId}/tables/${tableId}`;
+    const expected = `/event/table?eventId=${eventId}&tableId=${tableId}&tab=participants&attention=${encodeURIComponent(point)}`;
+    expect(
+      notificationItemHref({
+        href,
+        kind: "table_invitation_accepted",
+        attentionItems: [{ id: point, revision: 1, readAt: null }],
+      }),
+    ).toBe(expected);
+    expect(
+      notificationHref({
+        href,
+        kind: "event_booking_confirmed",
+        attentionItemId: point,
+      }),
+    ).toBe(expected);
+  });
   it.each([
     ["follow", "connections"],
     ["friend_request_accepted", "connections"],

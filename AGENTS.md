@@ -266,8 +266,9 @@ Report unavailable kernel limits separately from the application limits actually
   Do not persist credentials, raw contacts, optimistic overlays, transient searches or mutations.
   Restored data grants no authentication/consent/capability. Purge safeguards include late callbacks.
 - Notification reads and pending decisions remain separate. Only actual invitation responses grant
-  consent. A Group invitation can be read from the inbox while it remains available to accept or
-  decline. Navigation, container entry, time, focus, scrolling and votes never read the scoped notices.
+  consent. Group and Table invitations remain available to accept or decline after an explicit
+  notification read. Use the same source item when a Table edit appears in both resource bells.
+  Navigation, container entry, time, focus, scrolling and votes never read the scoped notices.
   Source acknowledgments reconcile related indicators immediately, preserving later/unshown information.
   Apply retired-kind visibility before paging and counting, and preserve the underlying records.
 - Read [State, cache and startup](docs/state-and-cache.md) for workers, polling exceptions,

@@ -45,6 +45,19 @@ const titles: Record<CommunityNotificationKind, readonly [string, string]> = {
   group_banned: ["Group exclusion", "Esclusione dal gruppo"],
   group_ban_revoked: ["Group exclusion revoked", "Esclusione dal gruppo revocata"],
   table_invitation: ["Table invitation", "Invito a un tavolo"],
+  table_invitation_accepted: ["Table invitation accepted", "Invito al tavolo accettato"],
+  table_invitation_declined: ["Table invitation declined", "Invito al tavolo rifiutato"],
+  table_game_added: ["Table game added", "Gioco aggiunto al tavolo"],
+  table_game_removed: ["Table game removed", "Gioco rimosso dal tavolo"],
+  table_game_updated: ["Table game changed", "Gioco del tavolo modificato"],
+  table_game_proposals_enabled: ["Table game proposals enabled", "Proposte di giochi abilitate"],
+  table_game_proposals_disabled: [
+    "Table game proposals disabled",
+    "Proposte di giochi disabilitate",
+  ],
+  table_ranking_enabled: ["Table ranking enabled", "Ranking del tavolo abilitato"],
+  table_ranking_disabled: ["Table ranking disabled", "Ranking del tavolo disabilitato"],
+  table_player_count_changed: ["Table player count changed", "Numero di giocatori modificato"],
   event_agreement_ready: ["Agreement reached", "Accordo Raggiunto"],
   event_agreement_blocked: ["Event needs review", "Evento da verificare"],
   event_confirmed: ["Event confirmed", "Evento confermato"],
@@ -71,8 +84,8 @@ const titles: Record<CommunityNotificationKind, readonly [string, string]> = {
   event_proposal_rejected: ["Participant proposal rejected", "Proposta del partecipante rifiutata"],
   event_cancelled: ["Event cancelled", "Evento annullato"],
   event_booking_requested: ["Table booking requested", "Richiesta di prenotazione del tavolo"],
-  event_booking_confirmed: ["Table booking confirmed", "Prenotazione del tavolo confermata"],
-  event_booking_removed: ["Table booking cancelled", "Prenotazione del tavolo annullata"],
+  event_booking_confirmed: ["Table booked", "Prenotazione effettuata per un tavolo"],
+  event_booking_removed: ["Table booking cancelled", "Prenotazione annullata per un tavolo"],
   event_table_cancelled: [
     "Table cancelled: minimum players not reached",
     "Tavolo annullato: partecipanti insufficienti",
@@ -184,22 +197,82 @@ const descriptions: Partial<Record<CommunityNotificationKind, readonly [string, 
   ],
 };
 
+const tableDescriptions: Partial<Record<CommunityNotificationKind, readonly [string, string]>> = {
+  table_game_added: [
+    "A game was added to table {table} for the event “{resource}”.",
+    "È stato aggiunto un gioco per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_game_removed: [
+    "A game was removed from table {table} for the event “{resource}”.",
+    "È stato rimosso un gioco per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_game_updated: [
+    "A game was changed for table {table} of the event “{resource}”.",
+    "È stato modificato un gioco per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_game_proposals_enabled: [
+    "Game proposals were enabled for table {table} of the event “{resource}”.",
+    "È stata abilitata la possibilità di proporre giochi per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_game_proposals_disabled: [
+    "Game proposals were disabled for table {table} of the event “{resource}”.",
+    "È stata disabilitata la possibilità di proporre giochi per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_ranking_enabled: [
+    "Ranking was enabled for table {table} of the event “{resource}”.",
+    "È stato abilitato il ranking per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_ranking_disabled: [
+    "Ranking was disabled for table {table} of the event “{resource}”.",
+    "È stato disabilitato il ranking per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_player_count_changed: [
+    "The player count changed for table {table} of the event “{resource}”.",
+    "È stato modificato il numero di giocatori per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_invitation: [
+    "You were invited to table {table} for the event “{resource}”.",
+    "Sei stato invitato al tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_invitation_accepted: [
+    "{actor} accepted the invitation to table {table} for the event “{resource}”.",
+    "L'utente {actor} ha accettato l'invito al tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_invitation_declined: [
+    "{actor} declined the invitation to table {table} for the event “{resource}”.",
+    "L'utente {actor} ha rifiutato l'invito al tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  event_booking_confirmed: [
+    "{actor} booked table {table} for the event “{resource}”.",
+    "L'utente {actor} si è prenotato per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  event_booking_removed: [
+    "{actor} withdrew their booking for table {table} of the event “{resource}”.",
+    "L'utente {actor} ha ritirato la prenotazione per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+};
+
 export function communityNotificationCopy(
   kind: NotificationKind,
   locale: "en" | "it",
   actor: string,
   resource?: string,
+  tableNumber?: number,
 ) {
   if (!Object.hasOwn(titles, kind)) return undefined;
   const communityKind = kind as CommunityNotificationKind;
   const language = locale === "it" ? 1 : 0;
-  const description = descriptions[communityKind]?.[language];
+  const description =
+    (tableNumber === undefined ? undefined : tableDescriptions[communityKind]?.[language]) ??
+    descriptions[communityKind]?.[language];
   return {
     title: titles[communityKind][language],
     description: description
-      ? description.replace(/\{(actor|resource)\}/g, (_placeholder, key) =>
-          key === "actor" ? actor : (resource ?? ""),
-        )
+      ? description.replace(/\{(actor|resource|table)\}/g, (_placeholder, key) => {
+          if (key === "actor") return actor;
+          if (key === "table") return `#${tableNumber}`;
+          return resource ?? "";
+        })
       : `${actor}: ${resource ?? ""}`,
     href: kind.startsWith("organization_") || kind.startsWith("group_") ? "/groups" : "/events",
   };

@@ -10,6 +10,7 @@ import { emptyAttentionSummary, subtractAttention } from "./notificationAttentio
 export function notificationReadProtected(row: Pick<NotificationDto, "kind" | "requiresResponse">) {
   if (
     row.kind === "group_invitation" ||
+    row.kind === "table_invitation" ||
     row.kind === "group_membership_requested" ||
     row.kind === "group_review_requested" ||
     row.kind === "event_agreement_ready"
@@ -17,8 +18,7 @@ export function notificationReadProtected(row: Pick<NotificationDto, "kind" | "r
     return false;
   return (
     row.requiresResponse === true ||
-    (row.requiresResponse === undefined &&
-      ["table_invitation", "event_proposal_created"].includes(row.kind))
+    (row.requiresResponse === undefined && row.kind === "event_proposal_created")
   );
 }
 

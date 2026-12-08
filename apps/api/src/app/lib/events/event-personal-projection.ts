@@ -6,6 +6,7 @@ import type {
   TableRegistration,
 } from "@board-game-organizer/schemas";
 import { isFrozenTableParticipant } from "@board-game-organizer/shared";
+import { visibleTableRegistration } from "./event-records.repository";
 import { sharedEventResults, sharedTableResults } from "./event-results-projection";
 
 function personalCardSummary(
@@ -66,7 +67,7 @@ export function personalEventProjection(
           ),
       )
       .map((row) => ({
-        ...row,
+        ...visibleTableRegistration(row),
         gameVotes: {},
         position: own.some(
           (table) => table.id === row.tableId && table.confirmed?.playerIds.includes(userId),
@@ -121,7 +122,7 @@ export function personalTableProjection(
     sharedResultsOnly: false,
     personalAccessOnly: true,
     accessRevokedGroupId: table.groupId ?? undefined,
-    myRegistration: own ? { ...own, gameVotes: {} } : null,
+    myRegistration: own ? { ...visibleTableRegistration(own), gameVotes: {} } : null,
     myPosition: frozen ? "FROZEN" : own ? "WAITING" : null,
     ...(table.cardSummary
       ? {

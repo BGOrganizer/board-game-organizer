@@ -14,6 +14,7 @@ export const notificationItemFields = [
   "tables",
   "member",
   "members",
+  "participant",
 ] as const;
 export type NotificationItemField = (typeof notificationItemFields)[number];
 const parts = z.tuple([
@@ -34,6 +35,8 @@ export const notificationItemIdSchema = z
         return false;
       if (["member", "members"].includes(field) && resource !== "group") return false;
       if (field === "member") return targetUserIdSchema.safeParse(option).success;
+      if (field === "participant")
+        return resource === "table" && targetUserIdSchema.safeParse(option).success;
       if (["game", "games"].includes(field) && resource !== "table") return false;
       if (
         ["date", "dates", "location", "locations", "table", "tables"].includes(field) &&
@@ -59,7 +62,7 @@ export function notificationItemId(
   field === "member" ||
   field === "members"
     ? "group"
-    : field === "game" || field === "games"
+    : field === "game" || field === "games" || field === "participant"
       ? "table"
       : "event",
 ) {

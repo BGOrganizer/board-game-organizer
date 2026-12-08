@@ -142,4 +142,17 @@ describe("precise notification item identity", () => {
       ).toBe(false);
     }
   });
+  it("scopes a participant point to a Table and a valid user", () => {
+    const point = notificationItemId(scope, "participant", "user_attendee");
+    expect(notificationItemIdSchema.parse(point)).toBe(point);
+    for (const resource of ["group", "event"] as const)
+      expect(
+        notificationItemIdSchema.safeParse(
+          notificationItemId(scope, "participant", "user_attendee", resource),
+        ).success,
+      ).toBe(false);
+    expect(
+      notificationItemIdSchema.safeParse(notificationItemId(scope, "participant")).success,
+    ).toBe(false);
+  });
 });

@@ -5,6 +5,7 @@ export const RETIRED_NOTIFICATION_KINDS = [
   "group_membership_updated",
   "group_reviewed",
   "group_ban_revoked",
+  "event_updated",
 ] as const;
 
 export const EVENT_EDIT_NOTIFICATION_KINDS = [
@@ -33,6 +34,25 @@ export const EVENT_NAVIGATION_NOTIFICATION_KINDS = [
   ...EVENT_EDIT_NOTIFICATION_KINDS,
 ] as const;
 
+export const TABLE_EDIT_NOTIFICATION_KINDS = [
+  "table_game_added",
+  "table_game_removed",
+  "table_game_updated",
+  "table_game_proposals_enabled",
+  "table_game_proposals_disabled",
+  "table_ranking_enabled",
+  "table_ranking_disabled",
+  "table_player_count_changed",
+] as const;
+
+export const TABLE_ACTIVITY_NOTIFICATION_KINDS = [
+  "table_invitation",
+  "table_invitation_accepted",
+  "table_invitation_declined",
+  "event_booking_confirmed",
+  "event_booking_removed",
+] as const;
+
 export const COMMUNITY_NOTIFICATION_KINDS = [
   ...RETIRED_NOTIFICATION_KINDS,
   "group_membership_requested",
@@ -43,7 +63,8 @@ export const COMMUNITY_NOTIFICATION_KINDS = [
   "group_review_approved",
   "group_review_rejected",
   "group_banned",
-  "table_invitation",
+  ...TABLE_ACTIVITY_NOTIFICATION_KINDS,
+  ...TABLE_EDIT_NOTIFICATION_KINDS,
   "event_agreement_ready",
   "event_agreement_blocked",
   "event_confirmed",
@@ -55,15 +76,12 @@ export const COMMUNITY_NOTIFICATION_KINDS = [
   "organization_review_requested",
   "organization_reviewed",
   "event_published",
-  "event_updated",
   ...EVENT_EDIT_NOTIFICATION_KINDS,
   "event_proposal_created",
   "event_proposal_accepted",
   "event_proposal_rejected",
   "event_cancelled",
   "event_booking_requested",
-  "event_booking_confirmed",
-  "event_booking_removed",
   "event_table_cancelled",
   "event_table_created",
   "event_demonstrator",
@@ -98,7 +116,13 @@ export interface Notification {
   title: string;
   description: string;
   /** Immutable formatting inputs for per-device delivery; absent on historical records. */
-  copy?: { actorName: string; resourceName?: string; formatVersion?: 2; banUntil?: string };
+  copy?: {
+    actorName: string;
+    resourceName?: string;
+    tableNumber?: number;
+    formatVersion?: 2;
+    banUntil?: string;
+  };
   href: string;
   readAt?: Date;
   /** Recipient-owned partial acknowledgements; notification is read only when all items are read. */

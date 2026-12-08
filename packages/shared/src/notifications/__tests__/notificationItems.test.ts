@@ -21,6 +21,7 @@ import {
   eventItemTargets,
   eventNotificationItems,
   removedNotificationItems,
+  tableEditNotifications,
   tableItemTargets,
 } from "../notificationItemChanges";
 import { projectNotificationItemRead } from "../notificationItemRead";
@@ -154,13 +155,13 @@ it("emits separate event edit notices and preserves exact table, date and locati
     { sectionId: notificationItemId(id, "tables"), groupId: other, tableIds: [id] },
   ]);
   for (const kind of [
-    "event_updated",
     "event_planning_mode_changed",
     "event_player_preference_changed",
     "event_date_proposals_enabled",
     "event_location_proposals_enabled",
   ])
     eventPoint(kind, notificationItemId(id, "overview"));
+  expect(notices).not.toHaveProperty("event_updated");
 
   const restoring = Object.fromEntries(
     eventEditNotifications(after, event, [table, addedTable], [table]).map(({ kind, items }) => [
@@ -181,7 +182,7 @@ it("emits separate event edit notices and preserves exact table, date and locati
   });
 });
 
-it("recognizes singleton replacements and retains existing table-game changes separately", () => {
+it("recognizes singleton replacements without an added-game cover indicator", () => {
   const updated = { ...table, games: [{ gameId: 2, durationMinutes: 45 }] };
   const after = {
     ...event,
@@ -195,14 +196,75 @@ it("recognizes singleton replacements and retains existing table-game changes se
   expect(notices.map(({ kind }) => kind)).toEqual([
     "event_date_updated",
     "event_location_updated",
-    "event_updated",
     "event_date_proposals_enabled",
   ]);
-  expect(
-    notices.find(({ kind }) => kind === "event_updated")?.items.map((item) => item.id),
-  ).toEqual([notificationItemId(other, "game", 2), notificationItemId(other, "games")]);
+  expect(tableEditNotifications(after, [table], [updated])).toEqual([
+    {
+      kind: "table_game_updated",
+      table: updated,
+      items: [
+        {
+          id: notificationItemId(other, "games"),
+          eventId: event.id,
+          revision: 2,
+          tableIds: [other],
+        },
+      ],
+    },
+  ]);
   expect(notices.at(-1)?.items[0]).not.toHaveProperty("groupId");
   expect(eventEditNotifications(after, after, [updated], [updated])).toEqual([]);
+});
+
+it("classifies incremental games, proposals, ranking and seat range only on existing tables", () => {
+  const secondGame = { gameId: 2, durationMinutes: 45 };
+  const addedGame = { gameId: 3, durationMinutes: 60 };
+  const before = { ...table, games: [...table.games, secondGame], rankingEnabled: false };
+  const after = {
+    ...table,
+    games: [{ ...table.games[0], durationMinutes: 200 }, addedGame],
+    rankingEnabled: true,
+    allowParticipantGames: true,
+    minPlayers: table.minPlayers + 1,
+  };
+  const classify = (old: typeof table, next: typeof table) =>
+    Object.fromEntries(
+      tableEditNotifications(event, [old], [next, { ...next, id: event.id }]).map(
+        ({ kind, items }) => [kind, items],
+      ),
+    );
+  const overview = notificationItemId(table.id, "overview", undefined, "table");
+  const games = notificationItemId(table.id, "games");
+  const change = classify(before, after);
+  expect(Object.keys(change)).toEqual([
+    "table_game_added",
+    "table_game_removed",
+    "table_game_updated",
+    "table_game_proposals_enabled",
+    "table_ranking_enabled",
+    "table_player_count_changed",
+  ]);
+  expect(change.table_game_added).toMatchObject([
+    {
+      id: notificationItemId(table.id, "game", addedGame.gameId),
+      sectionId: games,
+      groupId: event.groupId,
+    },
+  ]);
+  for (const kind of ["table_game_removed", "table_game_updated"])
+    expect(change[kind]).toMatchObject([{ id: games }]);
+  const reversed = classify(after, {
+    ...before,
+    minPlayers: after.minPlayers,
+    maxPlayers: after.maxPlayers + 1,
+  });
+  for (const kind of [
+    "table_game_proposals_disabled",
+    "table_ranking_disabled",
+    "table_player_count_changed",
+  ])
+    expect(reversed[kind]).toMatchObject([{ id: overview }]);
+  expect(tableEditNotifications(event, [before], [before])).toEqual([]);
 });
 
 it("keeps retained game anchors while moving removed game notices to the Table section", () => {

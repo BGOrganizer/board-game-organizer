@@ -255,6 +255,14 @@ function publishNoticeCaches(client: QueryClient, asOf: string) {
   );
   seedAttention(client, eventTargets, asOf);
   seedAttention(client, tableTargets, asOf);
+  seedAttention(
+    client,
+    seats.map((row) => ({
+      kind: "item",
+      id: notificationItemId(table.id, "participant", row.userId, "table"),
+    })),
+    asOf,
+  );
 }
 function renderCached(ui: ReactElement) {
   const client = new QueryClient({

@@ -7,7 +7,11 @@ import type {
   NotificationAttentionTarget,
   ReadNotificationAttentionInput,
 } from "@board-game-organizer/schemas";
-import { EVENT_NAVIGATION_NOTIFICATION_KINDS } from "@board-game-organizer/schemas";
+import {
+  EVENT_NAVIGATION_NOTIFICATION_KINDS,
+  TABLE_ACTIVITY_NOTIFICATION_KINDS,
+  TABLE_EDIT_NOTIFICATION_KINDS,
+} from "@board-game-organizer/schemas";
 import {
   attentionKey,
   emptyAttentionSummary,
@@ -703,6 +707,36 @@ export class NotificationAttentionRepository {
       },
       {
         $set: {
+          _tableNotice: {
+            $and: [
+              { $eq: ["$_kind", "table"] },
+              {
+                $or: [
+                  {
+                    $in: [
+                      "$kind",
+                      [
+                        ...TABLE_EDIT_NOTIFICATION_KINDS,
+                        "table_invitation",
+                        "table_invitation_accepted",
+                        "table_invitation_declined",
+                      ],
+                    ],
+                  },
+                  {
+                    $and: [
+                      { $in: ["$kind", [...TABLE_ACTIVITY_NOTIFICATION_KINDS]] },
+                      { $isNumber: "$copy.tableNumber" },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      {
+        $set: {
           _eventId: { $cond: [{ $in: ["$_kind", ["event", "table"]] }, "$_eventId", null] },
           _groupId: {
             $cond: [{ $in: ["$_kind", ["group", "event", "table"]] }, "$_groupId", null],
@@ -710,8 +744,20 @@ export class NotificationAttentionRepository {
           _ownerEvents: {
             $cond: [
               { $and: [{ $ne: ["$_kind", null] }, { $gt: [{ $size: "$_items" }, 0] }] },
-              { $setIntersection: [itemOwnerIds("$_items", "event"), ["$_eventId"]] },
-              { $cond: [{ $eq: ["$_kind", "event"] }, ["$_eventId"], []] },
+              {
+                $cond: [
+                  "$_tableNotice",
+                  ["$_eventId"],
+                  { $setIntersection: [itemOwnerIds("$_items", "event"), ["$_eventId"]] },
+                ],
+              },
+              {
+                $cond: [
+                  { $or: [{ $eq: ["$_kind", "event"] }, "$_tableNotice"] },
+                  ["$_eventId"],
+                  [],
+                ],
+              },
             ],
           },
           _ownerGroups: {

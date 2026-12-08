@@ -52,7 +52,13 @@ export function ownerListTargets(events: string, groups: string) {
       {
         $cond: [
           { $gt: [{ $size: events }, 0] },
-          { $ifNull: [{ $arrayElemAt: ["$_event.lists", 0] }, []] },
+          {
+            $filter: {
+              input: { $ifNull: [{ $arrayElemAt: ["$_event.lists", 0] }, []] },
+              as: "list",
+              cond: { $or: [{ $not: ["$_tableNotice"] }, { $eq: ["$$list.id", "mine"] }] },
+            },
+          },
           [],
         ],
       },
@@ -106,7 +112,11 @@ export function itemFacet(id: string): { total: Document[]; effects: Document[] 
       $set: {
         _afterTables: { $setIntersection: [itemOwnerIds("$_afterItems", "table"), "$_tableIds"] },
         _afterEvents: {
-          $setIntersection: [itemOwnerIds("$_afterItems", "event"), "$_ownerEvents"],
+          $cond: [
+            { $and: ["$_tableNotice", { $gt: [{ $size: "$_afterItems" }, 0] }] },
+            "$_ownerEvents",
+            { $setIntersection: [itemOwnerIds("$_afterItems", "event"), "$_ownerEvents"] },
+          ],
         },
         _afterGroups: {
           $setIntersection: [itemOwnerIds("$_afterItems", "group"), "$_ownerGroups"],

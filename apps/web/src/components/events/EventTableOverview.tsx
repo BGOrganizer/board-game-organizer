@@ -137,7 +137,7 @@ export function EventTableOverview({
           </div>
         ) : null}
         <section className="space-y-3" aria-label={t`Board games`}>
-          <NotificationItem itemId={notificationItemId(table.id, "games")}>
+          <NotificationItem itemId={notificationItemId(table.id, "games")} showDot={false}>
             <h2 className="font-semibold">{t`Board games`}</h2>
           </NotificationItem>
           <GroupedList>
@@ -149,7 +149,7 @@ export function EventTableOverview({
                   key={game.id}
                   name={game.name}
                   imageUrl={game.imageUrl}
-                  titleAccessory={
+                  coverAccessory={
                     <NotificationItem itemId={notificationItemId(table.id, "game", game.id)} />
                   }
                   disclosure={

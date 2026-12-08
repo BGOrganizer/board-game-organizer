@@ -1,4 +1,5 @@
 import {
+  type NotificationAttentionTarget,
   notificationItemId,
   type PlannedTableResponse,
   type TableSeatResponse,
@@ -44,6 +45,7 @@ let table: PlannedTableResponse,
   fail = false,
   paged = false,
   acceptedElsewhere = false,
+  attentionCounts: Map<string, number>,
   fetcher: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
 it("retains selected Results across final-only access changes without exposing private rosters", async () => {
   table = { ...table, eventStatus: "CONFIRMED" };
@@ -90,6 +92,7 @@ beforeEach(() => {
   fail = false;
   paged = false;
   acceptedElsewhere = false;
+  attentionCounts = new Map();
   rows = [player("owner")];
   table = {
     ...plannedTable,
@@ -128,15 +131,20 @@ beforeEach(() => {
           contacts: 0,
           sections: { connections: 0, requests: 0, search: 0 },
         },
-        targets: (JSON.parse(new URL(url).searchParams.get("targets") ?? "[]") as unknown[]).map(
-          (target) => ({
+        targets: (
+          JSON.parse(
+            new URL(url).searchParams.get("targets") ?? "[]",
+          ) as NotificationAttentionTarget[]
+        ).map((target) => {
+          const count = attentionCounts.get(target.id) ?? 0;
+          return {
             target,
-            count: 0,
-            direct: 0,
+            count,
+            direct: count,
             events: 0,
             sections: { connections: 0, requests: 0, search: 0 },
-          }),
-        ),
+          };
+        }),
       });
     if (init?.method === "POST") {
       if (fail) return new Response('{"code":"EVENT_BOOKING_CLOSED"}', { status: 409 });
@@ -365,6 +373,37 @@ it("opens a precise invitation attention link on Participants without accepting 
   ).toBe("true");
   expect(await screen.findByRole("button", { name: "Accept invitation" })).not.toBeNull();
   expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+});
+it("marks the added game's cover and shows one marker for two notices about the same player", async () => {
+  const gameItem = notificationItemId(tableId, "game", 1);
+  const playerItem = notificationItemId(tableId, "participant", "new-player", "table");
+  rows.push(player("new-player", "44444444-4444-4444-8444-444444444444"));
+  attentionCounts.set(gameItem, 1);
+  attentionCounts.set(notificationItemId(tableId, "games"), 1);
+  attentionCounts.set(playerItem, 2);
+  table = {
+    ...table,
+    seatedCount: 2,
+    gamesDetail: [{ ...table.gamesDetail[0], imageUrl: "https://images.test/chess.png" }],
+  };
+  const client = mount();
+  const games = within(await screen.findByRole("region", { name: "Board games" }));
+  const gameMarker = await games.findByRole("img", { name: "Unread updates" });
+  expect(gameMarker.closest('[id^="attention-"]')).toHaveAttribute("id", `attention-${gameItem}`);
+  const cover = gameMarker.closest("li")?.querySelector('img[src="https://images.test/chess.png"]');
+  expect(cover?.parentElement).toContainElement(gameMarker);
+  expect(games.getAllByRole("img", { name: "Unread updates" })).toHaveLength(1);
+  await openParticipants();
+  const seats = within(await screen.findByRole("region", { name: "Seats list" }));
+  const playerMarker = await seats.findByRole("img", { name: "Unread updates" });
+  expect(playerMarker.closest('[id^="attention-"]')).toHaveAttribute(
+    "id",
+    `attention-${playerItem}`,
+  );
+  expect(playerMarker.closest("li")).toHaveTextContent("@new-player");
+  expect(seats.getAllByRole("img", { name: "Unread updates" })).toHaveLength(1);
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+  client.clear();
 });
 function multipleGames() {
   table = {

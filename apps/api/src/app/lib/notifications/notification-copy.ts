@@ -6,8 +6,9 @@ export function notificationCopy(
   locale: "en" | "it",
   actorName: string,
   matchName?: string,
+  tableNumber?: number,
 ): { title: string; description: string; href: string } {
-  const community = communityNotificationCopy(kind, locale, actorName, matchName);
+  const community = communityNotificationCopy(kind, locale, actorName, matchName, tableNumber);
   if (community) return community;
   if (locale === "it") {
     switch (kind) {
@@ -192,6 +193,7 @@ export function localizedNotificationText(
     locale,
     notification.copy.actorName,
     notification.copy.resourceName,
+    notification.copy.tableNumber,
   );
   return { title, description };
 }

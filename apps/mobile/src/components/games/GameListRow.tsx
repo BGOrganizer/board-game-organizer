@@ -17,7 +17,7 @@ export function GameListRow({
   name,
   imageUrl,
   game,
-  titleAccessory,
+  coverAccessory,
   onPress,
   actions,
   metadata,
@@ -27,7 +27,7 @@ export function GameListRow({
   game?: BggSearchItem;
   name: string;
   imageUrl?: string | null;
-  titleAccessory?: ReactNode;
+  coverAccessory?: ReactNode;
   onPress?: () => void;
   actions?: ReactNode;
   metadata?: ReactNode;
@@ -117,19 +117,17 @@ export function GameListRow({
             <Gamepad2 size={20} color={muted} accessible={false} />
           )}
         </View>
+        {coverAccessory ? (
+          <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, zIndex: 2 }}>
+            {coverAccessory}
+          </View>
+        ) : null}
         {Identity === View ? coverInfo : null}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-        <View style={{ minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Typography
-            className="font-medium text-foreground"
-            numberOfLines={1}
-            style={{ flexShrink: 1 }}
-          >
-            {name}
-          </Typography>
-          {titleAccessory}
-        </View>
+        <Typography className="font-medium text-foreground" numberOfLines={1}>
+          {name}
+        </Typography>
         {metadata ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             {metadata}

@@ -1,4 +1,4 @@
-import { notificationItemId } from "@board-game-organizer/schemas";
+import { notificationItemId, TABLE_EDIT_NOTIFICATION_KINDS } from "@board-game-organizer/schemas";
 import { QueryClient } from "@tanstack/react-query";
 import { expect, it } from "vitest";
 import { notificationReadAliases } from "../notificationAttentionCache";
@@ -15,6 +15,8 @@ const href = `/events/${eventId}/tables/${tableId}`,
 it("opens generic Table participation at Participants, never Details, without acknowledging it", () => {
   for (const kind of [
     "table_invitation",
+    "table_invitation_accepted",
+    "table_invitation_declined",
     "event_booking_requested",
     "event_booking_confirmed",
     "event_booking_removed",
@@ -28,6 +30,24 @@ it("opens generic Table participation at Participants, never Details, without ac
     expect(notificationWebHref({ kind, href })).toBe(href + "?tab=participants");
   }
   expect(notificationWebHref({ kind: "event_updated", href })).toBe(href);
+});
+it.each(TABLE_EDIT_NOTIFICATION_KINDS)("opens %s at Table Details", (kind) => {
+  const point = notificationItemId(tableId, "game", 8);
+  const note = { href, kind, attentionItems: [{ id: point, revision: 1, readAt: null }] };
+  expect(notificationDestination(note)).toEqual({ href, section: "details", itemId: point });
+  expect(notificationWebHref({ kind, href })).toBe(`${href}?tab=details`);
+  expect(shouldReadOnNotificationOpen(note)).toBe(false);
+});
+it("links accepted invitations and bookings to the same participant", () => {
+  const point = notificationItemId(tableId, "participant", "user_player");
+  for (const kind of ["table_invitation_accepted", "event_booking_confirmed"] as const)
+    expect(
+      notificationDestination({
+        kind,
+        href,
+        attentionItems: [{ id: point, revision: 1, readAt: null }],
+      }),
+    ).toEqual({ href, section: "participants", itemId: point });
 });
 it("routes a precise Table invitation to Participants while preserving the exact captured anchor", () => {
   const point = notificationItemId(tableId, "invitation", undefined, "table");

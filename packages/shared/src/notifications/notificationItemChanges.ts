@@ -5,6 +5,7 @@ import {
   type NotificationItem,
   type NotificationItemField,
   notificationItemId,
+  type TABLE_EDIT_NOTIFICATION_KINDS,
   type TableRecord,
 } from "@board-game-organizer/schemas";
 import { eventDateWall } from "../events/eventRecordPolicy";
@@ -118,7 +119,7 @@ export function eventNotificationItems(
   return [...items.values()];
 }
 
-/** Separate event-wide changes while retaining the existing notices for table edits. */
+/** Event-wide changes are independent of changes to any individual Table. */
 export function eventEditNotifications(
   before: EventRecord,
   after: EventRecord,
@@ -149,13 +150,13 @@ export function eventEditNotifications(
     after.locations.length === 1 &&
     before.locations[0].id !== after.locations[0].id;
   for (const item of eventNotificationItems(before, after, oldTables, tables)) {
-    const [resource, id, field, option] = JSON.parse(item.id) as [
+    const [resource, , field, option] = JSON.parse(item.id) as [
       "event" | "table",
       string,
       NotificationItemField,
       string | null,
     ];
-    if (resource === "table" && !previousTables.has(id)) continue;
+    if (resource === "table") continue;
     switch (field) {
       case "date":
         add(
@@ -182,8 +183,6 @@ export function eventEditNotifications(
       case "tables":
         add("event_table_removed", item);
         break;
-      default:
-        add("event_updated", item);
     }
   }
   for (const table of tables)
@@ -207,6 +206,69 @@ export function eventEditNotifications(
       eventItem("overview"),
     );
   return [...notices].map(([kind, items]) => ({ kind, items }));
+}
+
+type TableEditKind = (typeof TABLE_EDIT_NOTIFICATION_KINDS)[number];
+
+export function tableEditNotifications(
+  event: EventRecord,
+  previous: readonly TableRecord[],
+  current: readonly TableRecord[],
+) {
+  const before = new Map(previous.map((table) => [table.id, table]));
+  return current.flatMap((table) => {
+    const old = before.get(table.id);
+    if (!old) return [];
+
+    const changes: { kind: TableEditKind; table: TableRecord; items: NotificationItem[] }[] = [];
+    const add = (kind: TableEditKind, field: "overview" | "game" | "games", gameIds?: number[]) => {
+      const items = (gameIds ?? [undefined]).map((gameId) => ({
+        id: notificationItemId(table.id, field, gameId, "table"),
+        ...(field === "game" ? { sectionId: notificationItemId(table.id, "games") } : {}),
+        eventId: event.id,
+        revision: event.version,
+        ...(event.groupId ? { groupId: event.groupId } : {}),
+        tableIds: [table.id],
+      }));
+      changes.push({ kind, table, items });
+    };
+
+    const added = table.games.filter(
+      (game) => !old.games.some((row) => row.gameId === game.gameId),
+    );
+    const removed = old.games.some(
+      (game) => !table.games.some((row) => row.gameId === game.gameId),
+    );
+    const replaced = old.games.length === 1 && table.games.length === 1 && added.length === 1;
+    if (!replaced && added.length)
+      add(
+        "table_game_added",
+        "game",
+        added.map((game) => game.gameId),
+      );
+    if (!replaced && removed) add("table_game_removed", "games");
+    if (
+      replaced ||
+      table.games.some((game) =>
+        old.games.some(
+          (row) => row.gameId === game.gameId && row.durationMinutes !== game.durationMinutes,
+        ),
+      )
+    )
+      add("table_game_updated", "games");
+    if (Boolean(old.allowParticipantGames) !== Boolean(table.allowParticipantGames))
+      add(
+        table.allowParticipantGames
+          ? "table_game_proposals_enabled"
+          : "table_game_proposals_disabled",
+        "overview",
+      );
+    if (old.rankingEnabled !== table.rankingEnabled)
+      add(table.rankingEnabled ? "table_ranking_enabled" : "table_ranking_disabled", "overview");
+    if (old.minPlayers !== table.minPlayers || old.maxPlayers !== table.maxPlayers)
+      add("table_player_count_changed", "overview");
+    return changes;
+  });
 }
 
 export function removedNotificationItems(

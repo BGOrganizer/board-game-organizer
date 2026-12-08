@@ -29,7 +29,8 @@ the Web app and Android releases.
   covers, durations, difficulty and player-count recommendations. Compare visible collections
   when choosing what to play.
 - Receive in-app updates and optional push notifications, with direct links to the affected tab or
-  item. Read notices from the global inbox or the applicable resource bell. The interface supports
+  item. Table edits appear in the Event and Table bells. Table invitations and booking activity
+  appear in the Table bell. The interface supports
   English, Italian, and light and dark themes.
 - Use BGO in compatible MCP chat clients. Browse interactive HeroUI cards for groups, events and
   tables, open their detail tabs and use the same account permissions as the Web app.

@@ -25,6 +25,16 @@ it.each([
   "event_location_proposals_disabled",
   "event_table_added",
   "event_table_removed",
+  "table_game_added",
+  "table_game_removed",
+  "table_game_updated",
+  "table_game_proposals_enabled",
+  "table_game_proposals_disabled",
+  "table_ranking_enabled",
+  "table_ranking_disabled",
+  "table_player_count_changed",
+  "table_invitation_accepted",
+  "table_invitation_declined",
 ] as const)("renders the real native icon for additive kind %s", async (kind) => {
   await render(<NotificationKindIcon kind={kind} />, { wrapper: NativeTestProviders });
   expect(

@@ -292,7 +292,7 @@ describe("NotificationsRepository actual source mutations", () => {
   });
 
   it.each(["missing", "table_invitation"] as const)(
-    "protects %s notices from informational markRead without granting consent",
+    "applies informational markRead to %s only when the notice exists",
     async (kind) => {
       const session = {} as ClientSession;
       const fixture = setup(session);
@@ -313,7 +313,7 @@ describe("NotificationsRepository actual source mutations", () => {
         .collection(COLLECTIONS.TABLE_REGISTRATIONS)
         .findOne.mockResolvedValueOnce({ status: "PENDING" });
       await expect(fixture.repo.markRead("user_owner", objectId.toHexString())).resolves.toEqual({
-        modifiedCount: 0,
+        modifiedCount: kind === "missing" ? 0 : 1,
       });
       expect(notifications.findOne).toHaveBeenCalledExactlyOnceWith(
         {
@@ -324,13 +324,13 @@ describe("NotificationsRepository actual source mutations", () => {
         },
         { session },
       );
-      expect(notifications.updateOne).not.toHaveBeenCalled();
+      expect(notifications.updateOne).toHaveBeenCalledTimes(kind === "missing" ? 0 : 1);
       expect(fixture.collection(COLLECTIONS.GROUP_MEMBERSHIPS).updateOne).not.toHaveBeenCalled();
       expect(fixture.collection(COLLECTIONS.TABLE_REGISTRATIONS).updateOne).not.toHaveBeenCalled();
     },
   );
 
-  it.each(["event_updated", "group_invitation", "table_invitation"] as const)(
+  it.each(["event_published", "group_invitation", "table_invitation"] as const)(
     "reads source-owned %s when it has no current pending invitation",
     async (kind) => {
       const fixture = setup();
@@ -356,7 +356,7 @@ describe("NotificationsRepository actual source mutations", () => {
     },
   );
 
-  it("streams mark-all in bounded batches while rechecking each current invitation decision", async () => {
+  it("streams mark-all in bounded batches including informational invitation reads", async () => {
     const session = {} as ClientSession;
     const fixture = setup(session);
     const notifications = fixture.collection(COLLECTIONS.NOTIFICATIONS);
@@ -375,7 +375,7 @@ describe("NotificationsRepository actual source mutations", () => {
     fixture
       .collection(COLLECTIONS.TABLE_REGISTRATIONS)
       .findOne.mockResolvedValueOnce({ status: "PENDING" });
-    await expect(fixture.repo.markAllRead("user_owner")).resolves.toEqual({ modifiedCount: 1 });
+    await expect(fixture.repo.markAllRead("user_owner")).resolves.toEqual({ modifiedCount: 2 });
     expect(notifications.find).toHaveBeenCalledExactlyOnceWith(
       {
         $and: [
@@ -391,7 +391,7 @@ describe("NotificationsRepository actual source mutations", () => {
       invite._id,
       missing._id,
     ]);
-    expect(notifications.updateOne).toHaveBeenCalledTimes(1);
+    expect(notifications.updateOne).toHaveBeenCalledTimes(2);
     await expect(fixture.repo.markAllRead("user_owner")).resolves.toEqual({ modifiedCount: 0 });
   });
 

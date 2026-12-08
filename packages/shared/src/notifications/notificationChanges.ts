@@ -1,6 +1,7 @@
-import type {
-  NotificationChangeRow,
-  NotificationChangesScope,
+import {
+  type NotificationChangeRow,
+  type NotificationChangesScope,
+  TABLE_ACTIVITY_NOTIFICATION_KINDS,
 } from "@board-game-organizer/schemas";
 
 export type {
@@ -19,13 +20,17 @@ export const notificationChangeFieldTabs = {
     table: "tables",
     tables: "tables",
   },
-  table: { overview: "details", game: "details", games: "details", invitation: "participants" },
+  table: {
+    overview: "details",
+    game: "details",
+    games: "details",
+    invitation: "participants",
+    participant: "participants",
+  },
 } as const;
 export const notificationParticipationKinds = [
-  "table_invitation",
+  ...TABLE_ACTIVITY_NOTIFICATION_KINDS,
   "event_booking_requested",
-  "event_booking_confirmed",
-  "event_booking_removed",
   "event_demonstrator",
 ] as const;
 /** Canonical identity wins over stale section metadata. Table participation never belongs to Details. */
@@ -95,6 +100,7 @@ export function notificationChangeMessage(
     )
       return field as NotificationChangeRow["messageCode"];
     if (field === "member" || field === "members") return "member_update";
+    if (field === "participant") return "participation";
     if (scope.kind === "table") return "table_settings";
     if (scope.kind === "group") return "group_info";
   }

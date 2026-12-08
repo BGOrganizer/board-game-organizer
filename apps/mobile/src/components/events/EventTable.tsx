@@ -194,6 +194,7 @@ export function EventTable({
               context={context}
               header={detailHeader}
               section={overviewSection.current}
+              hasParticipantChanges={changes.tabCounts.participants > 0}
             />
           </View>
         </RetainedTabPanel>

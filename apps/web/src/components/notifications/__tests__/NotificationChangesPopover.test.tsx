@@ -70,6 +70,18 @@ async function open() {
 }
 
 describe("resource-wide notification popover", () => {
+  it("leaves the Event bell clear when only the Tables tab has unread activity", () => {
+    renderWithI18n(
+      <NotificationChangesPopover
+        model={model({
+          changes: [],
+          tabCounts: { details: 0, members: 0, tables: 1, participants: 0 },
+        })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "New changes" })).toBeVisible();
+    expect(screen.queryByRole("img", { name: "Unread updates" })).toBeNull();
+  });
   it("keeps an uncached query failure observable without announcing an empty success", async () => {
     renderWithI18n(<NotificationChangesPopover model={model({ changes: [], isError: true })} />);
     const dialog = await open();

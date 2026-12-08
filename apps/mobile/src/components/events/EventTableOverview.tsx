@@ -42,12 +42,14 @@ export function EventTableOverview({
   tableId,
   context = "personal",
   section = "overview",
+  hasParticipantChanges = false,
   header: detailHeader,
 }: {
   eventId: string;
   tableId: string;
   context?: "personal" | "event";
   section?: "overview" | "participants";
+  hasParticipantChanges?: boolean;
   header?: ReactNode;
 }) {
   const t = useT(),
@@ -180,7 +182,7 @@ export function EventTableOverview({
           return (
             <GameListRow
               key={game.id}
-              titleAccessory={
+              coverAccessory={
                 <NotificationItem itemId={notificationItemId(table.id, "game", game.id)} />
               }
               name={game.name}
@@ -313,6 +315,7 @@ export function EventTableOverview({
           }
           overview={header}
           active={section === "participants"}
+          hasParticipantChanges={hasParticipantChanges}
           onRemove={(row, own) =>
             setConfirm({
               registrationId: row.id,

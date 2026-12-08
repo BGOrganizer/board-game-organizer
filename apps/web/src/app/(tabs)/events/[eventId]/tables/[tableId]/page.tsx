@@ -4,8 +4,20 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ eventId: string; tableId: string }>;
-  searchParams?: Promise<{ fromEvent?: string | string[] }>;
+  searchParams?: Promise<{
+    fromEvent?: string | string[];
+    tab?: string | string[];
+    attention?: string | string[];
+  }>;
 }) {
   const [p, search] = await Promise.all([params, searchParams]);
-  return <EventTable {...p} context={search?.fromEvent === p.eventId ? "event" : "personal"} />;
+  const tab = search?.tab === "participants" ? "participants" : "overview";
+  const attention = typeof search?.attention === "string" ? search.attention : "";
+  return (
+    <EventTable
+      {...p}
+      key={`${p.eventId}:${p.tableId}:${tab}:${attention}`}
+      context={search?.fromEvent === p.eventId ? "event" : "personal"}
+    />
+  );
 }

@@ -313,6 +313,7 @@ it.each(["SEATED", "WAITING"])(
       event.id,
       table.id,
       input.participation,
+      sender,
     );
     expect(result).toEqual({
       success: true,
@@ -352,11 +353,12 @@ it("accepts an already-pending Table invitation with its registration version", 
   registration = { ...accepted(), status: "PENDING", kind: "INVITATION", version: 8 };
   const input = participation();
   await service().claim(viewer, { token, consent: true, participation: input });
-  expect(m.eventActions.registrationAction).toHaveBeenCalledWith(viewer, registration.id, {
-    action: "accept",
-    version: 8,
-    participation: input,
-  });
+  expect(m.eventActions.registrationAction).toHaveBeenCalledWith(
+    viewer,
+    registration.id,
+    { action: "accept", version: 8, participation: input },
+    sender,
+  );
   expect(m.eventActions.join).not.toHaveBeenCalled();
 });
 it("preserves accepted membership roles, friendship epochs, registration choices and positions", async () => {

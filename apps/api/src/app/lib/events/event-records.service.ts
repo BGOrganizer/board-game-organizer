@@ -85,6 +85,7 @@ import {
   rankMatchResults,
   removedNotificationItems,
   reservedSeatIndex,
+  tableEditNotifications,
   tableRegistrationPosition,
 } from "@board-game-organizer/shared";
 import { MongoServerError } from "mongodb";
@@ -105,6 +106,7 @@ import {
   type EventRecordsRepository,
   type PersonalTablePage,
   personalTableCursor,
+  visibleTableRegistration,
 } from "./event-records.repository";
 import { sharedEventResults, sharedTableResults } from "./event-results-projection";
 import { confirmedTableGameId, tableTitleProjection } from "./table-title";
@@ -339,6 +341,7 @@ export class EventRecordsService {
     recipients: string[],
     tableId?: string,
     attentionItems?: NotificationItem[],
+    tableNumber?: number,
   ) {
     await this.notifications.notifyMany(
       [...new Set(recipients.filter((id) => !isGuestParticipantId(id)))].map((recipientUserId) => ({
@@ -347,6 +350,7 @@ export class EventRecordsService {
         actorUserId: actor,
         recipientUserId,
         resourceName: event.name,
+        ...(tableNumber === undefined ? {} : { tableNumber }),
         resourceHref: tableId ? `/events/${event.id}/tables/${tableId}` : `/events/${event.id}`,
         ...(attentionItems?.length
           ? { attentionItems }
@@ -365,6 +369,16 @@ export class EventRecordsService {
             : {}),
       })),
     );
+  }
+  private notifyTable(
+    kind: CommunityNotificationKind,
+    event: EventRecord,
+    table: TableRecord,
+    actor: string,
+    recipients: string[],
+    items?: NotificationItem[],
+  ) {
+    return this.notify(kind, event, actor, recipients, table.id, items, table.order + 1);
   }
   private async notificationAudience(
     event: EventRecord,
@@ -386,6 +400,64 @@ export class EventRecordsService {
       ]),
     ].filter((id) => id !== actor && !isGuestParticipantId(id));
   }
+  private async notifyBooking(
+    event: EventRecord,
+    group: GroupRecord | null,
+    table: TableRecord,
+    userId: string,
+    inviters: string[],
+  ) {
+    const items: NotificationItem[] = [
+      {
+        id: notificationItemId(table.id, "participant", userId, "table"),
+        revision: event.version,
+        eventId: event.id,
+        ...(event.groupId ? { groupId: event.groupId } : {}),
+        tableIds: [table.id],
+      },
+    ];
+    await this.notifyTable(
+      "event_booking_confirmed",
+      event,
+      table,
+      userId,
+      await this.tableNotificationAudience(event, group, table, userId),
+      items,
+    );
+    if (inviters.length)
+      await this.notifyTable("table_invitation_accepted", event, table, userId, inviters, items);
+  }
+  private async notifyBookingWithdrawal(
+    event: EventRecord,
+    group: GroupRecord | null,
+    table: TableRecord,
+    userId: string,
+  ) {
+    await this.notifyTable(
+      "event_booking_removed",
+      event,
+      table,
+      userId,
+      await this.tableNotificationAudience(event, group, table, userId),
+    );
+  }
+  private async tableNotificationAudience(
+    event: EventRecord,
+    group: GroupRecord | null,
+    table: TableRecord,
+    actor: string,
+    acceptedUserIds?: string[],
+  ) {
+    const managers = group ? await this.groups.managerIds(group) : [event.adminUserId];
+    const users = acceptedUserIds ?? (await this.events.acceptedTableUsers(table.id));
+    return [
+      ...new Set([
+        ...managers,
+        ...users,
+        ...(table.demonstratorUserId ? [table.demonstratorUserId] : []),
+      ]),
+    ].filter((id) => id !== actor && !isGuestParticipantId(id));
+  }
   private async notifyEdits(
     before: EventRecord,
     after: EventRecord,
@@ -396,23 +468,34 @@ export class EventRecordsService {
     registrations: readonly TableRegistration[],
   ) {
     const changes = eventEditNotifications(before, after, previous, tables);
-    if (!changes.length) return;
-    const recipients = await this.notificationAudience(
-      after,
-      group,
-      actor,
-      [...previous, ...tables],
-      registrations,
-    );
-    for (const change of changes)
-      await this.notify(
-        change.kind,
+    if (changes.length) {
+      const recipients = await this.notificationAudience(
         after,
+        group,
         actor,
-        change.kind === "event_updated" ? registrations.map((row) => row.userId) : recipients,
-        undefined,
-        change.items,
+        [...previous, ...tables],
+        registrations,
       );
+      for (const change of changes)
+        await this.notify(change.kind, after, actor, recipients, undefined, change.items);
+    }
+    const tableRecipients = new Map<string, string[]>();
+    for (const { table, kind, items } of tableEditNotifications(after, previous, tables)) {
+      let recipients = tableRecipients.get(table.id);
+      if (!recipients) {
+        recipients = await this.tableNotificationAudience(
+          after,
+          group,
+          table,
+          actor,
+          registrations
+            .filter((row) => row.tableId === table.id && row.status === "ACCEPTED")
+            .map((row) => row.userId),
+        );
+        tableRecipients.set(table.id, recipients);
+      }
+      await this.notifyTable(kind, after, table, actor, recipients, items);
+    }
   }
   private async agreementInput(
     event: EventRecord,
@@ -612,11 +695,12 @@ export class EventRecordsService {
       return seats;
     };
     const positioned = own.map((row) => {
+      const registration = visibleTableRegistration(row);
       const table = tables.find((table) => table.id === row.tableId);
-      if (!table) return row;
+      if (!table) return registration;
       const seats = event.status === "PLANNING" ? seatsAt(table).map((entry) => entry.id) : [];
       return {
-        ...row,
+        ...registration,
         position:
           tableRegistrationPosition(event.status, row, seats, table.confirmed?.playerIds ?? []) ??
           undefined,
@@ -1353,17 +1437,18 @@ export class EventRecordsService {
     if (event.version !== input.version) throw new CommunityError(409, "EVENT_CHANGED");
     const tables = await this.events.allTables(id);
     const rows = await this.events.userRegistrations(id, target);
-    if (
-      isGuestParticipantId(target) ||
-      !rows.some(
-        (row) => row.status === "ACCEPTED" && tables.some((table) => table.id === row.tableId),
-      )
-    )
+    const bookedTables = tables.filter((table) =>
+      rows.some((row) => row.tableId === table.id && row.status === "ACCEPTED"),
+    );
+    if (isGuestParticipantId(target) || !bookedTables.length)
       throw new CommunityError(404, "EVENT_PARTICIPANT_NOT_FOUND");
     const next = { ...event, version: event.version + 1, updatedAt: new Date().toISOString() };
     await this.events.cancelUser(id, target, next.updatedAt);
     await this.events.save(next);
-    await this.notify("event_booking_removed", next, userId, [target]);
+    if (userId === target) {
+      for (const table of bookedTables)
+        await this.notifyBookingWithdrawal(next, group, table, userId);
+    } else await this.notify("event_booking_removed", next, userId, [target]);
     await this.saveSituation(next, group, userId);
     return this.response(
       next,
@@ -1889,7 +1974,8 @@ export class EventRecordsService {
   ): Promise<PlannedTableResponse> {
     const allRegistrations = await this.events.allRegistrations(event.id);
     const registrations = allRegistrations.filter((row) => row.tableId === table.id);
-    const my = registrations.find((row) => row.userId === userId) ?? null;
+    const ownRegistration = registrations.find((row) => row.userId === userId);
+    const my = ownRegistration ? visibleTableRegistration(ownRegistration) : null;
     const cardPlanningInput =
       event.status === "PLANNING"
         ? (preparedPlanning ??
@@ -2418,7 +2504,13 @@ export class EventRecordsService {
     return current;
   }
   /** Voluntary enrollment commits this Table's game choices with any initial PRIVATE preferences. */
-  async join(userId: string, eventId: string, tableId: string, input?: JoinTableInput) {
+  async join(
+    userId: string,
+    eventId: string,
+    tableId: string,
+    input?: JoinTableInput,
+    linkInviter?: string,
+  ) {
     const { group, own } = await this.context(userId, eventId, true, false, false, true);
     const availability = input?.availability;
     if (group?.type !== "PUBLIC" && !availability && !hasOtherAcceptedTable(own, tableId))
@@ -2426,7 +2518,7 @@ export class EventRecordsService {
     if (group?.type === "PUBLIC" && availability)
       throw new CommunityError(400, "EVENT_AVAILABILITY_NOT_REQUIRED");
     if (!input) throw new CommunityError(400, "TABLE_GAME_AVAILABILITY_REQUIRED");
-    return this.register(userId, eventId, tableId, undefined, input);
+    return this.register(userId, eventId, tableId, undefined, input, linkInviter);
   }
   private validateParticipation(
     event: EventRecord,
@@ -2457,6 +2549,7 @@ export class EventRecordsService {
     tableId: string,
     target?: string,
     input?: JoinTableInput,
+    linkInviter?: string,
   ) {
     const { event, group } = await this.context(
       userId,
@@ -2501,7 +2594,9 @@ export class EventRecordsService {
       createdAt: at,
       updatedAt: at,
     };
-    await this.events.saveRegistration(row);
+    await this.events.saveRegistration(
+      kind === "INVITATION" ? { ...row, inviterUserId: userId } : row,
+    );
     if (availability)
       await this.events.saveVoter({
         eventId,
@@ -2517,17 +2612,9 @@ export class EventRecordsService {
     event.version++;
     event.updatedAt = at;
     await this.events.save(event);
-    await this.notify(
-      kind === "INVITATION" ? "table_invitation" : "event_booking_confirmed",
-      event,
-      userId,
-      kind === "INVITATION"
-        ? [user]
-        : group
-          ? await this.groups.managerIds(group)
-          : [event.adminUserId],
-      tableId,
-    );
+    if (kind === "INVITATION")
+      await this.notifyTable("table_invitation", event, table, userId, [user]);
+    else await this.notifyBooking(event, group, table, userId, linkInviter ? [linkInviter] : []);
     const plan = await this.saveSituation(event, group, userId);
     const allocated = await this.seatOrder(event, group, table, plan);
     return {
@@ -2579,7 +2666,7 @@ export class EventRecordsService {
         throw new CommunityError(409, "GUEST_REQUEST_CONFLICT");
       const allocation = await this.seatOrder(event, group, table);
       return {
-        ...previous,
+        ...visibleTableRegistration(previous),
         seatIndex: allocation.rows.find((row) => row.id === previous.id)?.seatIndex ?? null,
         eventVersion: event.version,
       };
@@ -2659,6 +2746,7 @@ export class EventRecordsService {
     userId: string,
     registrationId: string,
     input: DecideTableRegistrationInput,
+    linkInviter?: string,
   ) {
     const initial = await this.events.registration(registrationId);
     if (!initial) throw new CommunityError(404, "REGISTRATION_NOT_FOUND");
@@ -2763,17 +2851,30 @@ export class EventRecordsService {
     event.version++;
     event.updatedAt = next.updatedAt;
     await this.events.save(event);
-    await this.notify(
-      status === "ACCEPTED" ? "event_booking_confirmed" : "event_booking_removed",
-      event,
-      userId,
-      own ? (group ? await this.groups.managerIds(group) : [event.adminUserId]) : [row.userId],
-      row.tableId,
-    );
+    if (input.action === "accept" || input.action === "decline") {
+      const inviter =
+        row.inviterUserId ??
+        (await this.notifications.findTableInviter(
+          row.userId,
+          `/events/${event.id}/tables/${table.id}`,
+          row.createdAt,
+        ));
+      const recipients = inviter ? [inviter] : [];
+      if (input.action === "accept") {
+        if (linkInviter) recipients.push(linkInviter);
+        await this.notifyBooking(event, group, table, userId, recipients);
+      } else if (recipients.length) {
+        await this.notifyTable("table_invitation_declined", event, table, userId, recipients);
+      }
+    } else if (own && row.status === "ACCEPTED") {
+      await this.notifyBookingWithdrawal(event, group, table, userId);
+    } else {
+      await this.notify("event_booking_removed", event, userId, [row.userId], table.id);
+    }
     const plan = await this.saveSituation(event, group, userId);
     const allocated = await this.seatOrder(event, group, table, plan);
     return {
-      ...next,
+      ...visibleTableRegistration(next),
       seatIndex: allocated.rows.find((entry) => entry.id === next.id)?.seatIndex ?? null,
       eventVersion: event.version,
     };
@@ -3110,7 +3211,7 @@ export class EventRecordsService {
       registrations: registrations.map((row) => {
         const profile = profiles.find((profile) => profile.clerkId === row.userId);
         return {
-          ...row,
+          ...visibleTableRegistration(row),
           name: row.guestName ?? (profile ? publicUserName(profile) : null),
           username: profile?.username ?? null,
           avatarUrl: profile?.avatarUrl ?? null,
@@ -3244,7 +3345,7 @@ export class EventRecordsService {
     const items: TableSeatResponse[] = rows.slice(0, page.limit).map((row) => {
       const profile = profiles.find((value) => value.clerkId === row.userId);
       return {
-        ...row,
+        ...visibleTableRegistration(row),
         seatIndex: reservedSeatIndex(base.seated, row.id),
         name: row.guestName ?? (profile ? publicUserName(profile) : null),
         email: readOnly || outsideGroup ? null : (profile?.email ?? null),
@@ -3307,14 +3408,8 @@ export class EventRecordsService {
         updatedAt: at,
       };
       await this.events.save(next);
-      await this.notify(
-        independentPublicParticipation && rows.some((row) => row.status === "ACCEPTED")
-          ? "event_updated"
-          : "event_booking_removed",
-        next,
-        group.adminUserId,
-        [target],
-      );
+      if (!independentPublicParticipation || !rows.some((row) => row.status === "ACCEPTED"))
+        await this.notify("event_booking_removed", next, group.adminUserId, [target]);
       await this.saveSituation(next, group, group.adminUserId);
     }
   }

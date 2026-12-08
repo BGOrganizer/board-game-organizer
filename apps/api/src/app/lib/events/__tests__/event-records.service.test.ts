@@ -19,9 +19,12 @@ import {
   editPlannedEventSchema,
   isGuestParticipantId,
   MAX_EVENT_OPTIONS,
+  notificationItemId,
 } from "@board-game-organizer/schemas";
 import { MongoServerError } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NotificationEvent } from "../../notifications/notifications.repository";
+import type { StoredTableRegistration } from "../event-records.repository";
 import { EventRecordsService } from "../event-records.service";
 
 vi.mock("../../locations/community-location", () => ({
@@ -75,7 +78,7 @@ const joinChoices = (availability: JoinEventAvailability) => ({
 function setup(type: "PRIVATE" | "PUBLIC" | null = null) {
   const events = new Map<string, EventRecord>(),
     tables = new Map<string, TableRecord>(),
-    registrations = new Map<string, TableRegistration>(),
+    registrations = new Map<string, StoredTableRegistration>(),
     votes = new Map<string, EventVoter>(),
     proposals = new Map<string, EventProposal>();
   const active = (eventId: string) =>
@@ -336,7 +339,7 @@ function setup(type: "PRIVATE" | "PUBLIC" | null = null) {
       ),
     ),
     registration: vi.fn(async (key: string) => clone(registrations.get(key) ?? null)),
-    saveRegistration: vi.fn(async (row: TableRegistration, _guestEmail?: string) => {
+    saveRegistration: vi.fn(async (row: StoredTableRegistration, _guestEmail?: string) => {
       for (const old of registrations.values())
         if (old.tableId === row.tableId && old.userId === row.userId) registrations.delete(old.id);
       registrations.set(row.id, clone(row));
@@ -440,9 +443,12 @@ function setup(type: "PRIVATE" | "PUBLIC" | null = null) {
     isBlocked: vi.fn(async (_a: string, _b: string) => false),
   };
   const notifications = {
-      notifyMany: vi.fn(async (_rows: unknown[]) => []),
+      notifyMany: vi.fn(async (_rows: NotificationEvent[]) => []),
       retargetItems: vi.fn(async () => undefined),
       acknowledgeItems: vi.fn(async () => ({ modifiedCount: 1 })),
+      findTableInviter: vi.fn<
+        (recipientUserId: string, href: string, from: string) => Promise<string | undefined>
+      >(async () => undefined),
     },
     ratings = {
       applyTableResult: vi.fn(async () => undefined),
@@ -573,6 +579,291 @@ it("issues a typed Event edit to managers, accepted seated and waiting players a
     [guest, waiter, "moderator", "demonstrator"].sort(),
   );
   expect(notices.every((row) => row.formatVersion === 2)).toBe(true);
+});
+
+function sentNotices(fixture: ReturnType<typeof setup>, kind: NotificationEvent["kind"]) {
+  return fixture.notifications.notifyMany.mock.calls.flatMap(([rows]) =>
+    rows.filter((row) => row.kind === kind),
+  );
+}
+
+describe("table notification writers", () => {
+  it.each(["PRIVATE", "PUBLIC"] as const)(
+    "notifies only the changed %s Table's managers, accepted players, waitlist and demonstrator",
+    async (groupType) => {
+      const f = setup(groupType);
+      const publicGroup = groupType === "PUBLIC";
+      const { tables: original, ...fields } = body();
+      const first = {
+        ...original[0],
+        ...(publicGroup ? { demonstratorUserId: "demo-on-first" } : {}),
+      };
+      const second = {
+        ...original[0],
+        id: other,
+        ...(publicGroup
+          ? { demonstratorUserId: "demo-on-second", startsAt: "2027-01-03T14:00:00Z" }
+          : {}),
+      };
+      const schedule = publicGroup
+        ? { endsAt: "2027-01-03T18:00:00Z", bookingClosesAt: "2027-01-02T08:00:00Z" }
+        : {};
+      const event = await f.service.create(owner, {
+        ...fields,
+        ...schedule,
+        groupId: other,
+        tables: [first, second],
+      });
+      for (const userId of [guest, waiter, "third-player"]) {
+        await f.service.join(userId, event.id, id, f.participation(event.id, id));
+      }
+      await f.service.join("other-table-player", event.id, other, f.participation(event.id, other));
+      await f.service.register(owner, event.id, id, "pending-only");
+      f.groups.managerIds.mockResolvedValue([owner, "moderator"]);
+      f.notifications.notifyMany.mockClear();
+      await f.service.update(owner, event.id, {
+        ...fields,
+        ...schedule,
+        version: f.events.get(event.id)!.version,
+        removedTableIds: [],
+        tables: [
+          {
+            ...first,
+            games: [...first.games, { gameId: 2 }],
+            maxPlayers: 3,
+            allowParticipantGames: !publicGroup,
+            rankingEnabled: false,
+          },
+          second,
+        ],
+      });
+      for (const kind of [
+        "table_game_added",
+        "table_ranking_disabled",
+        "table_player_count_changed",
+      ] as const) {
+        const notices = sentNotices(f, kind);
+        expect(notices.map((row) => row.recipientUserId).sort()).toEqual(
+          [
+            guest,
+            waiter,
+            "third-player",
+            "moderator",
+            ...(publicGroup ? ["demo-on-first"] : []),
+          ].sort(),
+        );
+        for (const notice of notices)
+          expect(notice).toMatchObject({
+            actorUserId: owner,
+            formatVersion: 2,
+            resourceName: event.name,
+            resourceHref: `/events/${event.id}/tables/${id}`,
+            tableNumber: 1,
+          });
+      }
+      expect(sentNotices(f, "table_game_added")[0]).toMatchObject({
+        attentionItems: [expect.objectContaining({ id: notificationItemId(id, "game", 2) })],
+      });
+      expect(
+        sentNotices(f, "table_game_proposals_enabled")
+          .map((row) => row.recipientUserId)
+          .sort(),
+      ).toEqual(publicGroup ? [] : [guest, waiter, "third-player", "moderator"].sort());
+    },
+  );
+
+  it("targets a personal invitation and its reply to the respective recipients and keeps the inviter private", async () => {
+    const f = setup("PUBLIC");
+    const moderator = "inviting-moderator";
+    f.groups.membership.mockImplementation(async (_groupId, userId) => ({
+      status: "ACCEPTED",
+      role: userId === moderator ? "MODERATOR" : "MEMBER",
+    }));
+    f.groups.managerIds.mockResolvedValue([owner, moderator]);
+    const input = body();
+    const event = await f.service.create(owner, {
+      ...input,
+      groupId: other,
+      endsAt: "2027-01-03T18:00:00Z",
+      bookingClosesAt: "2027-01-02T08:00:00Z",
+      tables: [{ ...input.tables[0], demonstratorUserId: "demonstrator" }],
+    });
+    await f.service.join(waiter, event.id, id, f.participation(event.id, id));
+    f.notifications.notifyMany.mockClear();
+    const invitation = await f.service.register(moderator, event.id, id, guest);
+    expect(sentNotices(f, "table_invitation")).toEqual([
+      expect.objectContaining({ recipientUserId: guest, actorUserId: moderator, tableNumber: 1 }),
+    ]);
+    expect(invitation).not.toHaveProperty("inviterUserId");
+    expect(f.registrations.get(invitation.id)?.inviterUserId).toBe(moderator);
+    expect((await f.service.detail(guest, event.id)).myRegistrations[0]).not.toHaveProperty(
+      "inviterUserId",
+    );
+    expect((await f.service.tableDetail(guest, event.id, id)).myRegistration).not.toHaveProperty(
+      "inviterUserId",
+    );
+    expect(
+      (await f.service.seats(moderator, event.id, id, { limit: 10 }, true)).items[0],
+    ).not.toHaveProperty("inviterUserId");
+    expect(
+      (await f.service.seatOrderSnapshot(moderator, event.id, id)).registrations.find(
+        (row) => row.id === invitation.id,
+      ),
+    ).not.toHaveProperty("inviterUserId");
+    const accepted = await f.service.registrationAction(
+      guest,
+      invitation.id,
+      {
+        action: "accept",
+        version: invitation.version,
+        participation: f.participation(event.id, id),
+      },
+      moderator,
+    );
+    expect(accepted).not.toHaveProperty("inviterUserId");
+    expect(f.notifications.findTableInviter).not.toHaveBeenCalled();
+    const attentionItems = [
+      expect.objectContaining({ id: notificationItemId(id, "participant", guest, "table") }),
+    ];
+    expect(sentNotices(f, "table_invitation_accepted")).toEqual([
+      expect.objectContaining({ recipientUserId: moderator, actorUserId: guest, attentionItems }),
+    ]);
+    const bookings = sentNotices(f, "event_booking_confirmed");
+    expect(bookings.map((row) => row.recipientUserId).sort()).toEqual(
+      [owner, moderator, waiter, "demonstrator"].sort(),
+    );
+    expect(bookings).toEqual(
+      bookings.map(() => expect.objectContaining({ actorUserId: guest, attentionItems })),
+    );
+    expect(f.notifications.acknowledgeItems).toHaveBeenCalledWith(
+      guest,
+      [notificationItemId(id, "invitation", undefined, "table")],
+      expect.any(String),
+      true,
+    );
+  });
+
+  it.each(["legacy-inviter", undefined])(
+    "resolves a historical invitation decline only when its original sender is known: %s",
+    async (sender) => {
+      const f = setup("PRIVATE");
+      const event = await f.create();
+      const invite = await f.service.register(owner, event.id, id, guest);
+      delete f.registrations.get(invite.id)?.inviterUserId;
+      f.notifications.findTableInviter.mockResolvedValue(sender);
+      f.notifications.notifyMany.mockClear();
+      await f.service.registrationAction(guest, invite.id, {
+        action: "decline",
+        version: invite.version,
+      });
+      expect(f.notifications.findTableInviter).toHaveBeenCalledWith(
+        guest,
+        `/events/${event.id}/tables/${id}`,
+        invite.createdAt,
+      );
+      expect(sentNotices(f, "table_invitation_declined")).toEqual(
+        sender ? [expect.objectContaining({ recipientUserId: sender, actorUserId: guest })] : [],
+      );
+      expect(sentNotices(f, "event_booking_confirmed")).toEqual([]);
+      expect(sentNotices(f, "event_booking_removed")).toEqual([]);
+    },
+  );
+
+  it("distinguishes direct and link bookings, withdrawal and administrative removal", async () => {
+    const f = setup("PRIVATE");
+    const event = await f.create();
+    const signup = await f.service.join(guest, event.id, id, f.participation(event.id, id));
+    expect(sentNotices(f, "table_invitation_accepted")).toEqual([]);
+    expect(
+      sentNotices(f, "event_booking_confirmed")
+        .map((row) => row.recipientUserId)
+        .sort(),
+    ).toEqual([owner]);
+    const linkBooking = await f.service.join(
+      waiter,
+      event.id,
+      id,
+      f.participation(event.id, id),
+      "link-issuer",
+    );
+    expect(sentNotices(f, "table_invitation_accepted")).toEqual([
+      expect.objectContaining({ recipientUserId: "link-issuer", actorUserId: waiter }),
+    ]);
+    f.notifications.notifyMany.mockClear();
+    await f.service.registrationAction(guest, signup.id, {
+      action: "cancel",
+      version: signup.version,
+    });
+    const withdrawals = sentNotices(f, "event_booking_removed");
+    expect(withdrawals.map((row) => row.recipientUserId).sort()).toEqual([owner, waiter]);
+    for (const withdrawal of withdrawals) {
+      expect(withdrawal).toMatchObject({ actorUserId: guest, tableNumber: 1 });
+      expect(withdrawal).not.toHaveProperty("attentionItems");
+    }
+    f.notifications.notifyMany.mockClear();
+    await f.service.registrationAction(owner, linkBooking.id, {
+      action: "remove",
+      version: linkBooking.version,
+    });
+    const removals = sentNotices(f, "event_booking_removed");
+    expect(removals).toEqual([
+      expect.objectContaining({ recipientUserId: waiter, actorUserId: owner }),
+    ]);
+    expect(removals[0]).not.toHaveProperty("tableNumber");
+  });
+
+  it("notifies remaining players at each accepted Table when the organizer withdraws from the Event", async () => {
+    const f = setup("PRIVATE");
+    const moderator = "moderator";
+    f.groups.membership.mockImplementation(async (_groupId, userId) => ({
+      status: "ACCEPTED",
+      role: userId === moderator ? "MODERATOR" : "MEMBER",
+    }));
+    f.groups.managerIds.mockResolvedValue([owner, moderator]);
+    const input = body();
+    const pendingTable = randomUUID();
+    const event = await f.service.create(owner, {
+      ...input,
+      groupId: other,
+      tables: [
+        input.tables[0],
+        { ...input.tables[0], id: other },
+        { ...input.tables[0], id: pendingTable },
+      ],
+    });
+    for (const [tableId, player] of [
+      [id, guest],
+      [other, waiter],
+    ]) {
+      await f.service.join(owner, event.id, tableId, f.participation(event.id, tableId));
+      await f.service.join(player, event.id, tableId, f.participation(event.id, tableId));
+    }
+    await f.service.register(moderator, event.id, pendingTable, owner);
+    f.notifications.notifyMany.mockClear();
+    const current = f.events.get(event.id);
+    if (!current) throw new Error("Missing Event fixture");
+    await f.service.removeParticipant(owner, event.id, owner, { version: current.version });
+    expect(await f.repo.userRegistrations(event.id, owner)).toEqual([]);
+    const notices = sentNotices(f, "event_booking_removed");
+    expect(notices).toHaveLength(4);
+    expect(notices).toEqual(
+      expect.arrayContaining(
+        [
+          [id, 1, guest],
+          [id, 1, moderator],
+          [other, 2, waiter],
+          [other, 2, moderator],
+        ].map(([tableId, tableNumber, recipientUserId]) =>
+          expect.objectContaining({
+            actorUserId: owner,
+            recipientUserId,
+            tableNumber,
+            resourceHref: `/events/${event.id}/tables/${tableId}`,
+          }),
+        ),
+      ),
+    );
+  });
 });
 
 describe("automatic table titles", () => {
@@ -5491,12 +5782,14 @@ describe("canonical planning and roster boundaries", () => {
       if (participation) expect(f.registrations.get(participation.id)?.status).toBe("ACCEPTED");
       expect(f.tables.get(id)).not.toHaveProperty("demonstratorUserId");
       expect(f.repo.cancelUser).not.toHaveBeenCalled();
-      expect(f.notifications.notifyMany.mock.calls.flatMap(([rows]) => rows)).toContainEqual(
-        expect.objectContaining({
-          kind: accepted ? "event_updated" : "event_booking_removed",
-          recipientUserId: guest,
-        }),
-      );
+      const notices = f.notifications.notifyMany.mock.calls.flatMap(([rows]) => rows);
+      expect(notices).not.toContainEqual(expect.objectContaining({ kind: "event_updated" }));
+      const cancellation = expect.objectContaining({
+        kind: "event_booking_removed",
+        recipientUserId: guest,
+      });
+      if (accepted) expect(notices).not.toContainEqual(cancellation);
+      else expect(notices).toContainEqual(cancellation);
     },
   );
 

@@ -69,6 +69,18 @@ function Fixture({ state, active = true }: { state: Model; active?: boolean }) {
 beforeEach(installNativePopoverMeasurements);
 afterEach(() => vi.restoreAllMocks());
 const open = async () => pressMeasuredPopover(screen.getByRole("button", { name: "New changes" }));
+it("leaves the Event bell clear when only the Tables tab has unread activity", async () => {
+  await render(
+    <Fixture
+      state={model({
+        changes: [],
+        tabCounts: { details: 0, members: 0, tables: 1, participants: 0 },
+      })}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "New changes" })).toBeOnTheScreen();
+  expect(screen.queryByLabelText("Unread updates")).toBeNull();
+});
 async function measureContent(height: number) {
   const list = screen.getByTestId("notification-changes-list");
   const content = list.queryAll((node) => typeof node.props.onLayout === "function")[0];

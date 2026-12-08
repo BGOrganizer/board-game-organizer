@@ -874,9 +874,9 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
   The obsolete presentation high-water store is removed;
   source change metadata, namespaced identities and acknowledgement cutoffs remain unchanged.
   All counts come from complete recipient-scoped aggregates, not loaded inbox pages.
-- Pending business decisions are separate from unread state. A pending Group invitation remains
-  actionable after an inbox read, and a response reads its matching notice. Pending Table
-  invitations retain their existing resource and inbox protection. An outgoing Group request
+- Pending business decisions are separate from unread state. Pending Group and Table invitations
+  remain actionable after an explicit notification read. A response reads its matching notice.
+  An outgoing Group request
   retains its waiting clock. Group admins get an owner-only complete pending
   REQUEST count excluding active bans; it drives a request-review glyph beside their status and
   on Members, never a numeric unread badge. Other viewers, including unrelated moderators, receive
@@ -885,14 +885,13 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
   actual canRespond capability, PENDING INVITATION and open cutoff. There is no Event membership
   and no new organizer approval of Table SELF registrations. Details retain existing authorized,
   version-guarded decisions; card help neither navigates nor submits/reads anything.
-- Attention belongs only to the actual affected entity. Event/Group ancestry remains authorization
-  and routing metadata, never a reason to show an unread dot. Canonical item identities determine
-  ownership: an Event date does not highlight every Table, and a Table game/invitation does not
-  highlight its Event or Group. A notice with genuine points in multiple entities contributes once
-  to each actual owner. Top tabs also signal unread rows inside their authorized category, including
+- Canonical item identities determine attention ownership. An Event date highlights its Event
+  without marking sibling Tables. Table edits and participation mark their Table, the Event card
+  and its Tables tab, and Scheduled when eligible. An Event's Group receives no inherited dot.
+  A notice with genuine points in multiple entities contributes once per owner. Top tabs also
+  signal unread rows inside their authorized category, including
   off-page rows: Registered/Available, Private/Public/discoverable approved Groups, and a Group's
-  actual Event cards. These navigation scopes do not make the Group card an owner, and Table-only
-  points do not highlight Event-list tabs. An Event notice about a newly added Table highlights
+  actual Event cards. An Event notice about a newly added Table highlights
   that card in the Event's Tables tab and remains owned by the Event. Overview combines generic/direct information and its
   own precise points, never Members points. Tab scopes are count-only, not bulk-read targets; known
   read effects reconcile their active and inactive caches immediately and preserve unrelated scopes.
@@ -900,8 +899,9 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
   resources stay inbox history without disclosing inaccessible ancestry.
 - Event edits persist separate notices for Date/Time, Place, planning mode, player preference,
   proposal settings and added or removed Tables. Item identities include resource
-  kind, resource UUID, field and option: equal Group/Event/Table UUIDs cannot collide. Old generic
-  notices remain generic; do not infer precise changes from translated descriptions.
+  kind, resource UUID, field and option: equal Group/Event/Table UUIDs cannot collide. Table edits
+  persist their own kinds and exact game points. Table invitation acceptance and booking share a
+  participant point. Retired generic Event updates remain stored and are excluded from readers.
 - Group membership requests identify the requester and the Members section. Members-tab and member-row
   dots are passive and independent of request-review controls. A membership approval links to Details.
   A membership rejection stays in the global inbox. Moderation queue notices use their own header
@@ -911,14 +911,15 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
   canonical item identity wins over stale historical section metadata.
 - Group/Event/Table detail cards expose one compact warning-colored bell popover at the right of their title
   band, replacing the below-tab Alert. Its warning tone stays constant; an 8px danger dot remains
-  inside the trigger bounds when the resource has unread changes. The popover combines the resource's
-  authorized tabs, not child-resource attention. Opening it reads nothing. Its minimum size grows
+  inside the trigger bounds when the resource has unread changes. The Event popover includes edits
+  to its Tables. Table invitations and booking activity appear in the Table popover. Opening a
+  popover reads nothing. Its minimum size grows
   naturally with content; only exhausted viewport/safe-area space introduces vertical scrolling.
   Rows remain source-paged and virtualized, and reentry reveals a bounded window of cached pages.
   A danger-soft CheckCheck action, matching the Notifications page, beside the popover title explicitly reads all informational changes
   from the captured resource snapshot, including unloaded pages. Item/vote controls retain passive
-  dots. Pending Table invitations remain displayed and unread until their guarded response. This
-  action grants no consent. The ordinary page/tab dot scopes remain independent.
+  dots. Table invitations can be explicitly read without changing their guarded response state.
+  The ordinary page/tab dot scopes remain independent.
 - Source supersession preserves the complete inbox history while exposing older duplicates as read.
   Duplicates use recipient, actual notification kind and canonical point identity; different dates,
   options, members and owners remain independent. Generic history without proven point identity is

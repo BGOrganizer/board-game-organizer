@@ -42,8 +42,7 @@ export function NotificationChangesPopover({ model }: { model: Model }) {
   const maxWidth = Math.max(0, width - insets.left - insets.right - 24);
   const bodyHeight = Math.max(0, maxHeight - 24 - headingHeight - 8);
   const canRead = model.changes.some((row) => !row.requiresResponse) || model.hasNextPage;
-  const unread =
-    model.changes.length > 0 || Object.values(model.tabCounts).some((count) => count > 0);
+  const unread = model.changes.length > 0 || model.hasNextPage;
   const more = useCallback(() => {
     if (
       isActive() &&

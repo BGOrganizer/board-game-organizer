@@ -23,6 +23,7 @@ export type GameListRowProps = {
   name: string;
   imageUrl?: string | null;
   titleAccessory?: ReactNode;
+  coverAccessory?: ReactNode;
   actions?: ReactNode;
   metadata?: ReactNode;
   children?: ReactNode;
@@ -35,6 +36,7 @@ export function GameListRowView({
   imageUrl,
   game,
   titleAccessory,
+  coverAccessory,
   actions,
   metadata,
   children,
@@ -69,7 +71,7 @@ export function GameListRowView({
   const image = (
     <div
       ref={cover}
-      className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-default"
+      className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-default"
     >
       {imageUrl && imageUrl !== failedImage ? (
         // biome-ignore lint/performance/noImgElement: BGG cover URLs are discovered at runtime.
@@ -84,6 +86,9 @@ export function GameListRowView({
       ) : (
         <Gamepad2 className="size-5 text-muted" aria-hidden />
       )}
+      {coverAccessory ? (
+        <div className="pointer-events-none absolute end-0.5 top-0.5">{coverAccessory}</div>
+      ) : null}
     </div>
   );
   const identity = (

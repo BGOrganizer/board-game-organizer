@@ -884,10 +884,10 @@ Set `TABLE_GUEST_ACK=owned-disposable-private-planning-table`, `TABLE_GUEST_LOCA
 ## Manual notification destinations
 
 `58-notification-targets.yaml` opens a real owned unread inbox notice, verifies its canonical
-Contacts/Group/Event tab (or moderation/Groups/global destination), then reopens the inbox to prove
+Contacts/Group/Event/Table tab (or moderation/Groups/global destination), then reopens the inbox to prove
 navigation did not acknowledge it. Set `NOTIFICATION_TARGET_ACK=owned-disposable-notifications`,
 `NOTIFICATION_TARGET_LOCALE=en|it` and `NOTIFICATION_TARGET_INPUT` JSON with `id` (notice ObjectId),
-`title`, `description`, `destinationText`, `tab` (`connections|requests|info|members|details|tables`
+`title`, `description`, `destinationText`, `tab` (`connections|requests|info|members|details|tables|table-details|table-participants`
 or empty for a destination without detail tabs), `expectedTabDot` (boolean), `pendingAction`
 (exact invitation action label, or empty), and `mode=passive|read|read-all`. Verify the installed
 Development APK's Preview API/account first. Only the two explicit read modes acknowledge information;
@@ -896,7 +896,13 @@ with no unrelated notices on the selected tab, and keep the target notice in the
 
 Run the matrix for follow/accepted friendship/new request, Group invitation/request/accepted/rejected
 membership/review decisions/review request/ban, and every typed Event status/date/location/settings/
-Table addition/removal. Membership rejection remains in the inbox; a ban opens Groups. Date/location
+Table addition/removal. Run the same matrix for Table edits, invitations, invitation answers and
+booking changes. For an accepted invitation or a booking, `playerRegistrationId` can verify the
+specific visible participant row and its acknowledgment. To verify either bell resolves a Table edit,
+run flow 36 on the parent Event or the Table with a fresh fixture. For a Table invitation, run flow
+36 with `NOTIFICATION_CASE=read` and `NOTIFICATION_PENDING_ACTION` set to the consent button's label
+to verify an explicit Table-bell acknowledgment still leaves the invitation actionable.
+Membership rejection remains in the inbox; a ban opens Groups. Date/location
 removals keep a Details-tab dot and no removed option row; a Table addition keeps its dot on the new
 Table card inside its Event. Verify those actual named rows/cards and bottom/header dots with the
 same owned fixtures, then use the existing invitation/membership/moderation decision journeys to

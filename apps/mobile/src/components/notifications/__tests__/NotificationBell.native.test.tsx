@@ -374,12 +374,12 @@ it("keeps opening a legacy match notice as a read action", async () => {
   );
 });
 
-it("reads eligible notices explicitly while pending invitations remain unread", async () => {
+it("marks informational notices and pending Table invitations read from the global bell", async () => {
   records.set("owner", [
     notice(1),
     notice(2, {
       kind: "table_invitation",
-      requiresResponse: true,
+      requiresResponse: false,
       href: `/events/${EVENT}/tables/${TABLE}`,
     }),
   ]);
@@ -390,15 +390,9 @@ it("reads eligible notices explicitly while pending invitations remain unread", 
     .setup()
     .press(await screen.findByRole("button", { name: "Mark all as read", disabled: false }));
   await waitFor(() => expect(writes).toEqual([{ owner: "owner", path: "/api/notifications" }]));
-  await waitFor(() =>
-    expect(
-      screen.getByLabelText("Notifications: 1", {
-        includeHiddenElements: true,
-      }),
-    ).toBeOnTheScreen(),
-  );
+  await waitFor(() => expect(records.get("owner")?.every((row) => row.readAt)).toBe(true));
   expect(records.get("owner")?.[0].readAt).not.toBeNull();
-  expect(records.get("owner")?.[1].readAt).toBeNull();
+  expect(records.get("owner")?.[1].readAt).not.toBeNull();
 });
 
 it("distinguishes initial loading, an empty inbox and a failed background read", async () => {

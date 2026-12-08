@@ -242,13 +242,24 @@ export class TableInvitesService {
       }
     }
     if (previous?.status === "PENDING") {
-      await this.eventActions.registrationAction(userId, previous.id, {
-        action: "accept",
-        version: previous.version,
-        participation: input.participation!,
-      });
+      await this.eventActions.registrationAction(
+        userId,
+        previous.id,
+        {
+          action: "accept",
+          version: previous.version,
+          participation: input.participation!,
+        },
+        invite.inviterUserId,
+      );
     } else if (previous?.status !== "ACCEPTED") {
-      await this.eventActions.join(userId, event.id, table.id, input.participation);
+      await this.eventActions.join(
+        userId,
+        event.id,
+        table.id,
+        input.participation,
+        invite.inviterUserId,
+      );
     }
     const current = await this.eventActions.tableDetail(userId, event.id, table.id);
     if (current.myPosition !== "SEATED" && current.myPosition !== "WAITING")

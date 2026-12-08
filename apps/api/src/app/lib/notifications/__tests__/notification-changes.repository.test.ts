@@ -21,6 +21,8 @@ const note = {
   createdAt: new Date(effectiveAt),
   _effectiveAt: new Date(effectiveAt),
   _lists: [],
+  _ownerEvents: [id],
+  _tableIds: [],
 };
 
 function setup(results: Document[][], session?: ClientSession) {
@@ -105,7 +107,8 @@ describe("NotificationChangesRepository using actual attention and response prot
         createdAt: { $lte: new Date(now) },
       },
     });
-    expect(pipeline.at(-1)?.$facet.rows.slice(0, 4)).toEqual([
+    expect(pipeline.at(-1)?.$facet.rows.slice(0, 5)).toEqual([
+      { $match: { _eventTableActivity: false } },
       { $match: { _tab: "details" } },
       {
         $match: {
@@ -131,7 +134,7 @@ describe("NotificationChangesRepository using actual attention and response prot
       nextCursor: null,
       tabCounts: { details: 0, members: 0, tables: 0, participants: 0 },
     });
-    expect(fixture.aggregate.mock.calls[0][0].at(-1)?.$facet.rows[0]).toEqual({
+    expect(fixture.aggregate.mock.calls[0][0].at(-1)?.$facet.rows[1]).toEqual({
       $sort: { _effectiveAt: -1, _id: -1, _itemId: 1 },
     });
   });
@@ -325,25 +328,26 @@ describe("NotificationChangesRepository using actual attention and response prot
         through: now,
         references: [reference],
       });
-      expect(result.updated).toBe(0);
-      expect(result.readReferences).toEqual([]);
-      expect(fixture.updateOne).not.toHaveBeenCalled();
-      if (kind !== "missing") {
+      const readable = kind === "table_invitation";
+      expect(result.updated).toBe(readable ? 1 : 0);
+      expect(result.readReferences).toEqual(readable ? [reference] : []);
+      expect(fixture.updateOne).toHaveBeenCalledTimes(readable ? 1 : 0);
+      if (kind === "group_invitation") {
         expect(fixture.findOne).toHaveBeenCalledWith(
           {
-            [kind === "group_invitation" ? "groupId" : "tableId"]: id,
+            groupId: id,
             userId: "user_owner",
             kind: "INVITATION",
             status: "PENDING",
           },
           { session },
         );
-        expect(fixture.db.collection).toHaveBeenCalledWith(
-          kind === "group_invitation"
-            ? COLLECTIONS.GROUP_MEMBERSHIPS
-            : COLLECTIONS.TABLE_REGISTRATIONS,
-        );
+        expect(fixture.db.collection).toHaveBeenCalledWith(COLLECTIONS.GROUP_MEMBERSHIPS);
       }
+      expect(fixture.findOne).not.toHaveBeenCalledWith(
+        { tableId: id, userId: "user_owner", kind: "INVITATION", status: "PENDING" },
+        { session },
+      );
     },
   );
 

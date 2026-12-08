@@ -22,7 +22,7 @@ tags: [manual, notifications]
       true: ${output.notificationTarget.tab !== ''}
     commands:
       - assertVisible:
-          id: ${'top-tab-' + output.notificationTarget.tab}
+          id: ${output.notificationTarget.tabId}
           selected: true
       - runFlow:
           when:
@@ -31,7 +31,15 @@ tags: [manual, notifications]
             - assertVisible:
                 text: "${output.notificationTarget.it ? 'Da verificare' : 'Needs attention'}"
                 childOf:
-                  id: ${'top-tab-' + output.notificationTarget.tab}
+                  id: ${output.notificationTarget.tabId}
+- runFlow:
+    when:
+      true: ${typeof output.notificationTarget.playerRegistrationId === 'string'}
+    commands:
+      - assertVisible:
+          text: "${output.notificationTarget.it ? 'Novità non lette' : 'Unread updates'}"
+          childOf:
+            id: ${'table-participant-' + output.notificationTarget.playerRegistrationId}
 - runFlow:
     when:
       true: ${output.notificationTarget.pendingAction !== ''}
@@ -80,7 +88,15 @@ tags: [manual, notifications]
             - assertNotVisible:
                 text: "${output.notificationTarget.it ? 'Da verificare' : 'Needs attention'}"
                 childOf:
-                  id: ${'top-tab-' + output.notificationTarget.tab}
+                  id: ${output.notificationTarget.tabId}
+      - runFlow:
+          when:
+            true: ${typeof output.notificationTarget.playerRegistrationId === 'string'}
+          commands:
+            - assertNotVisible:
+                text: "${output.notificationTarget.it ? 'Novità non lette' : 'Unread updates'}"
+                childOf:
+                  id: ${'table-participant-' + output.notificationTarget.playerRegistrationId}
       - runFlow:
           when:
             true: ${output.notificationTarget.pendingAction !== ''}

@@ -38,6 +38,15 @@ export interface PersonalTablePage
 
 type PersonalTableRow = TableRecord & { listSortValue?: string | number | Date };
 
+export type StoredTableRegistration = TableRegistration & { inviterUserId?: string };
+
+export function visibleTableRegistration({
+  inviterUserId: _inviterUserId,
+  ...registration
+}: StoredTableRegistration): TableRegistration {
+  return registration;
+}
+
 export function personalTableCursor(row: PersonalTableRow, sort: PersonalTablePage["sort"]) {
   const value = row.listSortValue;
   if (!sort) return `${row.createdAt}|${row.id}`;
@@ -59,7 +68,7 @@ export class EventRecordsRepository {
   ) {
     this.events = db.collection<EventRecord & { transactionLock?: number }>(COLLECTIONS.EVENTS);
     this.tables = db.collection<TableRecord>(COLLECTIONS.EVENT_TABLES);
-    this.registrations = db.collection<TableRegistration>(COLLECTIONS.TABLE_REGISTRATIONS);
+    this.registrations = db.collection<StoredTableRegistration>(COLLECTIONS.TABLE_REGISTRATIONS);
     this.guestContacts = db.collection<{
       _id: string;
       eventId: string;
@@ -561,7 +570,7 @@ export class EventRecordsRepository {
       { ...this.opts, projection: { _id: 0 } },
     );
   }
-  async saveRegistration(row: TableRegistration, guestEmail?: string) {
+  async saveRegistration(row: StoredTableRegistration, guestEmail?: string) {
     const recordsActivity = row.status === "ACCEPTED" && row.kind !== "GUEST";
     const previous = recordsActivity ? await this.userRegistration(row.tableId, row.userId) : null;
     await this.registrations.replaceOne({ tableId: row.tableId, userId: row.userId }, row, {

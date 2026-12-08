@@ -21,6 +21,7 @@ export type NotificationEvent =
       actorUserId: string;
       resourceName: string;
       resourceHref: string;
+      tableNumber?: number;
       formatVersion?: 2;
       banUntil?: string;
       attentionItems?: NotificationItem[];
@@ -75,6 +76,16 @@ const legacyKinds: Partial<Record<NotificationKind, NotificationKind>> = {
   event_location_proposals_disabled: "event_updated",
   event_table_added: "event_updated",
   event_table_removed: "event_updated",
+  table_game_added: "event_updated",
+  table_game_removed: "event_updated",
+  table_game_updated: "event_updated",
+  table_game_proposals_enabled: "event_updated",
+  table_game_proposals_disabled: "event_updated",
+  table_ranking_enabled: "event_updated",
+  table_ranking_disabled: "event_updated",
+  table_player_count_changed: "event_updated",
+  table_invitation_accepted: "event_booking_confirmed",
+  table_invitation_declined: "event_booking_removed",
 };
 
 function toDto(notification: Notification, locale?: "en" | "it", kinds?: "2"): NotificationDto {
@@ -114,6 +125,18 @@ export class NotificationsRepository {
     return (await this.notifyMany([event]))[0] ?? null;
   }
 
+  /** Resolve older pending invitations only when the persisted notice names one sender. */
+  async findTableInviter(recipientUserId: string, href: string, from: string) {
+    const actors = await this.db
+      .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
+      .distinct(
+        "actorUserId",
+        { kind: "table_invitation", recipientUserId, href, createdAt: { $gte: new Date(from) } },
+        this.opts,
+      );
+    return actors.length === 1 ? actors[0] : undefined;
+  }
+
   async notifyMany(events: NotificationEvent[]) {
     if (events.length === 0) return [];
     const userIds = [
@@ -146,6 +169,9 @@ export class NotificationsRepository {
           copy: {
             actorName,
             ...(resourceName === undefined ? {} : { resourceName }),
+            ...("tableNumber" in event && event.tableNumber !== undefined
+              ? { tableNumber: event.tableNumber }
+              : {}),
             ...("formatVersion" in event && event.formatVersion
               ? { formatVersion: event.formatVersion }
               : {}),
@@ -262,7 +288,9 @@ export class NotificationsRepository {
       result.push({
         ...toDto(row, locale, kinds),
         requiresResponse:
-          !row.readAt && (await notificationRequiresResponse(this.db, row, this.session)),
+          !row.readAt &&
+          row.kind !== "table_invitation" &&
+          (await notificationRequiresResponse(this.db, row, this.session)),
       });
     return result;
   }
@@ -498,6 +526,7 @@ export class NotificationsRepository {
     if (
       !note ||
       (note.kind !== "group_invitation" &&
+        note.kind !== "table_invitation" &&
         (await notificationRequiresResponse(this.db, note, this.session)))
     )
       return { modifiedCount: 0 };

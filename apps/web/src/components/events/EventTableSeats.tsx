@@ -27,6 +27,7 @@ import { GuestAvatar } from "@/components/common/ui/GuestAvatar";
 import { IconBadge } from "@/components/common/ui/IconBadge";
 import { UserListRow } from "@/components/common/ui/UserListRow";
 import { UserRoleBadge } from "@/components/common/ui/UserRoleBadge";
+import { NotificationAttentionScope } from "@/components/notifications/NotificationAttentionScope";
 import { NotificationItem } from "@/components/notifications/NotificationItem";
 import { recordUserRoleMessages } from "@/lib/recordUserRoleMessages";
 import { useCommunityApi } from "@/lib/useCommunityApi";
@@ -91,7 +92,7 @@ export function EventTableSeats({
         />
       </div>
     );
-  return (
+  const seats = (
     <div className="space-y-3" hidden={!active}>
       {participantsHeader}
       {table.canManage && table.eventStatus === "PLANNING" ? (
@@ -188,13 +189,16 @@ export function EventTableSeats({
                   className="[contain-intrinsic-size:auto_5.5rem] [content-visibility:auto]"
                   key={item.key}
                   titleAccessory={
-                    <NotificationItem
-                      itemId={
-                        own && pending
-                          ? notificationItemId(table.id, "invitation", undefined, "table")
-                          : undefined
-                      }
-                    />
+                    table.readOnly ? undefined : own && pending ? (
+                      <NotificationItem
+                        itemId={notificationItemId(table.id, "invitation", undefined, "table")}
+                        showDot={false}
+                      />
+                    ) : !guest && row.status === "ACCEPTED" ? (
+                      <NotificationItem
+                        itemId={notificationItemId(table.id, "participant", row.userId, "table")}
+                      />
+                    ) : undefined
                   }
                   name={guest ? formatUsername(row.guestName, name) : name}
                   avatarUrl={guest ? null : row.avatarUrl}
@@ -319,5 +323,28 @@ export function EventTableSeats({
         />
       ) : null}
     </div>
+  );
+  return (
+    <NotificationAttentionScope
+      options={o}
+      targets={
+        active && !table.readOnly
+          ? roster.rows.flatMap((item) =>
+              item.kind === "player" &&
+              item.user.status === "ACCEPTED" &&
+              item.user.kind !== "GUEST"
+                ? [
+                    {
+                      kind: "item" as const,
+                      id: notificationItemId(table.id, "participant", item.user.userId, "table"),
+                    },
+                  ]
+                : [],
+            )
+          : []
+      }
+    >
+      {seats}
+    </NotificationAttentionScope>
   );
 }

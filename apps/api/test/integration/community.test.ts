@@ -2459,7 +2459,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
     }
     const noticeIds = await services().notifications.notifyMany(
       fixtures.map((fixture) => ({
-        kind: "event_updated" as const,
+        kind: "event_published" as const,
         formatVersion: 2 as const,
         recipientUserId: GUEST,
         actorUserId: OWNER,
@@ -2681,7 +2681,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
     );
     const noticeIds = await services().notifications.notifyMany(
       [false, true].map((tableNotice) => ({
-        kind: "event_updated" as const,
+        kind: "event_published" as const,
         formatVersion: 2 as const,
         recipientUserId: GUEST,
         actorUserId: OWNER,
@@ -6976,7 +6976,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
         ],
       },
       {
-        kind: "event_updated",
+        kind: "event_published",
         formatVersion: 2,
         recipientUserId: GUEST,
         actorUserId: OWNER,
@@ -6985,7 +6985,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
         attentionItems: [{ id: notificationItemId(event.id, "overview"), revision: event.version }],
       },
       {
-        kind: "event_updated",
+        kind: "event_published",
         formatVersion: 2,
         recipientUserId: GUEST,
         actorUserId: OWNER,
@@ -6999,7 +6999,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
         ],
       },
       {
-        kind: "event_updated",
+        kind: "event_published",
         formatVersion: 2,
         recipientUserId: GUEST,
         actorUserId: OWNER,
@@ -7015,7 +7015,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
         ],
       },
       {
-        kind: "event_updated",
+        kind: "event_published",
         formatVersion: 2,
         recipientUserId: GUEST,
         actorUserId: OWNER,

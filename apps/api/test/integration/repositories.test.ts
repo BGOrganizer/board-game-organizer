@@ -129,10 +129,6 @@ describe("source-paged entity notification attention", () => {
     title: "Fixture notification",
     description: "Fixture",
     createdAt: new Date("2020-01-01T00:00:00.000Z"),
-    // Current generic edits carry their immutable format marker; legacy fixtures override it.
-    ...(kind === "event_updated"
-      ? { copy: { actorName: "Fixture actor", resourceName: "Fixture resource", formatVersion: 2 } }
-      : {}),
     ...extra,
   });
   it("hides retired presentation before paging/counting while retaining stored Group/Event history and Table/proposal notices", async () => {
@@ -146,6 +142,7 @@ describe("source-paged entity notification attention", () => {
       note("event_updated", eventHref, { copy: undefined }),
       note("event_updated", `${eventHref}/tables/${tableId}`, { copy: undefined }),
       note("event_proposal_created", eventHref),
+      note("table_game_added", `${eventHref}/tables/${tableId}`),
       note("event_updated", eventHref, {
         copy: undefined,
         attentionItems: [{ id: notificationItemId(tableId, "games"), revision: 1, eventId }],
@@ -159,20 +156,20 @@ describe("source-paged entity notification attention", () => {
     let cursor: string | undefined;
     do {
       const page = await repository.list(ACTOR, 1, cursor);
-      expect(page.unreadCount).toBe(4);
+      expect(page.unreadCount).toBe(2);
       expect(page.notifications).toHaveLength(1);
       seen.push(page.notifications[0].id);
       cursor = page.nextCursor ?? undefined;
     } while (cursor);
-    expect(new Set(seen).size).toBe(4);
+    expect(new Set(seen).size).toBe(2);
     expect(
       (await new NotificationAttentionRepository(db).snapshot(ACTOR)).snapshot.unreadCount,
-    ).toBe(4);
-    expect(await source.countDocuments({})).toBe(8);
+    ).toBe(2);
+    expect(await source.countDocuments({})).toBe(9);
     await repository.markAllRead(ACTOR);
     expect((await repository.list(ACTOR, 20)).unreadCount).toBe(0);
-    expect(await source.countDocuments({ readAt: { $exists: false } })).toBe(4);
-    expect(await source.countDocuments({})).toBe(8);
+    expect(await source.countDocuments({ readAt: { $exists: false } })).toBe(7);
+    expect(await source.countDocuments({})).toBe(9);
   });
 
   it("keeps an Event-owned new-Table point out of Table ownership and supports old and current resource-bell readers", async () => {
@@ -211,6 +208,110 @@ describe("source-paged entity notification attention", () => {
       references: current.changes.map((row) => row.readReference),
     });
     expect((await attention.snapshot(ACTOR)).snapshot.unreadCount).toBe(0);
+  });
+
+  it("routes Table edits through both bells and Table activity through the Table bell only", async () => {
+    await seedAttentionResources();
+    const tableHref = `/events/${eventId}/tables/${tableId}`;
+    const game = notificationItemId(tableId, "game", 8);
+    const participant = notificationItemId(tableId, "participant", TARGET);
+    const invitation = notificationItemId(tableId, "invitation", undefined, "table");
+    await db.collection(COLLECTIONS.TABLE_REGISTRATIONS).insertOne({
+      eventId,
+      tableId,
+      userId: ACTOR,
+      kind: "INVITATION",
+      status: "PENDING",
+    });
+    const item = (id: string) => ({ id, revision: 1, eventId, groupId, tableIds: [tableId] });
+    const inbox = new NotificationsRepository(db);
+    const [gameNotice, invited, accepted, booked, cancelled] = await inbox.notifyMany(
+      (
+        [
+          ["table_game_added", [item(game)]],
+          ["table_invitation", [item(invitation)]],
+          ["table_invitation_accepted", [item(participant)]],
+          ["event_booking_confirmed", [item(participant)]],
+          ["event_booking_removed", undefined],
+        ] as const
+      ).map(([kind, attentionItems]) => ({
+        kind,
+        recipientUserId: ACTOR,
+        actorUserId: TARGET,
+        resourceName: "Thursday games",
+        resourceHref: tableHref,
+        tableNumber: 1,
+        ...(attentionItems ? { attentionItems: [...attentionItems] } : {}),
+      })),
+    );
+    const changes = new NotificationChangesRepository(db);
+    const eventScope = { kind: "event", id: eventId, tab: "all" } as const;
+    const tableScope = { kind: "table", id: tableId, tab: "all" } as const;
+    const eventPage = await changes.list(ACTOR, { ...eventScope, limit: 8, tableLinks: "2" });
+    expect(eventPage.tabCounts).toMatchObject({ tables: 5, participants: 0 });
+    expect(eventPage.changes.map((row) => row.notificationId)).toEqual([gameNotice.toHexString()]);
+    const tablePage = await changes.list(ACTOR, { ...tableScope, limit: 8, tableLinks: "2" });
+    expect(tablePage.tabCounts).toMatchObject({ details: 1, participants: 4 });
+    expect(tablePage.changes.every((row) => !row.requiresResponse)).toBe(true);
+    const attention = new NotificationAttentionRepository(db);
+    const scheduled = { kind: "event-list", id: "mine" } as const;
+    const watch = [
+      ...targets.slice(0, 2),
+      scheduled,
+      { kind: "item", id: game },
+      { kind: "item", id: participant },
+    ] as const;
+    const before = (await attention.snapshot(ACTOR, watch)).snapshot;
+    expect(before.summary.events).toBe(5);
+    expect(before.targets.map((row) => row.count)).toEqual([5, 5, 5, 1, 2]);
+
+    const invalid = await changes.read(ACTOR, {
+      scope: eventScope,
+      through: tablePage.asOf,
+      references: tablePage.changes
+        .filter((row) => row.notificationId === invited.toHexString())
+        .map((row) => row.readReference),
+    });
+    expect(invalid.updated).toBe(0);
+    await changes.read(ACTOR, {
+      scope: eventScope,
+      through: eventPage.asOf,
+      references: eventPage.changes.map((row) => row.readReference),
+    });
+    const remaining = await changes.list(ACTOR, { ...tableScope, limit: 8, tableLinks: "2" });
+    expect(remaining.changes.map((row) => row.notificationId)).toEqual(
+      expect.arrayContaining([invited, accepted, booked, cancelled].map((id) => id.toHexString())),
+    );
+    await changes.read(ACTOR, {
+      scope: tableScope,
+      through: remaining.asOf,
+      references: remaining.changes.map((row) => row.readReference),
+    });
+    expect(
+      (await attention.snapshot(ACTOR, watch)).snapshot.targets.map((row) => row.count),
+    ).toEqual([0, 0, 0, 0, 0]);
+    expect(
+      await db.collection(COLLECTIONS.TABLE_REGISTRATIONS).findOne({ tableId, userId: ACTOR }),
+    ).toMatchObject({ status: "PENDING" });
+  });
+
+  it("identifies a legacy invitation sender only within the exact pending Table invitation", async () => {
+    const href = `/events/${eventId}/tables/${tableId}`;
+    const floor = "2021-01-01T00:00:00.000Z";
+    const source = db.collection(COLLECTIONS.NOTIFICATIONS);
+    const exact = note("table_invitation", href, { createdAt: new Date(floor) });
+    const inbox = new NotificationsRepository(db);
+    await source.insertMany([
+      note("table_invitation", href),
+      { ...exact, recipientUserId: THIRD },
+      { ...exact, href: `/events/${eventId}/tables/${groupId}` },
+      { ...exact, kind: "event_booking_confirmed" },
+    ]);
+    expect(await inbox.findTableInviter(ACTOR, href, floor)).toBeUndefined();
+    await source.insertMany([{ ...exact }, { ...exact }]);
+    expect(await inbox.findTableInviter(ACTOR, href, floor)).toBe(TARGET);
+    await source.insertOne({ ...exact, actorUserId: THIRD });
+    expect(await inbox.findTableInviter(ACTOR, href, floor)).toBeUndefined();
   });
 
   it("scopes moderation requests to reviewers and request decisions to the acting manager's captured revision", async () => {
@@ -352,7 +453,7 @@ describe("source-paged entity notification attention", () => {
     const href = `/events/${eventId}/tables/${tableId}`;
     const older = await source.insertOne(note("event_booking_confirmed", href));
     const newest = await source.insertOne(
-      note("event_updated", href, {
+      note("event_published", href, {
         createdAt: new Date("2021-01-01T00:00:00.000Z"),
       }),
     );
@@ -362,7 +463,9 @@ describe("source-paged entity notification attention", () => {
     expect((await repository.list(ACTOR, 1, page.nextCursor!)).notifications[0].id).toBe(
       older.insertedId.toHexString(),
     );
-    const other = await source.insertOne(note("event_updated", href, { recipientUserId: TARGET }));
+    const other = await source.insertOne(
+      note("event_published", href, { recipientUserId: TARGET }),
+    );
     await source.deleteOne({ _id: newest.insertedId });
     for (const cursor of [page.nextCursor!, other.insertedId.toHexString()]) {
       expect(await repository.list(ACTOR, 1, cursor)).toEqual({
@@ -380,7 +483,7 @@ describe("source-paged entity notification attention", () => {
     const dateId = notificationItemId(eventId, "date", groupId);
     const source = db.collection(COLLECTIONS.NOTIFICATIONS);
     const stored = await source.insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [{ id: gameId }, { id: dateId, revision: 7 }],
       }),
     );
@@ -409,8 +512,8 @@ describe("source-paged entity notification attention", () => {
     await seedAttentionResources();
     const itemId = notificationItemId(tableId, "game", 1);
     const inserted = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}/tables/${tableId}`, {
-        copy: { actorName: "alessandro", resourceName: "Café e società" },
+      note("table_game_added", `/events/${eventId}/tables/${tableId}`, {
+        copy: { actorName: "alessandro", resourceName: "Café e società", tableNumber: 1 },
         attentionItems: [{ id: itemId, revision: 7 }],
       }),
     );
@@ -425,8 +528,11 @@ describe("source-paged entity notification attention", () => {
       );
       expect(page.changes).toHaveLength(1);
       expect(page.changes[0]).toMatchObject({
-        title: locale === "it" ? "Evento aggiornato" : "Event updated",
-        description: "alessandro: Café e società",
+        title: locale === "it" ? "Gioco aggiunto al tavolo" : "Table game added",
+        description:
+          locale === "it"
+            ? "È stato aggiunto un gioco per il tavolo #1 relativo all'evento “Café e società”."
+            : "A game was added to table #1 for the event “Café e società”.",
         itemId,
         revision: 7,
         requiresResponse: false,
@@ -452,7 +558,7 @@ describe("source-paged entity notification attention", () => {
     const date = notificationItemId(eventId, "date", groupId);
     const game = notificationItemId(tableId, "game", 1);
     const old = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           { id: date, revision: 1 },
           { id: game, revision: 1 },
@@ -460,7 +566,7 @@ describe("source-paged entity notification attention", () => {
       }),
     );
     const latest = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         actorUserId: THIRD,
         createdAt: new Date("2021-01-01T00:00:00.000Z"),
         attentionItems: [{ id: date, revision: 2 }],
@@ -468,7 +574,7 @@ describe("source-paged entity notification attention", () => {
       }),
     );
     await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         recipientUserId: FOURTH,
         createdAt: new Date("2022-01-01T00:00:00.000Z"),
         attentionItems: [{ id: game, revision: 3 }],
@@ -502,14 +608,14 @@ describe("source-paged entity notification attention", () => {
     await seedAttentionResources();
     const game = notificationItemId(tableId, "game", 1);
     const first = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           { id: game, revision: 5, changedAt: new Date("2023-01-01T00:00:00.000Z") },
         ],
       }),
     );
     await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         createdAt: new Date("2022-01-01T00:00:00.000Z"),
         attentionItems: [{ id: game, revision: 9 }],
       }),
@@ -520,7 +626,7 @@ describe("source-paged entity notification attention", () => {
       first.insertedId.toHexString(),
     ]);
     const tied = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           { id: game, revision: 6, changedAt: new Date("2023-01-01T00:00:00.000Z") },
         ],
@@ -578,7 +684,7 @@ describe("source-paged entity notification attention", () => {
     expect((await new NotificationsRepository(db).list(ACTOR, 8)).notifications).toHaveLength(6);
   });
 
-  it("semantic supersession resource-all reads every captured tab without child owners, pending invitations or changed revisions", async () => {
+  it("resource-all reads invitations and information while preserving decisions and changed revisions", async () => {
     await seedAttentionResources();
     await db
       .collection(COLLECTIONS.TABLE_REGISTRATIONS)
@@ -586,7 +692,7 @@ describe("source-paged entity notification attention", () => {
     const game = notificationItemId(tableId, "game", 1),
       date = notificationItemId(eventId, "date", groupId);
     const mixed = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           { id: game, revision: 1 },
           { id: date, revision: 1 },
@@ -606,7 +712,7 @@ describe("source-paged entity notification attention", () => {
     const scope = { kind: "table" as const, id: tableId, tab: "all" as const };
     const captured = await changes.list(ACTOR, { ...scope, limit: 50 }, "2021-01-01T00:00:00.000Z");
     expect(captured.changes).toHaveLength(15);
-    expect(captured.changes.filter((row) => row.requiresResponse)).toHaveLength(2);
+    expect(captured.changes.every((row) => !row.requiresResponse)).toBe(true);
     await db.collection(COLLECTIONS.NOTIFICATIONS).updateOne(
       { _id: mixed.insertedId },
       {
@@ -621,11 +727,13 @@ describe("source-paged entity notification attention", () => {
       through: captured.asOf,
       references: captured.changes.map((row) => row.readReference),
     });
-    expect(receipt.readReferences).toHaveLength(12);
-    expect(receipt.snapshot.unreadCount).toBe(3);
+    expect(receipt.readReferences).toHaveLength(14);
+    expect(receipt.snapshot.unreadCount).toBe(1);
     const remaining = await changes.list(ACTOR, { ...scope, limit: 50 });
-    expect(remaining.changes).toHaveLength(3);
-    expect(remaining.changes.filter((row) => row.requiresResponse)).toHaveLength(2);
+    expect(remaining.changes).toHaveLength(1);
+    expect(
+      await db.collection(COLLECTIONS.TABLE_REGISTRATIONS).findOne({ tableId, userId: ACTOR }),
+    ).toMatchObject({ status: "PENDING" });
     expect(
       remaining.changes
         .filter((row) => !row.requiresResponse)
@@ -641,7 +749,7 @@ describe("source-paged entity notification attention", () => {
     await seedAttentionResources();
     const date = notificationItemId(eventId, "date", groupId);
     const old = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [{ id: date, revision: 1 }],
       }),
     );
@@ -649,7 +757,7 @@ describe("source-paged entity notification attention", () => {
     const changes = new NotificationChangesRepository(db);
     const captured = await changes.list(ACTOR, { ...scope, limit: 8 }, "2025-01-01T00:00:00.000Z");
     const arrival = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         attentionItems: [{ id: date, revision: 2 }],
       }),
@@ -677,7 +785,7 @@ describe("source-paged entity notification attention", () => {
     const date = notificationItemId(eventId, "date", groupId),
       game = notificationItemId(tableId, "game", 1);
     const old = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           { id: date, revision: 1 },
           { id: game, revision: 1 },
@@ -685,7 +793,7 @@ describe("source-paged entity notification attention", () => {
       }),
     );
     const latest = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         createdAt: new Date("2021-01-01T00:00:00.000Z"),
         attentionItems: [{ id: date, revision: 2 }],
       }),
@@ -717,7 +825,7 @@ describe("source-paged entity notification attention", () => {
     await seedAttentionResources();
     const section = notificationItemId(eventId, "dates");
     await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           { id: section, revision: 2 },
           { id: section, revision: 2 },
@@ -901,7 +1009,7 @@ describe("source-paged entity notification attention", () => {
     const date = notificationItemId(eventId, "date", groupId),
       game = notificationItemId(tableId, "game", 1);
     const mixed = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           { id: date, revision: 1 },
           { id: game, revision: 1 },
@@ -966,36 +1074,36 @@ describe("source-paged entity notification attention", () => {
     const date = notificationItemId(eventId, "date", groupId),
       game = notificationItemId(tableId, "game", 1);
     const older = await db.collection(COLLECTIONS.NOTIFICATIONS).insertMany([
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         actorUserId: THIRD,
         attentionItems: [
           { id: date, revision: 1 },
           { id: game, revision: 1 },
         ],
       }),
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         actorUserId: ACTOR,
         recipientUserId: THIRD,
         attentionItems: [{ id: date, revision: 1 }],
       }),
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         actorUserId: THIRD,
         recipientUserId: FOURTH,
         attentionItems: [{ id: game, revision: 1 }],
       }),
     ]);
     await db.collection(COLLECTIONS.NOTIFICATIONS).insertMany([
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         createdAt: new Date("2021-01-01T00:00:00.000Z"),
         readAt: new Date("2022-01-01T00:00:00.000Z"),
         attentionItems: [{ id: date, revision: 2 }],
       }),
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         recipientUserId: THIRD,
         createdAt: new Date("2021-01-01T00:00:00.000Z"),
         attentionItems: [{ id: date, revision: 2 }],
       }),
-      note("event_updated", `/events/${eventId}`, { recipientUserId: TARGET }),
+      note("event_published", `/events/${eventId}`, { recipientUserId: TARGET }),
     ]);
     await db.collection(COLLECTIONS.PUSH_SUBSCRIPTIONS).insertMany([
       { userId: TARGET, token: "purged-fixture-token" },
@@ -1065,7 +1173,7 @@ describe("source-paged entity notification attention", () => {
     const dateId = notificationItemId(eventId, "date", groupId);
     const gameId = notificationItemId(tableId, "game", 1);
     const inserted = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           { id: dateId, revision: 1 },
           { id: gameId, revision: 2 },
@@ -1137,7 +1245,7 @@ describe("source-paged entity notification attention", () => {
     const firstId = notificationItemId(tableId, "game", 1);
     const secondId = notificationItemId(tableId, "game", 2);
     const inserted = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           { id: firstId, revision: 1 },
           { id: secondId, revision: 1 },
@@ -1176,7 +1284,7 @@ describe("source-paged entity notification attention", () => {
     expect(receipt.tabCounts.details).toBe(0);
   });
 
-  it("protects actionable invitations from Alert, explicit item, inbox and mark-all reads until their real response", async () => {
+  it("reads Table invitations from bells and the inbox without changing the pending registration", async () => {
     await seedAttentionResources();
     await db.collection(COLLECTIONS.TABLE_REGISTRATIONS).insertOne({
       id: groupId,
@@ -1199,7 +1307,7 @@ describe("source-paged entity notification attention", () => {
     expect(
       page.changes.find((row) => row.notificationId === invitation.insertedId.toHexString())
         ?.requiresResponse,
-    ).toBe(true);
+    ).toBe(false);
     await changes.read(ACTOR, {
       scope,
       through: page.asOf,
@@ -1215,7 +1323,7 @@ describe("source-paged entity notification attention", () => {
     expect(
       (await db.collection(COLLECTIONS.NOTIFICATIONS).findOne({ _id: invitation.insertedId }))
         ?.readAt,
-    ).toBeUndefined();
+    ).toBeInstanceOf(Date);
     expect(
       (await db.collection(COLLECTIONS.NOTIFICATIONS).findOne({ _id: info.insertedId }))?.readAt,
     ).toBeInstanceOf(Date);
@@ -1223,8 +1331,11 @@ describe("source-paged entity notification attention", () => {
       (await inbox.list(ACTOR, 8)).notifications.find(
         (row) => row.id === invitation.insertedId.toHexString(),
       )?.requiresResponse,
-    ).toBe(true);
-    // Existing domain decision updates membership first and explicitly acknowledges inside the same transaction.
+    ).toBe(false);
+    expect(
+      await db.collection(COLLECTIONS.TABLE_REGISTRATIONS).findOne({ tableId, userId: ACTOR }),
+    ).toMatchObject({ status: "PENDING" });
+    // Existing domain decision updates registration first and explicitly acknowledges inside the same transaction.
     const session = client.startSession();
     try {
       await session.withTransaction(async () => {
@@ -1308,7 +1419,7 @@ describe("source-paged entity notification attention", () => {
     const date = { kind: "item", id: notificationItemId(eventId, "date", groupId) } as const;
     const game = { kind: "item", id: notificationItemId(tableId, "game", 1) } as const;
     const inserted = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [date, game].map((point) => ({
           id: point.id,
           revision: 1,
@@ -1376,7 +1487,7 @@ describe("source-paged entity notification attention", () => {
     await seedAttentionResources();
     await db
       .collection(COLLECTIONS.NOTIFICATIONS)
-      .insertOne(note("event_updated", `/events/${eventId}`));
+      .insertOne(note("event_published", `/events/${eventId}`));
     const repository = new NotificationAttentionRepository(db);
     const scopes = [
       { kind: "event-list", id: "mine" },
@@ -1488,7 +1599,7 @@ describe("source-paged entity notification attention", () => {
     const notices = new NotificationsRepository(db);
     await notices.notifyMany([
       {
-        kind: "event_updated",
+        kind: "event_published",
         formatVersion: 2,
         actorUserId: TARGET,
         recipientUserId: ACTOR,
@@ -1533,7 +1644,7 @@ describe("source-paged entity notification attention", () => {
     const game = { kind: "item", id: notificationItemId(tableId, "game", 1) } as const;
     await new NotificationsRepository(db).notifyMany([
       {
-        kind: "event_updated",
+        kind: "event_published",
         formatVersion: 2,
         actorUserId: TARGET,
         recipientUserId: ACTOR,
@@ -1693,7 +1804,7 @@ describe("source-paged entity notification attention", () => {
       changedAt: new Date("2020-01-01T00:00:00.000Z"),
     };
     await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           { ...base, id: date.id },
           { ...base, id: location.id },
@@ -1706,7 +1817,7 @@ describe("source-paged entity notification attention", () => {
     expect(before[0].signal).toMatch(/^2020-01-01T00:00:00\.000Z\|[a-f\d]{24}$/);
     expect((await source()).map((row) => row.signal)).toEqual(before.map((row) => row.signal));
     await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         createdAt: new Date("2021-01-01T00:00:00.000Z"),
         attentionItems: [{ ...base, id: date.id, changedAt: new Date("2021-01-01T00:00:00.000Z") }],
       }),
@@ -1770,7 +1881,7 @@ describe("source-paged entity notification attention", () => {
       section = notificationItemId(eventId, "dates");
     await db.collection(COLLECTIONS.NOTIFICATIONS).insertMany(
       [ACTOR, TARGET].map((recipientUserId) =>
-        note("event_updated", `/events/${eventId}`, {
+        note("event_published", `/events/${eventId}`, {
           recipientUserId,
           attentionItems: [{ id, revision: 1, eventId, groupId, tableIds: [tableId] }],
         }),
@@ -1805,7 +1916,7 @@ describe("source-paged entity notification attention", () => {
     expect((await notices.list(ACTOR, 10)).unreadCount).toBe(0);
     expect((await notices.list(TARGET, 10)).unreadCount).toBe(1);
     await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("event_updated", `/events/${eventId}`, {
+      note("event_published", `/events/${eventId}`, {
         attentionItems: [
           {
             id: section,
@@ -1887,12 +1998,12 @@ describe("source-paged entity notification attention", () => {
     expect(result.snapshot.unreadCount).toBe(140);
     expect(result.snapshot.summary).toEqual({
       tables: 0,
-      events: 1,
+      events: 132,
       groups: 3,
       contacts: 4,
       sections: { requests: 2, connections: 2, search: 0 },
     });
-    expect(result.snapshot.targets.map((row) => row.count)).toEqual([131, 1, 3, 4, 2, 2]);
+    expect(result.snapshot.targets.map((row) => row.count)).toEqual([131, 132, 3, 4, 2, 2]);
     // Legacy broad-read affordances exclude decisions and derived member points;
     // complete unread ownership/counts above still include every source row.
     expect(result.snapshot.targets.map((row) => row.direct)).toEqual([0, 1, 0, 4, 2, 2]);
@@ -2108,7 +2219,7 @@ describe("source-paged entity notification attention", () => {
       version: 1,
     });
     const invited = (await repository.snapshot(ACTOR, targets)).snapshot;
-    expect(invited.summary).toMatchObject({ tables: 0, events: 1, groups: 0 });
+    expect(invited.summary).toMatchObject({ tables: 0, events: 2, groups: 0 });
     expect(invited.targets[0].count).toBe(1);
     expect(invited.targets[0]).not.toHaveProperty("groupId");
     await db
@@ -2118,7 +2229,7 @@ describe("source-paged entity notification attention", () => {
     await db
       .collection(COLLECTIONS.EVENTS)
       .updateOne({ id: eventId }, { $set: { adminUserId: ACTOR } });
-    expect((await repository.snapshot(ACTOR, targets)).snapshot.summary.events).toBe(1);
+    expect((await repository.snapshot(ACTOR, targets)).snapshot.summary.events).toBe(2);
   });
   it("keeps public review attention contextual and rolls explicit inbox reads back atomically", async () => {
     await seedAttentionResources();

@@ -43,8 +43,7 @@ export function NotificationChangesPopover({ model }: { model: Model }) {
     };
   }, [open]);
   const canRead = model.changes.some((row) => !row.requiresResponse) || model.hasNextPage;
-  const unread =
-    model.changes.length > 0 || Object.values(model.tabCounts).some((count) => count > 0);
+  const unread = model.changes.length > 0 || model.hasNextPage;
   const label = (row: NotificationChangeRow) => `${row.title}. ${row.description}`;
   const more = () => {
     if (

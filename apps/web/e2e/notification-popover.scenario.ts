@@ -21,7 +21,7 @@ const input = JSON.parse(required("NOTIFICATION_POPOVER_INPUT")) as {
   id: string;
   eventId?: string;
   locale: "en" | "it";
-  mode: "empty" | "read" | "pending" | "overflow" | "query-error" | "read-error";
+  mode: "empty" | "read" | "pending" | "overflow" | "query-error" | "read-error" | "table-notice";
   expectedText: string;
   historicalIds: string[];
   protectedIds: string[];
@@ -32,7 +32,10 @@ if (
   !uuid.test(input.id) ||
   (input.kind === "table" && !uuid.test(input.eventId ?? "")) ||
   !["en", "it"].includes(input.locale) ||
-  !["empty", "read", "pending", "overflow", "query-error", "read-error"].includes(input.mode) ||
+  !["empty", "read", "pending", "overflow", "query-error", "read-error", "table-notice"].includes(
+    input.mode,
+  ) ||
+  (input.mode === "table-notice" && input.kind !== "table") ||
   !input.expectedText ||
   !Array.isArray(input.historicalIds) ||
   !Array.isArray(input.protectedIds) ||
@@ -52,6 +55,11 @@ const labels = {
   read: it ? "Segna tutte le modifiche come lette" : "Mark all changes as read",
   retry: it ? "Riprova" : "Try again",
   empty: it ? "Nessuna nuova modifica" : "No new changes",
+  accept: it ? "Accetta invito" : "Accept invitation",
+  details: it ? "Dettagli" : "Details",
+  participants: it ? "Partecipanti" : "Participants",
+  needsAttention: it ? "Da verificare" : "Needs attention",
+  unread: it ? "Novità non lette" : "Unread updates",
 };
 async function read<T>(page: Page, path: string): Promise<T> {
   return page.evaluate(
@@ -115,7 +123,45 @@ test("resource popover preserves history, pending decisions and unrelated attent
       : input.kind === "event"
         ? `/events/${input.id}`
         : `/events/${input.eventId}/tables/${input.id}`;
-  await page.goto(path);
+  const tableNotice =
+    input.mode === "table-notice"
+      ? inboxBefore.notifications.find((row) => row.title === input.expectedText && !row.readAt)
+      : undefined;
+  const pendingTableInvitation = tableNotice?.kind === "table_invitation";
+  const participantsNotice =
+    pendingTableInvitation ||
+    (tableNotice &&
+      [
+        "table_invitation_accepted",
+        "table_invitation_declined",
+        "event_booking_confirmed",
+        "event_booking_removed",
+      ].includes(tableNotice.kind));
+  const tableTab = participantsNotice ? labels.participants : labels.details;
+  if (input.mode === "table-notice") {
+    expect(tableNotice, "Prepared unread Table notification required").toBeTruthy();
+    await page.goto("/notifications");
+    const row = page.getByRole("article").filter({ hasText: tableNotice?.description ?? "" });
+    await row.getByRole("link").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe(path);
+    await expect(
+      page.getByRole("tab", { name: new RegExp(`^${tableTab}`), selected: true }),
+    ).toBeVisible();
+    const anchor = new URL(page.url()).searchParams.get("attention");
+    if (
+      anchor &&
+      (tableNotice?.kind === "table_game_added" || tableNotice?.kind === "event_booking_confirmed")
+    )
+      await expect(
+        page.locator(`[id=${JSON.stringify(`attention-${anchor}`)}]`).getByRole("img", {
+          name: labels.unread,
+        }),
+      ).toHaveCount(1);
+    if (pendingTableInvitation)
+      await expect(page.getByRole("button", { name: labels.accept, exact: true })).toBeVisible();
+  } else {
+    await page.goto(path);
+  }
   const trigger = page.getByRole("button", { name: labels.open, exact: true });
   await expect(trigger).toHaveCount(1);
   await trigger.click();
@@ -183,4 +229,15 @@ test("resource popover preserves history, pending decisions and unrelated attent
   for (const id of input.protectedIds)
     expect(inboxAfter.notifications.find((row) => row.id === id)?.readAt).toBeNull();
   await expect(popover.getByRole("button", { name: labels.read, exact: true })).toBeDisabled();
+  if (tableNotice) {
+    expect(inboxAfter.notifications.find((row) => row.id === tableNotice.id)?.readAt).toBeTruthy();
+    await page.keyboard.press("Escape");
+    await expect(
+      page
+        .getByRole("tab", { name: new RegExp(`^${tableTab}`), selected: true })
+        .getByRole("img", { name: labels.needsAttention }),
+    ).toHaveCount(0);
+    if (pendingTableInvitation)
+      await expect(page.getByRole("button", { name: labels.accept, exact: true })).toBeVisible();
+  }
 });

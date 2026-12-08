@@ -124,16 +124,19 @@ describe("notification operation projection", () => {
       { id: "two", readAt: at },
     ]);
   });
-  it("protects pending invitations and conservatively handles older persisted policy metadata", () => {
+  it("keeps legacy proposal policy metadata and permits informational Table invitation reads", () => {
     const protectedData = page([
-      { id: "one", readAt: null, kind: "table_invitation", requiresResponse: true } as never,
+      { id: "one", readAt: null, kind: "event_proposal_created", requiresResponse: true } as never,
     ]);
     expect(apply("read", "one", true, protectedData)).toBe(protectedData);
     expect(
       apply("read", undefined, true, protectedData).pages[0].notifications[0].readAt,
     ).toBeNull();
     expect(apply("delete", "one", true, protectedData).pages[0].notifications).toEqual([]);
-    expect(notificationReadProtected({ kind: "table_invitation" })).toBe(true);
+    expect(notificationReadProtected({ kind: "event_proposal_created" })).toBe(true);
+    expect(notificationReadProtected({ kind: "table_invitation", requiresResponse: true })).toBe(
+      false,
+    );
     expect(notificationReadProtected({ kind: "table_invitation", requiresResponse: false })).toBe(
       false,
     );
