@@ -297,13 +297,7 @@ it("retains visited contact viewports, keeps tab semantics and shares one API/pe
   expect(boundary.readContacts).not.toHaveBeenCalled();
   expect(useContacts).toHaveBeenCalledTimes(vi.mocked(useInvites).mock.calls.length);
   expect(boundary.setParams).not.toHaveBeenCalled();
-  expect(boundary.readAttention.mock.calls.map(([target]) => target.id)).toEqual([
-    "requests",
-    "search",
-    "connections",
-    "requests",
-    "search",
-  ]);
+  expect(boundary.readAttention).not.toHaveBeenCalled();
 });
 
 it("consumes repeated deep links while preserving local selection and retained input state", async () => {

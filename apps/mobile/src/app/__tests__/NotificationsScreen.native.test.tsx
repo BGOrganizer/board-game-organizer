@@ -219,6 +219,20 @@ it("opens an informational social notice without reading it and uses its exact d
   expect(rows[0].readAt).toBeNull();
 });
 
+it("opens and reads a legacy match notification from the inbox", async () => {
+  const match = notice(1, { kind: "match_created", href: "/matches" });
+  rows = [match];
+  await render(<Fixture />);
+  await screen.findByText(match.title);
+  await userEvent.setup().press(inboxRow());
+  expect(boundary.push).toHaveBeenCalledExactlyOnceWith("/tables");
+  await waitFor(() =>
+    expect(writes).toEqual([
+      { owner: "owner", method: "PATCH", path: `/api/notifications/${match.id}` },
+    ]),
+  );
+});
+
 it("does not turn opening a pending invitation into a response or generic read", async () => {
   const groupId = "11111111-1111-4111-8111-111111111111";
   rows = [

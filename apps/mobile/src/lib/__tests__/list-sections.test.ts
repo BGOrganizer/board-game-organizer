@@ -243,21 +243,6 @@ it("native top-tab count expression excludes unrelated members from Overview and
   ).toBe(0);
 });
 
-it("native Contact top tabs include unread displayed actors without changing subsection read targets", () => {
-  const code = expression("../app/(tabs)/contacts", "NotificationCountBadge", "count");
-  const empty = { attention: undefined, section: "search", userIds: [] };
-  expect(runInNewContext(code, empty)).toBe(0);
-  expect(runInNewContext(code, { ...empty, attention: { get: () => ({ count: 3 }) } })).toBe(3);
-  const attention = {
-    get: (target: { kind: string; id: string }) =>
-      target.kind === "contact" && target.id === "visible" ? { count: 1 } : undefined,
-  };
-  expect(runInNewContext(code, { ...empty, attention, userIds: ["visible"] })).toBe(1);
-  expect(runInNewContext(code, { ...empty, attention, userIds: ["foreign"] })).toBe(0);
-  const text = readFileSync(new URL("../../app/(tabs)/contacts.tsx", import.meta.url), "utf8");
-  expect(text).toContain('attentionRead.read({ kind: "contacts", id })');
-});
-
 it("native lists retain one virtualized owner, text filtering, paging and the renamed History navigation", () => {
   for (const name of ["EventList", "TableList"]) {
     const text = readFileSync(

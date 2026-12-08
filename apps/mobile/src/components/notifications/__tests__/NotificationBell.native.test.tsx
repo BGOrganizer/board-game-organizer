@@ -360,6 +360,20 @@ it.each([
   },
 );
 
+it("keeps opening a legacy match notice as a read action", async () => {
+  const item = notice(1, { kind: "match_created", href: "/matches" });
+  records.set("owner", [item]);
+  await render(<Fixture />);
+  await openBell();
+  await userEvent
+    .setup()
+    .press(screen.getByRole("button", { name: `${item.title}. ${item.description}` }));
+  expect(boundary.push).toHaveBeenCalledExactlyOnceWith("/tables");
+  await waitFor(() =>
+    expect(writes).toEqual([{ owner: "owner", path: `/api/notifications/${item.id}` }]),
+  );
+});
+
 it("reads eligible notices explicitly while pending invitations remain unread", async () => {
   records.set("owner", [
     notice(1),
