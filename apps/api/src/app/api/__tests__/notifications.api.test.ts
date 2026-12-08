@@ -315,7 +315,7 @@ describe("notification API", () => {
       ),
     );
     expect(response.status).toBe(200);
-    expect(mocks.list).toHaveBeenCalledWith("user_1", 20, ID, undefined);
+    expect(mocks.list).toHaveBeenCalledWith("user_1", 20, ID, undefined, undefined);
   });
 
   it("attaches only authorized unread references while retaining loaded read and legacy rows", async () => {
@@ -379,7 +379,7 @@ describe("notification API", () => {
     const response = await listNotifications(new Request("http://x/api/notifications?locale=it"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(mocks.list).toHaveBeenCalledWith("user_1", 5, undefined, "it");
+    expect(mocks.list).toHaveBeenCalledWith("user_1", 5, undefined, "it", undefined);
     for (const query of ["locale=fr", "locale=it&locale=en"])
       expect(
         (await listNotifications(new Request("http://x/api/notifications?" + query))).status,

@@ -103,11 +103,13 @@ describe("mobile push notifications", () => {
         kind: "group_invitation",
         attentionItems: [{ id: group, revision: 1, readAt: null }],
       }),
-    ).toBe(`/group/${id}?attention=${encodeURIComponent(group)}`);
-    expect(notificationItemHref({ href: "/contacts", kind: "follow" })).toBe("/contacts");
+    ).toBe(`/group/${id}?tab=info&attention=${encodeURIComponent(group)}`);
+    expect(notificationItemHref({ href: "/contacts", kind: "follow" })).toBe(
+      "/contacts?tab=connections",
+    );
     expect(
       notificationHref({ href: `/events/${id}`, kind: "event_updated", attentionItemId: date }),
-    ).toBe(`/event/${id}?attention=${encodeURIComponent(date)}`);
+    ).toBe(`/event/${id}?tab=details&attention=${encodeURIComponent(date)}`);
     expect(
       notificationHref({
         href: `/events/${id}/tables/${tableId}`,
@@ -125,21 +127,21 @@ describe("mobile push notifications", () => {
       "/notifications",
     );
   });
-  it("opens accepted-member inbox and push hints in Members without performing a domain action", () => {
+  it("preserves role-change member hints in Members without performing a domain action", () => {
     const id = "11111111-1111-4111-8111-111111111111";
     const point = notificationItemId(id, "member", "user_member");
     const expected = `/group/${id}?tab=members&attention=${encodeURIComponent(point)}`;
     expect(
       notificationItemHref({
         href: `/groups/${id}`,
-        kind: "group_membership_updated",
+        kind: "group_membership_changed",
         attentionItems: [{ id: point, revision: 2, readAt: null }],
       }),
     ).toBe(expected);
     expect(
       notificationHref({
         href: `/groups/${id}`,
-        kind: "group_membership_updated",
+        kind: "group_membership_changed",
         attentionItemId: point,
       }),
     ).toBe(expected);
@@ -147,6 +149,93 @@ describe("mobile push notifications", () => {
       notificationHref({ href: `https://evil.test/groups/${id}`, attentionItemId: point }),
     ).toBe("/notifications");
   });
+  it.each([
+    ["follow", "connections"],
+    ["friend_request_accepted", "connections"],
+    ["friend_request", "requests"],
+  ] as const)("routes %s to its exact Contacts tab for inbox and push", (kind, tab) => {
+    expect(notificationItemHref({ kind, href: "/contacts" })).toBe(`/contacts?tab=${tab}`);
+    expect(notificationHref({ kind, href: "/contacts" })).toBe(`/contacts?tab=${tab}`);
+    expect(notificationHref({ href: `/contacts?tab=${tab}` })).toBe(`/contacts?tab=${tab}`);
+    expect(notificationHref({ href: "/contacts", tab })).toBe(`/contacts?tab=${tab}`);
+  });
+
+  it.each([
+    ["group_invitation", "info"],
+    ["group_membership_requested", "members"],
+    ["group_membership_accepted", "info"],
+    ["group_review_approved", "info"],
+    ["group_review_rejected", "info"],
+  ] as const)("routes %s to the Group owner tab", (kind, tab) => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(notificationItemHref({ kind, href: `/groups/${id}` })).toBe(`/group/${id}?tab=${tab}`);
+    expect(notificationHref({ kind, href: `/groups/${id}` })).toBe(`/group/${id}?tab=${tab}`);
+    expect(notificationHref({ href: `/groups/${id}?tab=${tab}` })).toBe(`/group/${id}?tab=${tab}`);
+  });
+
+  it.each([
+    "event_confirmed",
+    "event_replanning",
+    "event_terminated",
+    "event_cancelled",
+    "event_date_added",
+    "event_date_removed",
+    "event_date_updated",
+    "event_location_added",
+    "event_location_removed",
+    "event_location_updated",
+    "event_planning_mode_changed",
+    "event_player_preference_changed",
+    "event_date_proposals_enabled",
+    "event_date_proposals_disabled",
+    "event_location_proposals_enabled",
+    "event_location_proposals_disabled",
+    "event_table_added",
+    "event_table_removed",
+  ] as const)("keeps %s on its Event owner and exact tab", (kind) => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const tab =
+      kind === "event_table_added" || kind === "event_table_removed" ? "tables" : "details";
+    expect(notificationItemHref({ kind, href: `/events/${id}` })).toBe(`/event/${id}?tab=${tab}`);
+    expect(notificationHref({ kind, href: `/events/${id}`, tab })).toBe(`/event/${id}?tab=${tab}`);
+    expect(notificationHref({ href: `/events/${id}?tab=${tab}` })).toBe(`/event/${id}?tab=${tab}`);
+  });
+
+  it("retains the Event-owned new Table point without retargeting its alert to the Table", () => {
+    const eventId = "11111111-1111-4111-8111-111111111111";
+    const tableId = "22222222-2222-4222-8222-222222222222";
+    const point = notificationItemId(eventId, "table", tableId);
+    expect(
+      notificationItemHref({
+        kind: "event_table_added",
+        href: `/events/${eventId}`,
+        attentionItems: [{ id: point, revision: 1, readAt: null }],
+      }),
+    ).toBe(`/event/${eventId}?tab=tables&attention=${encodeURIComponent(point)}`);
+    expect(
+      notificationHref({
+        kind: "event_table_added",
+        href: `/events/${eventId}`,
+        attentionItemId: point,
+      }),
+    ).toBe(`/event/${eventId}?tab=tables&attention=${encodeURIComponent(point)}`);
+  });
+
+  it("routes exclusion to Groups and rejects ambiguous or foreign query parameters", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(notificationHref({ kind: "group_banned", href: `/groups/${id}` })).toBe("/groups");
+    for (const href of [
+      `/groups/${id}?redirect=/profile`,
+      `/events/${id}?tab=details&tab=tables`,
+      `/events/${id}?attention=one&attention=two`,
+      `/events/${id}?tab=details?redirect=/profile`,
+      `/events/${id}#profile`,
+    ])
+      expect(notificationHref({ href })).toBe("/notifications");
+    expect(notificationHref({ href: `/groups/${id}?tab=tables` })).toBe(`/group/${id}`);
+    expect(notificationHref({ href: `/events/${id}?tab=members` })).toBe(`/event/${id}`);
+  });
+
   it("configures foreground notification behavior", async () => {
     configureNotificationHandler();
     const handler = mocks.setNotificationHandler.mock.calls[0]?.[0];

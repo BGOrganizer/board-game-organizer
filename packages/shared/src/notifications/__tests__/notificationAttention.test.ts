@@ -150,10 +150,50 @@ describe("notification attention entity ownership", () => {
       target: target("event", eventId),
       eventId,
     });
-    for (const path of ["groups", "moderation"])
-      expect(
-        attentionReference({ kind: "group_review_requested", href: `/${path}/${groupId}` }),
-      ).toEqual({ target: target("group", groupId), groupId });
+    expect(
+      attentionReference({ kind: "group_review_requested", href: `/groups/${groupId}` }),
+    ).toEqual({ target: target("group", groupId), groupId });
+  });
+  it("isolates moderation from Groups and keeps an inaccessible ban visible in navigation", () => {
+    const moderation = attentionReference({
+      kind: "group_review_requested",
+      href: `/moderation/${groupId}`,
+    });
+    expect(attentionMatches(moderation, { kind: "moderation", id: groupId })).toBe(true);
+    expect(attentionMatches(moderation, { kind: "moderation", id: "groups" })).toBe(true);
+    expect(attentionMatches(moderation, { kind: "moderation", id: eventId })).toBe(false);
+    expect(attentionMatches(moderation, { kind: "group", id: groupId })).toBe(false);
+    const ban = attentionReference({
+      kind: "group_banned",
+      href: `/groups/${groupId}`,
+      attention: null,
+    });
+    expect(attentionMatches(ban, { kind: "group", id: groupId })).toBe(false);
+    if (!ban || !moderation) throw new Error("Expected both notification references");
+    const summary = { ...emptyAttentionSummary(), groups: 1 };
+    expect(subtractAttention(summary, ban, 1).groups).toBe(0);
+    expect(subtractAttention(summary, moderation, 1).groups).toBe(1);
+  });
+  it("clears the Events tab for an Event-wide notice without broadening list or proposal ownership", () => {
+    const notice = {
+      href: `/events/${eventId}`,
+      attention: {
+        target: { kind: "event" as const, id: eventId },
+        containers: [target("event", eventId)],
+      },
+    };
+    const event = attentionReference({ ...notice, kind: "event_terminated" });
+    const proposal = attentionReference({ ...notice, kind: "event_proposal_created" });
+    if (!event || !proposal) throw new Error("Expected both notification references");
+    const summary = { ...emptyAttentionSummary(), events: 1 };
+    expect(subtractAttention(summary, event, 1).events).toBe(0);
+    expect(subtractAttention(summary, proposal, 1).events).toBe(1);
+    expect(attentionMatches(event, { kind: "event-list", id: "terminated" })).toBe(false);
+    expect(
+      attentionReference({ ...notice, kind: "event_terminated", attention: null }),
+    ).toBeUndefined();
+  });
+  it("preserves safe fallbacks for unsupported or foreign paths", () => {
     for (const href of [
       "/groups",
       "/events",

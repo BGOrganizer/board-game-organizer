@@ -16,6 +16,7 @@ export const notificationChangeFieldTabs = {
     dates: "details",
     location: "details",
     locations: "details",
+    table: "tables",
     tables: "tables",
   },
   table: { overview: "details", game: "details", games: "details", invitation: "participants" },
@@ -60,6 +61,7 @@ export function notificationChangeTab(
     [
       "group_membership_requested",
       "group_membership_updated",
+      "group_membership_changed",
       "group_invitation_accepted",
     ].includes(kind)
   )
@@ -85,6 +87,7 @@ export function notificationChangeMessage(
 
   if (itemId) {
     const field = (JSON.parse(itemId) as string[])[2];
+    if (field === "table") return "tables";
     if (
       ["date", "dates", "location", "locations", "game", "games", "tables", "invitation"].includes(
         field,

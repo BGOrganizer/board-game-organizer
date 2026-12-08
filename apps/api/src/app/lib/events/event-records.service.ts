@@ -57,11 +57,11 @@ import {
   type EventAgreementInput,
   eventAvailabilityVoteIsAllowed,
   eventDateWall,
+  eventEditNotifications,
   eventGameDuration,
   eventJoinAvailabilityIsComplete,
   eventLocalDateTime,
   eventLocalToIso,
-  eventNotificationItems,
   eventOptionsRequireVote,
   eventOptionVotesAreComplete,
   eventProposalEdit,
@@ -343,6 +343,7 @@ export class EventRecordsService {
     await this.notifications.notifyMany(
       [...new Set(recipients.filter((id) => !isGuestParticipantId(id)))].map((recipientUserId) => ({
         kind,
+        formatVersion: 2,
         actorUserId: actor,
         recipientUserId,
         resourceName: event.name,
@@ -364,6 +365,54 @@ export class EventRecordsService {
             : {}),
       })),
     );
+  }
+  private async notificationAudience(
+    event: EventRecord,
+    group: GroupRecord | null,
+    actor: string,
+    tables?: readonly TableRecord[],
+    registrations?: readonly TableRegistration[],
+  ) {
+    const managers = group ? await this.groups.managerIds(group) : [event.adminUserId];
+    const roster = registrations ?? (await this.events.allRegistrations(event.id));
+    const eventTables = tables ?? (await this.events.allTables(event.id));
+    return [
+      ...new Set([
+        ...managers,
+        ...roster.filter((row) => row.status === "ACCEPTED").map((row) => row.userId),
+        ...eventTables.flatMap((table) =>
+          table.demonstratorUserId ? [table.demonstratorUserId] : [],
+        ),
+      ]),
+    ].filter((id) => id !== actor && !isGuestParticipantId(id));
+  }
+  private async notifyEdits(
+    before: EventRecord,
+    after: EventRecord,
+    group: GroupRecord | null,
+    actor: string,
+    previous: readonly TableRecord[],
+    tables: readonly TableRecord[],
+    registrations: readonly TableRegistration[],
+  ) {
+    const changes = eventEditNotifications(before, after, previous, tables);
+    if (!changes.length) return;
+    const recipients = await this.notificationAudience(
+      after,
+      group,
+      actor,
+      [...previous, ...tables],
+      registrations,
+    );
+    for (const change of changes)
+      await this.notify(
+        change.kind,
+        after,
+        actor,
+        change.kind === "event_updated" ? registrations.map((row) => row.userId) : recipients,
+        undefined,
+        change.items,
+      );
   }
   private async agreementInput(
     event: EventRecord,
@@ -451,7 +500,9 @@ export class EventRecordsService {
         plan.agreed ? "event_agreement_ready" : "event_agreement_blocked",
         event,
         actor,
-        group ? await this.groups.managerIds(group) : [event.adminUserId],
+        (group ? await this.groups.managerIds(group) : [event.adminUserId]).filter(
+          (id) => id !== actor,
+        ),
       );
     }
     return plan;
@@ -1606,18 +1657,14 @@ export class EventRecordsService {
         tables.filter((row) => row.id !== tableId),
       ),
     );
-    await this.notify(
-      "event_updated",
+    await this.notifyEdits(
+      event,
       next,
+      group,
       userId,
-      registrations.map((row) => row.userId),
-      undefined,
-      eventNotificationItems(
-        event,
-        next,
-        tables,
-        tables.filter((table) => table.id !== tableId),
-      ),
+      tables,
+      tables.filter((table) => table.id !== tableId),
+      registrations,
     );
     await this.saveSituation(next, group, userId);
     return this.response(
@@ -1818,14 +1865,7 @@ export class EventRecordsService {
     await this.notifications.retargetItems(
       removedNotificationItems(event, next, currentTables, merged),
     );
-    await this.notify(
-      "event_updated",
-      next,
-      userId,
-      registrations.map((row) => row.userId),
-      undefined,
-      eventNotificationItems(event, next, currentTables, merged),
-    );
+    await this.notifyEdits(event, next, group, userId, currentTables, merged, registrations);
     await this.saveSituation(next, group, userId);
     return this.response(
       next,
@@ -2886,9 +2926,7 @@ export class EventRecordsService {
         "event_replanning",
         next,
         userId,
-        (await this.events.allRegistrations(id))
-          .filter((row) => row.status === "ACCEPTED")
-          .map((row) => row.userId),
+        await this.notificationAudience(next, group, userId),
       );
       await this.saveSituation(next, group, userId);
       return this.response(next, group, userId, own, true);
@@ -2962,7 +3000,12 @@ export class EventRecordsService {
       updatedAt: at,
     };
     await this.events.save(next);
-    await this.notify("event_confirmed", next, userId, plan.participantIds);
+    await this.notify(
+      "event_confirmed",
+      next,
+      userId,
+      await this.notificationAudience(next, group, userId, tables, registrations),
+    );
     return this.response(next, group, userId, own, true);
   }
   private preserveSeatOrder(event: EventRecord, table: TableRecord) {
@@ -3336,7 +3379,8 @@ export class EventRecordsService {
       (!group || eventRecordVisibility(event, group.type) === "PUBLIC")
     )
       throw new CommunityError(400, "EVENT_RESULTS_SHARING_NOT_AVAILABLE");
-    const tables = (await this.events.allTables(id)).filter((table) => table.confirmed);
+    const eventTables = await this.events.allTables(id);
+    const tables = eventTables.filter((table) => table.confirmed);
     const savedResults =
       "results" in input
         ? input.results
@@ -3384,9 +3428,12 @@ export class EventRecordsService {
     };
     await this.events.cancelPending(id, at);
     await this.events.save(next);
-    await this.notify("event_terminated", next, userId, [
-      ...new Set(tables.flatMap((table) => table.confirmed?.playerIds ?? [])),
-    ]);
+    await this.notify(
+      "event_terminated",
+      next,
+      userId,
+      await this.notificationAudience(next, group, userId, eventTables),
+    );
     return this.response(
       next,
       group,

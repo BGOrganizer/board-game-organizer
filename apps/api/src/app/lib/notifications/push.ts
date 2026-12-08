@@ -5,7 +5,9 @@ import { notificationDestination } from "@board-game-organizer/shared";
 import type { ObjectId } from "mongodb";
 import { COLLECTIONS, getDb } from "@/app/lib/db";
 import { PushSubscriptionsRepository } from "@/app/lib/notifications/push-subscriptions.repository";
+import { NotificationAttentionRepository } from "./notification-attention.repository";
 import { localizedNotificationText } from "./notification-copy";
+import { notificationVisibilityFilter } from "./notification-visibility";
 
 function notificationPushTarget(notification: Notification) {
   const target = notificationDestination({
@@ -222,7 +224,7 @@ export async function dispatchNotifications(ids: ObjectId[]): Promise<void> {
   const db = await getDb();
   const notifications = await db
     .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
-    .find({ _id: { $in: ids } })
+    .find({ $and: [{ _id: { $in: ids } }, notificationVisibilityFilter()] })
     .toArray();
   const subscriptions = new PushSubscriptionsRepository(db);
   const unreadCounts = new Map<string, number>();
@@ -232,10 +234,9 @@ export async function dispatchNotifications(ids: ObjectId[]): Promise<void> {
     if (targets.length === 0) continue;
     let unreadCount = unreadCounts.get(notification.recipientUserId);
     if (unreadCount === undefined) {
-      unreadCount = await db.collection<Notification>(COLLECTIONS.NOTIFICATIONS).countDocuments({
-        recipientUserId: notification.recipientUserId,
-        readAt: { $exists: false },
-      });
+      unreadCount = (
+        await new NotificationAttentionRepository(db).snapshot(notification.recipientUserId)
+      ).snapshot.unreadCount;
       unreadCounts.set(notification.recipientUserId, unreadCount);
     }
     for (const target of targets) {

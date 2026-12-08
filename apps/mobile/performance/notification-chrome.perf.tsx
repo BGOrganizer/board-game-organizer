@@ -167,7 +167,7 @@ it("NotificationBell and NotificationNavigationBadge: open a pending invitation 
           expect(notice).toBeVisible();
           await userEvent.setup().press(notice);
           expect(boundary.push).toHaveBeenCalledExactlyOnceWith(
-            `/event/table?eventId=${eventId}&tableId=${tableId}`,
+            `/event/table?eventId=${eventId}&tableId=${tableId}&tab=participants`,
           );
           expect(writes).not.toHaveBeenCalled();
           expect(client.getQueryData(notificationKey)).toMatchObject({

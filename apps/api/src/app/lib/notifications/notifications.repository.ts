@@ -3,6 +3,7 @@ import type {
   Notification,
   NotificationDto,
   NotificationItem,
+  NotificationKind,
   NotificationListResponse,
   User,
 } from "@board-game-organizer/schemas";
@@ -11,6 +12,7 @@ import { COLLECTIONS } from "@/app/lib/db";
 import { localizedNotificationText, notificationCopy } from "./notification-copy";
 import { notificationRequiresResponse } from "./notification-response-protection";
 import { notificationSupersessionPipeline } from "./notification-supersession";
+import { notificationVisibilityFilter } from "./notification-visibility";
 
 export type NotificationEvent =
   | {
@@ -19,6 +21,8 @@ export type NotificationEvent =
       actorUserId: string;
       resourceName: string;
       resourceHref: string;
+      formatVersion?: 2;
+      banUntil?: string;
       attentionItems?: NotificationItem[];
     }
   | {
@@ -51,10 +55,32 @@ export type NotificationEvent =
 
 export { notificationCopy } from "./notification-copy";
 
-function toDto(notification: Notification, locale?: "en" | "it"): NotificationDto {
+const legacyKinds: Partial<Record<NotificationKind, NotificationKind>> = {
+  group_membership_accepted: "group_membership_updated",
+  group_membership_rejected: "group_membership_updated",
+  group_membership_changed: "group_membership_updated",
+  group_review_approved: "group_reviewed",
+  group_review_rejected: "group_reviewed",
+  event_date_added: "event_updated",
+  event_date_removed: "event_updated",
+  event_date_updated: "event_updated",
+  event_location_added: "event_updated",
+  event_location_removed: "event_updated",
+  event_location_updated: "event_updated",
+  event_planning_mode_changed: "event_updated",
+  event_player_preference_changed: "event_updated",
+  event_date_proposals_enabled: "event_updated",
+  event_date_proposals_disabled: "event_updated",
+  event_location_proposals_enabled: "event_updated",
+  event_location_proposals_disabled: "event_updated",
+  event_table_added: "event_updated",
+  event_table_removed: "event_updated",
+};
+
+function toDto(notification: Notification, locale?: "en" | "it", kinds?: "2"): NotificationDto {
   return {
     id: notification._id.toHexString(),
-    kind: notification.kind,
+    kind: kinds === "2" ? notification.kind : (legacyKinds[notification.kind] ?? notification.kind),
     ...localizedNotificationText(notification, locale),
     href: notification.href,
     readAt: notification.readAt?.toISOString() ?? null,
@@ -117,7 +143,14 @@ export class NotificationsRepository {
           recipientUserId: event.recipientUserId,
           actorUserId: event.actorUserId,
           kind: event.kind,
-          copy: { actorName, ...(resourceName === undefined ? {} : { resourceName }) },
+          copy: {
+            actorName,
+            ...(resourceName === undefined ? {} : { resourceName }),
+            ...("formatVersion" in event && event.formatVersion
+              ? { formatVersion: event.formatVersion }
+              : {}),
+            ...("banUntil" in event && event.banUntil ? { banUntil: event.banUntil } : {}),
+          },
           ...notificationCopy(event.kind, recipient.preferredLanguage, actorName, resourceName),
           ...("resourceHref" in event
             ? { href: event.resourceHref }
@@ -139,6 +172,11 @@ export class NotificationsRepository {
       ];
     });
     if (rows.length === 0) return [];
+    for (const row of rows) {
+      const recipient = usersById.get(row.recipientUserId);
+      if (recipient)
+        Object.assign(row, localizedNotificationText(row, recipient.preferredLanguage));
+    }
     const result = await this.db
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
       .insertMany(rows, this.opts);
@@ -152,6 +190,7 @@ export class NotificationsRepository {
     limit: number,
     cursor?: string,
     locale?: "en" | "it",
+    kinds?: "2",
   ): Promise<NotificationListResponse> {
     const asOf = new Date().toISOString();
     let cursorFilter = {};
@@ -159,7 +198,10 @@ export class NotificationsRepository {
       const cursorId = new ObjectId(cursor);
       const cursorRow = await this.db
         .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
-        .findOne({ _id: cursorId, recipientUserId }, this.opts);
+        .findOne(
+          { $and: [{ _id: cursorId, recipientUserId }, notificationVisibilityFilter()] },
+          this.opts,
+        );
       if (!cursorRow) return { notifications: [], unreadCount: 0, nextCursor: null };
       cursorFilter = {
         $or: [
@@ -173,7 +215,11 @@ export class NotificationsRepository {
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
       .aggregate<Notification>(
         [
-          { $match: { recipientUserId, ...cursorFilter } },
+          {
+            $match: {
+              $and: [{ recipientUserId, ...cursorFilter }, notificationVisibilityFilter()],
+            },
+          },
           { $sort: { createdAt: -1, _id: -1 } },
           { $limit: limit + 1 },
           ...notificationSupersessionPipeline(asOf),
@@ -185,7 +231,14 @@ export class NotificationsRepository {
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
       .aggregate<{ count: number }>(
         [
-          { $match: { recipientUserId, readAt: { $exists: false } } },
+          {
+            $match: {
+              $and: [
+                { recipientUserId, readAt: { $exists: false } },
+                notificationVisibilityFilter(),
+              ],
+            },
+          },
           ...notificationSupersessionPipeline(asOf),
           { $match: { readAt: { $exists: false } } },
           { $count: "count" },
@@ -197,17 +250,17 @@ export class NotificationsRepository {
     const hasMore = rows.length > limit;
     const notifications = rows.slice(0, limit);
     return {
-      notifications: await this.withResponseProtection(notifications, locale),
+      notifications: await this.withResponseProtection(notifications, locale, kinds),
       unreadCount,
       nextCursor: hasMore ? (notifications.at(-1)?._id.toHexString() ?? null) : null,
     };
   }
 
-  private async withResponseProtection(rows: Notification[], locale?: "en" | "it") {
+  private async withResponseProtection(rows: Notification[], locale?: "en" | "it", kinds?: "2") {
     const result: NotificationDto[] = [];
     for (const row of rows)
       result.push({
-        ...toDto(row, locale),
+        ...toDto(row, locale, kinds),
         requiresResponse:
           !row.readAt && (await notificationRequiresResponse(this.db, row, this.session)),
       });
@@ -270,6 +323,7 @@ export class NotificationsRepository {
     itemIds: readonly string[],
     through: string,
     decision = false,
+    source?: { kind: NotificationKind; revision: number },
   ) {
     const cutoff = new Date(Math.min(Date.parse(through), Date.now()));
     let legacyRead = 0;
@@ -343,6 +397,8 @@ export class NotificationsRepository {
     });
     const result = await this.db.collection<Notification>(COLLECTIONS.NOTIFICATIONS).updateMany(
       {
+        $and: [notificationVisibilityFilter()],
+        ...(source ? { kind: source.kind } : {}),
         recipientUserId,
         ...(!decision
           ? {
@@ -366,6 +422,7 @@ export class NotificationsRepository {
               $elemMatch: {
                 $or: [{ id: { $in: [...itemIds] } }, { sectionId: { $in: [...itemIds] } }],
                 readAt: { $exists: false },
+                ...(source ? { revision: source.revision } : {}),
               },
             },
           },
@@ -393,6 +450,7 @@ export class NotificationsRepository {
                         {
                           $lte: [{ $ifNull: ["$$item.changedAt", "$createdAt"] }, cutoff],
                         },
+                        ...(source ? [{ $eq: ["$$item.revision", source.revision] }] : []),
                       ],
                     },
                     { $mergeObjects: ["$$item", { readAt: "$$NOW" }] },
@@ -436,8 +494,12 @@ export class NotificationsRepository {
     };
     const note = await this.db
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
-      .findOne(filter, this.opts);
-    if (!note || (await notificationRequiresResponse(this.db, note, this.session)))
+      .findOne({ $and: [filter, notificationVisibilityFilter()] }, this.opts);
+    if (
+      !note ||
+      (note.kind !== "group_invitation" &&
+        (await notificationRequiresResponse(this.db, note, this.session)))
+    )
       return { modifiedCount: 0 };
     return this.db
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
@@ -448,7 +510,10 @@ export class NotificationsRepository {
     let modifiedCount = 0;
     const cursor = this.db
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
-      .find({ recipientUserId, readAt: { $exists: false } }, this.opts)
+      .find(
+        { $and: [{ recipientUserId, readAt: { $exists: false } }, notificationVisibilityFilter()] },
+        this.opts,
+      )
       .batchSize(100);
     for await (const note of cursor) {
       const result = await this.markRead(recipientUserId, note._id.toHexString());

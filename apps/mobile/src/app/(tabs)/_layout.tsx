@@ -70,7 +70,10 @@ const MainTabs = memo(function MainTabs({ administrator }: { administrator: bool
                 accessibilityLabel={t("Group moderation")}
                 onPress={() => router.push("/moderation")}
               >
-                <ShieldCheck size={HEADER_ICON_SIZE} color={foreground} />
+                <View style={{ position: "relative" }}>
+                  <ShieldCheck size={HEADER_ICON_SIZE} color={foreground} />
+                  <NotificationNavigationBadge section="moderation" />
+                </View>
               </Button>
             ) : null}
             <Button

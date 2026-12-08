@@ -287,11 +287,14 @@ it.each(["approve", "reject"] as const)(
     }
     expect(f.notifications.notifyMany).toHaveBeenCalledWith([
       expect.objectContaining({
-        kind: "group_reviewed",
+        kind: decision === "approve" ? "group_review_approved" : "group_review_rejected",
         recipientUserId: "owner",
         actorUserId: "reviewer",
       }),
-      expect.objectContaining({ kind: "group_reviewed", recipientUserId: "moderator" }),
+      expect.objectContaining({
+        kind: decision === "approve" ? "group_review_approved" : "group_review_rejected",
+        recipientUserId: "moderator",
+      }),
     ]);
   },
 );
@@ -484,6 +487,59 @@ it.each(["accept", "decline"] as const)(
       true,
     );
     expect(f.departure).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["approve", "reject"] as const)(
+  "keeps a Group request point on Members and acknowledges only the acting manager on %s",
+  async (action) => {
+    const f = setup("PUBLIC");
+    const request = await f.service.request("guest", id);
+    expect(f.notifications.notifyMany).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        recipientUserId: "owner",
+        kind: "group_membership_requested",
+        attentionItems: [
+          {
+            id: notificationItemId(id, "member", "guest"),
+            sectionId: notificationItemId(id, "members"),
+            revision: request.version,
+            groupId: id,
+          },
+        ],
+      }),
+      expect.objectContaining({ recipientUserId: "moderator", kind: "group_membership_requested" }),
+    ]);
+    const through = new Date().toISOString();
+    await f.service.membershipAction("owner", id, "guest", {
+      action,
+      version: request.version,
+      attentionThrough: through,
+    });
+    expect(f.notifications.acknowledgeItems).toHaveBeenCalledExactlyOnceWith(
+      "owner",
+      [notificationItemId(id, "member", "guest")],
+      through,
+      true,
+      { kind: "group_membership_requested", revision: request.version },
+    );
+    expect(f.notifications.notifyMany).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        kind: action === "approve" ? "group_membership_accepted" : "group_membership_rejected",
+        recipientUserId: "guest",
+        ...(action === "approve"
+          ? {
+              attentionItems: [
+                {
+                  id: notificationItemId(id, "overview", undefined, "group"),
+                  revision: request.version + 1,
+                  groupId: id,
+                },
+              ],
+            }
+          : {}),
+      }),
+    ]);
   },
 );
 

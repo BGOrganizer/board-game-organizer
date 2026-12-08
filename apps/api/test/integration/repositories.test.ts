@@ -129,8 +129,201 @@ describe("source-paged entity notification attention", () => {
     title: "Fixture notification",
     description: "Fixture",
     createdAt: new Date("2020-01-01T00:00:00.000Z"),
+    // Current generic edits carry their immutable format marker; legacy fixtures override it.
+    ...(kind === "event_updated"
+      ? { copy: { actorName: "Fixture actor", resourceName: "Fixture resource", formatVersion: 2 } }
+      : {}),
     ...extra,
   });
+  it("hides retired presentation before paging/counting while retaining stored Group/Event history and Table/proposal notices", async () => {
+    await seedAttentionResources();
+    const source = db.collection(COLLECTIONS.NOTIFICATIONS);
+    const eventHref = `/events/${eventId}`;
+    await source.insertMany([
+      ...["group_membership_updated", "group_reviewed", "group_ban_revoked"].map((kind) =>
+        note(kind, `/groups/${groupId}`),
+      ),
+      note("event_updated", eventHref, { copy: undefined }),
+      note("event_updated", `${eventHref}/tables/${tableId}`, { copy: undefined }),
+      note("event_proposal_created", eventHref),
+      note("event_updated", eventHref, {
+        copy: undefined,
+        attentionItems: [{ id: notificationItemId(tableId, "games"), revision: 1, eventId }],
+      }),
+      note("event_updated", eventHref, {
+        copy: { actorName: "Actor", resourceName: "Event", formatVersion: 2 },
+      }),
+    ]);
+    const repository = new NotificationsRepository(db);
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await repository.list(ACTOR, 1, cursor);
+      expect(page.unreadCount).toBe(4);
+      expect(page.notifications).toHaveLength(1);
+      seen.push(page.notifications[0].id);
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+    expect(new Set(seen).size).toBe(4);
+    expect(
+      (await new NotificationAttentionRepository(db).snapshot(ACTOR)).snapshot.unreadCount,
+    ).toBe(4);
+    expect(await source.countDocuments({})).toBe(8);
+    await repository.markAllRead(ACTOR);
+    expect((await repository.list(ACTOR, 20)).unreadCount).toBe(0);
+    expect(await source.countDocuments({ readAt: { $exists: false } })).toBe(4);
+    expect(await source.countDocuments({})).toBe(8);
+  });
+
+  it("keeps an Event-owned new-Table point out of Table ownership and supports old and current resource-bell readers", async () => {
+    await seedAttentionResources();
+    const point = notificationItemId(eventId, "table", tableId);
+    await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
+      note("event_table_added", `/events/${eventId}`, {
+        attentionItems: [
+          {
+            id: point,
+            sectionId: notificationItemId(eventId, "tables"),
+            revision: 2,
+            eventId,
+            tableIds: [tableId],
+          },
+        ],
+      }),
+    );
+    const attention = new NotificationAttentionRepository(db);
+    const result = await attention.snapshot(ACTOR, [
+      { kind: "event", id: eventId },
+      { kind: "table", id: tableId },
+      { kind: "item", id: point },
+    ]);
+    expect(result.snapshot.targets.map((row) => row.count)).toEqual([1, 0, 1]);
+    const changes = new NotificationChangesRepository(db);
+    const scope = { kind: "event" as const, id: eventId, tab: "all" as const, limit: 8 };
+    expect((await changes.list(ACTOR, scope)).changes).toEqual([]);
+    const current = await changes.list(ACTOR, { ...scope, tableLinks: "2" });
+    expect(current.changes).toHaveLength(1);
+    expect(current.changes[0].itemId).toBe(point);
+    expect(current.tabCounts.tables).toBe(1);
+    await changes.read(ACTOR, {
+      scope,
+      through: current.asOf,
+      references: current.changes.map((row) => row.readReference),
+    });
+    expect((await attention.snapshot(ACTOR)).snapshot.unreadCount).toBe(0);
+  });
+
+  it("scopes moderation requests to reviewers and request decisions to the acting manager's captured revision", async () => {
+    await seedAttentionResources();
+    await db
+      .collection(COLLECTIONS.USERS)
+      .updateOne({ clerkId: ACTOR }, { $set: { bgoRole: "ADMIN" } });
+    await db
+      .collection(COLLECTIONS.GROUPS)
+      .updateOne(
+        { id: groupId },
+        { $set: { type: "PUBLIC", proposal: { name: "Proposal" }, reviewStatus: "PENDING" } },
+      );
+    const source = db.collection(COLLECTIONS.NOTIFICATIONS);
+    await source.insertOne(
+      note("group_review_requested", `/moderation/${groupId}`, {
+        attentionItems: [
+          { id: notificationItemId(groupId, "overview", undefined, "group"), revision: 1 },
+        ],
+      }),
+    );
+    const moderator = await new NotificationAttentionRepository(db).snapshot(ACTOR, [
+      { kind: "moderation", id: "groups" },
+      { kind: "moderation", id: groupId },
+      { kind: "group", id: groupId },
+    ]);
+    expect(moderator.snapshot.targets.map((row) => row.count)).toEqual([1, 1, 0]);
+    const member = notificationItemId(groupId, "member", TARGET);
+    await source.insertMany([
+      note("group_membership_requested", `/groups/${groupId}`, {
+        attentionItems: [{ id: member, revision: 1 }],
+      }),
+      note("group_membership_requested", `/groups/${groupId}`, {
+        recipientUserId: THIRD,
+        attentionItems: [{ id: member, revision: 1 }],
+      }),
+      note("group_membership_requested", `/groups/${groupId}`, {
+        attentionItems: [{ id: member, revision: 2 }],
+      }),
+    ]);
+    await new NotificationsRepository(db).acknowledgeItems(
+      ACTOR,
+      [member],
+      new Date().toISOString(),
+      true,
+      { kind: "group_membership_requested", revision: 1 },
+    );
+    expect(await source.countDocuments({ readAt: { $exists: true } })).toBe(1);
+    expect(
+      await source.countDocuments({ recipientUserId: THIRD, readAt: { $exists: false } }),
+    ).toBe(1);
+    expect(
+      await source.countDocuments({ "attentionItems.revision": 2, readAt: { $exists: false } }),
+    ).toBe(1);
+  });
+
+  it("reads a Group invitation explicitly without accepting or deleting the pending membership", async () => {
+    await seedAttentionResources();
+    await db
+      .collection(COLLECTIONS.GROUP_MEMBERSHIPS)
+      .updateOne({ groupId, userId: ACTOR }, { $set: { status: "PENDING", kind: "INVITATION" } });
+    const source = db.collection(COLLECTIONS.NOTIFICATIONS);
+    const inserted = await source.insertOne(
+      note("group_invitation", `/groups/${groupId}`, {
+        attentionItems: [{ id: notificationItemId(groupId, "invitation"), revision: 1 }],
+      }),
+    );
+    const repository = new NotificationsRepository(db);
+    await repository.markRead(ACTOR, inserted.insertedId.toHexString());
+    expect(await source.findOne({ _id: inserted.insertedId })).toHaveProperty("readAt");
+    expect(
+      await db.collection(COLLECTIONS.GROUP_MEMBERSHIPS).findOne({ groupId, userId: ACTOR }),
+    ).toMatchObject({ status: "PENDING", kind: "INVITATION" });
+    expect(await source.countDocuments({})).toBe(1);
+    const changes = await new NotificationChangesRepository(db).list(ACTOR, {
+      kind: "group",
+      id: groupId,
+      tab: "all",
+      limit: 8,
+    });
+    expect(changes.changes).toEqual([]);
+  });
+
+  it("keeps targeted Event-wide and ban navigation dots without inventing inaccessible list cards or broadening proposal attention", async () => {
+    await seedAttentionResources();
+    const source = db.collection(COLLECTIONS.NOTIFICATIONS);
+    await db
+      .collection(COLLECTIONS.EVENTS)
+      .updateOne({ id: eventId }, { $set: { status: "TERMINATED" } });
+    await source.insertMany([
+      note("event_terminated", `/events/${eventId}`),
+      note("event_proposal_created", `/events/${eventId}`),
+    ]);
+    const attention = new NotificationAttentionRepository(db);
+    const ended = await attention.snapshot(ACTOR, [
+      { kind: "event-list", id: "terminated" },
+      { kind: "event", id: eventId },
+    ]);
+    expect(ended.snapshot.summary.events).toBe(1);
+    expect(ended.snapshot.targets.map((row) => row.count)).toEqual([0, 2]);
+    await source.deleteMany({});
+    await db.collection(COLLECTIONS.GROUP_BANS).insertOne({ groupId, userId: ACTOR, until: null });
+    await source.insertOne(note("group_banned", `/groups/${groupId}`));
+    const ban = await attention.snapshot(ACTOR, [
+      { kind: "group", id: groupId },
+      { kind: "group-list", id: "PRIVATE" },
+    ]);
+    expect(ban.snapshot.summary.groups).toBe(1);
+    expect(ban.snapshot.targets.map((row) => row.count)).toEqual([0, 0]);
+    await new NotificationsRepository(db).markAllRead(ACTOR);
+    expect((await attention.snapshot(ACTOR)).snapshot.summary.groups).toBe(0);
+  });
+
   async function captureDisplayedInformation(
     repository: NotificationChangesRepository,
     scope: NotificationChangesScope,
@@ -644,14 +837,14 @@ describe("source-paged entity notification attention", () => {
       });
       const member = notificationItemId(groupId, "member", TARGET);
       const members = await db.collection(COLLECTIONS.NOTIFICATIONS).insertMany([
-        note("group_membership_updated", `/groups/${groupId}`, {
+        note("group_invitation_accepted", `/groups/${groupId}`, {
           attentionItems: [{ id: member, revision: 1 }],
         }),
-        note("group_membership_updated", `/groups/${groupId}`),
+        note("group_invitation_accepted", `/groups/${groupId}`),
       ]);
       const info = await db
         .collection(COLLECTIONS.NOTIFICATIONS)
-        .insertOne(note("group_reviewed", `/groups/${groupId}`));
+        .insertOne(note("group_review_approved", `/groups/${groupId}`));
       const changes = new NotificationChangesRepository(db),
         scope = { kind: "group" as const, id: groupId, tab: "all" as const };
       const before = await changes.list(ACTOR, { ...scope, limit: 8 });
@@ -1060,7 +1253,7 @@ describe("source-paged entity notification attention", () => {
     const scope = { kind: "group" as const, id: groupId, tab: "details" as const };
     const point = notificationItemId(groupId, "overview", undefined, "group");
     const inserted = await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("group_membership_updated", `/groups/${groupId}`, {
+      note("group_invitation_accepted", `/groups/${groupId}`, {
         attentionItems: [
           {
             id: point,
@@ -1242,7 +1435,7 @@ describe("source-paged entity notification attention", () => {
     await seedAttentionResources();
     await db
       .collection(COLLECTIONS.NOTIFICATIONS)
-      .insertOne(note("group_reviewed", `/groups/${groupId}`));
+      .insertOne(note("group_review_approved", `/groups/${groupId}`));
     const repository = new NotificationAttentionRepository(db);
     const scopes = [
       { kind: "group-list", id: "PRIVATE" },
@@ -1296,6 +1489,7 @@ describe("source-paged entity notification attention", () => {
     await notices.notifyMany([
       {
         kind: "event_updated",
+        formatVersion: 2,
         actorUserId: TARGET,
         recipientUserId: ACTOR,
         resourceName: "Attention event",
@@ -1340,6 +1534,7 @@ describe("source-paged entity notification attention", () => {
     await new NotificationsRepository(db).notifyMany([
       {
         kind: "event_updated",
+        formatVersion: 2,
         actorUserId: TARGET,
         recipientUserId: ACTOR,
         resourceName: "Mixed change",
@@ -1387,15 +1582,15 @@ describe("source-paged entity notification attention", () => {
     const member = { kind: "item", id: notificationItemId(groupId, "member", TARGET) } as const;
     const members = { kind: "item", id: notificationItemId(groupId, "members") } as const;
     await db.collection(COLLECTIONS.NOTIFICATIONS).insertMany([
-      note("group_membership_updated", `/groups/${groupId}`, { recipientUserId: THIRD }),
-      note("group_membership_updated", `/groups/${groupId}`, {
+      note("group_invitation_accepted", `/groups/${groupId}`, { recipientUserId: THIRD }),
+      note("group_invitation_accepted", `/groups/${groupId}`, {
         recipientUserId: THIRD,
         actorUserId: FOURTH,
       }),
     ]);
     await new NotificationsRepository(db).notifyMany([
       {
-        kind: "group_membership_updated",
+        kind: "group_membership_changed",
         actorUserId: TARGET,
         recipientUserId: THIRD,
         resourceName: "Accepted member",
@@ -1413,7 +1608,7 @@ describe("source-paged entity notification attention", () => {
     ]);
     expect(first.targets.slice(-2).map((row) => row.count)).toEqual([2, 2]);
     await db.collection(COLLECTIONS.NOTIFICATIONS).insertOne(
-      note("group_membership_updated", `/groups/${groupId}`, {
+      note("group_invitation_accepted", `/groups/${groupId}`, {
         recipientUserId: THIRD,
         createdAt: new Date(),
       }),
@@ -1448,10 +1643,10 @@ describe("source-paged entity notification attention", () => {
     const member = { kind: "item", id: notificationItemId(groupId, "member", TARGET) } as const;
     await db
       .collection(COLLECTIONS.NOTIFICATIONS)
-      .insertOne(note("group_membership_updated", `/groups/${groupId}`));
+      .insertOne(note("group_invitation_accepted", `/groups/${groupId}`));
     await new NotificationsRepository(db).notifyMany([
       {
-        kind: "group_membership_updated",
+        kind: "group_membership_changed",
         actorUserId: TARGET,
         recipientUserId: ACTOR,
         resourceName: "Accepted member",
@@ -1533,7 +1728,7 @@ describe("source-paged entity notification attention", () => {
     await db
       .collection(COLLECTIONS.EVENT_TABLES)
       .insertOne({ id: groupId, eventId, name: "Same UUID table", version: 1 });
-    await db
+    const inserted = await db
       .collection(COLLECTIONS.NOTIFICATIONS)
       .insertMany([
         note("group_invitation", `/groups/${groupId}`),
@@ -1547,22 +1742,24 @@ describe("source-paged entity notification attention", () => {
     } as const;
     const before = (await repository.snapshot(ACTOR, [group, table])).snapshot;
     expect(before.targets.map((row) => row.count)).toEqual([1, 1]);
-    // Entry/item reads cannot stand in for invitation responses, including historical notices.
+    // Resource/item reads never consume invitations. Group invitations are read explicitly
+    // in the global inbox, independently of consent, and never appear in the resource bell.
     expect((await repository.read(ACTOR, { target: group, through: before.asOf })).updated).toBe(0);
-    const session = client.startSession();
-    try {
-      await session.withTransaction(async () => {
-        const changes = new NotificationChangesRepository(db, session);
-        const selected = await captureDisplayedInformation(changes, {
+    expect((await repository.read(ACTOR, { target: table, through: before.asOf })).updated).toBe(0);
+    expect(
+      (
+        await new NotificationChangesRepository(db).list(ACTOR, {
           kind: "group",
           id: groupId,
           tab: "details",
-        });
-        expect((await changes.read(ACTOR, selected)).updated).toBe(1);
-      });
-    } finally {
-      await session.endSession();
-    }
+          limit: 8,
+        })
+      ).changes,
+    ).toEqual([]);
+    expect(
+      (await new NotificationsRepository(db).markRead(ACTOR, inserted.insertedIds[0].toHexString()))
+        .modifiedCount,
+    ).toBe(1);
     const after = (await repository.snapshot(ACTOR, [group, table])).snapshot;
     expect(after.unreadCount).toBe(1);
     expect(after.targets.map((row) => row.count)).toEqual([0, 1]);
@@ -1733,10 +1930,10 @@ describe("source-paged entity notification attention", () => {
       .insertMany([
         note("table_invitation", `/events/${eventId}/tables/${tableId}`),
         note("event_replanning", `/events/${eventId}`),
-        note("group_membership_updated", `/groups/${groupId}`),
+        note("group_invitation_accepted", `/groups/${groupId}`),
         note("follow", "/contacts"),
         note("friend_request", "/contacts"),
-        note("group_membership_updated", `/groups/${groupId}`, { recipientUserId: TARGET }),
+        note("group_invitation_accepted", `/groups/${groupId}`, { recipientUserId: TARGET }),
       ]);
     const session = client.startSession();
     try {
@@ -1860,7 +2057,7 @@ describe("source-paged entity notification attention", () => {
       .insertMany([
         note("table_invitation", `/events/${eventId}/tables/${tableId}`),
         note("event_replanning", `/events/${eventId}`),
-        note("group_reviewed", `/groups/${groupId}`),
+        note("group_review_approved", `/groups/${groupId}`),
       ]);
     const repository = new NotificationAttentionRepository(db);
     await db

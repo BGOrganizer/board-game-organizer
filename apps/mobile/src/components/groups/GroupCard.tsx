@@ -1,3 +1,4 @@
+import type { NotificationAttentionTarget } from "@board-game-organizer/schemas";
 import type { ClientGroupRecord } from "@board-game-organizer/shared";
 import { useNotificationAttentionContext } from "@board-game-organizer/shared";
 import { useLingui } from "@lingui/react";
@@ -17,6 +18,7 @@ import { GroupCardIndicators } from "./GroupCardIndicators";
 
 type Props = {
   group: ClientGroupRecord;
+  attentionTarget?: NotificationAttentionTarget;
   href?: Href;
   onVerify?: () => void;
   checking?: boolean;
@@ -26,7 +28,7 @@ export const GroupCard = memo(function GroupCard(props: Props) {
   const attention = useNotificationAttentionContext();
   const count = props.group.optimistic
     ? undefined
-    : attention?.get({ kind: "group", id: props.group.id })?.count;
+    : attention?.get(props.attentionTarget ?? { kind: "group", id: props.group.id })?.count;
   return <GroupCardContent {...props} notificationCount={count} />;
 });
 

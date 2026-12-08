@@ -82,16 +82,19 @@ export class GroupRecordsService {
     actor: string,
     recipients: string[],
     attentionItems?: NotificationItem[],
+    banUntil?: string,
   ) {
     await this.notifications.notifyMany(
       [...new Set(recipients)].map((recipientUserId) => ({
         kind,
+        formatVersion: 2,
         actorUserId: actor,
         recipientUserId,
         resourceName: group.proposal?.name ?? group.approved?.name ?? "",
         resourceHref:
           kind === "group_review_requested" ? `/moderation/${group.id}` : `/groups/${group.id}`,
         ...(attentionItems ? { attentionItems } : {}),
+        ...(banUntil ? { banUntil } : {}),
       })),
     );
   }
@@ -270,7 +273,13 @@ export class GroupRecordsService {
     }
     await this.releaseLogos(current, next);
     if (type === "PUBLIC")
-      await this.notify("group_review_requested", next, userId, await this.users.moderatorIds());
+      await this.notify("group_review_requested", next, userId, await this.users.moderatorIds(), [
+        {
+          id: notificationItemId(next.id, "overview", undefined, "group"),
+          revision: next.version,
+          groupId: next.id,
+        },
+      ]);
     else for (const target of invites) await this.pending(next, userId, target, "INVITATION");
     return this.response(next, userId);
   }
@@ -304,7 +313,26 @@ export class GroupRecordsService {
           };
     await this.groups.save(next);
     await this.releaseLogos(current, next);
-    await this.notify("group_reviewed", next, userId, await this.groups.managerIds(next));
+    await this.notifications.acknowledgeItems(
+      userId,
+      [notificationItemId(id, "overview", undefined, "group")],
+      new Date().toISOString(),
+      true,
+      { kind: "group_review_requested", revision: current.version },
+    );
+    await this.notify(
+      input.decision === "approve" ? "group_review_approved" : "group_review_rejected",
+      next,
+      userId,
+      await this.groups.managerIds(next),
+      [
+        {
+          id: notificationItemId(id, "overview", undefined, "group"),
+          revision: next.version,
+          groupId: id,
+        },
+      ],
+    );
     return this.response(next, userId, true);
   }
   private async friend(actor: string, target: string) {
@@ -393,6 +421,14 @@ export class GroupRecordsService {
         group,
         actor,
         await this.groups.managerIds(group),
+        [
+          {
+            id: notificationItemId(group.id, "member", target),
+            sectionId: notificationItemId(group.id, "members"),
+            revision: row.version,
+            groupId: group.id,
+          },
+        ],
       );
     return row;
   }
@@ -424,7 +460,7 @@ export class GroupRecordsService {
         updatedAt: new Date().toISOString(),
       };
       await this.groups.saveMembership(next);
-      await this.notify("group_membership_updated", group, userId, [
+      await this.notify("group_membership_changed", group, userId, [
         ...(await this.groups.managerIds(group)),
         target,
       ]);
@@ -476,16 +512,27 @@ export class GroupRecordsService {
       await this.retargetMember(id, target, next.version);
       await this.departure(id, target, "LEFT");
     }
+    if (input.action === "approve" || input.action === "reject")
+      await this.notifications.acknowledgeItems(
+        userId,
+        [notificationItemId(id, "member", target)],
+        input.attentionThrough ?? new Date().toISOString(),
+        true,
+        { kind: "group_membership_requested", revision: current.version },
+      );
     await this.notify(
-      "group_membership_updated",
+      status === "ACCEPTED"
+        ? "group_membership_accepted"
+        : status === "DECLINED"
+          ? "group_membership_rejected"
+          : "group_membership_changed",
       group,
       userId,
       own ? await this.groups.managerIds(group) : [target],
       status === "ACCEPTED"
         ? [
             {
-              id: notificationItemId(id, "member", target),
-              sectionId: notificationItemId(id, "members"),
+              id: notificationItemId(id, "overview", undefined, "group"),
               revision: next.version,
               groupId: id,
             },
@@ -543,7 +590,14 @@ export class GroupRecordsService {
       });
     await this.retargetMember(id, input.userId, (membership?.version ?? 0) + 1);
     await this.departure(id, input.userId, "BAN");
-    await this.notify("group_banned", group, userId, [input.userId]);
+    await this.notify(
+      "group_banned",
+      group,
+      userId,
+      [input.userId],
+      undefined,
+      row.until ?? undefined,
+    );
     return row;
   }
   async revoke(userId: string, id: string, target: string) {
@@ -557,7 +611,6 @@ export class GroupRecordsService {
       updatedAt: new Date().toISOString(),
     };
     await this.groups.saveBan(next);
-    await this.notify("group_ban_revoked", group, userId, [target]);
     return next;
   }
   async members(

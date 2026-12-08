@@ -24,6 +24,7 @@ export async function GET(request: Request) {
       parsed.data.limit,
       parsed.data.cursor,
       parsed.data.locale,
+      parsed.data.kinds,
     );
     const attention = await new NotificationAttentionRepository(db).snapshot(
       userId,

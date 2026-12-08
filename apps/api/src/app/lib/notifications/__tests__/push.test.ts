@@ -32,6 +32,13 @@ vi.mock("@/app/lib/notifications/push-subscriptions.repository", () => ({
     };
   }),
 }));
+vi.mock("../notification-attention.repository", () => ({
+  NotificationAttentionRepository: class {
+    async snapshot() {
+      return { snapshot: { unreadCount: mocks.unreadCount } };
+    }
+  },
+}));
 vi.mock("node:http2", async () => {
   const actual = await vi.importActual<typeof import("node:http2")>("node:http2");
   return {

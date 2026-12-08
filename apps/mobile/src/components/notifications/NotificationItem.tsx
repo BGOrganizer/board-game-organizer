@@ -6,7 +6,15 @@ import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnread
 import { ScrollTargetContext } from "@/components/common/ui/ScrollTargetContext";
 import { useListActivity } from "@/lib/listActivity";
 
-export function NotificationItem({ itemId, children }: { itemId?: string; children?: ReactNode }) {
+export function NotificationItem({
+  itemId,
+  children,
+  indicator = true,
+}: {
+  itemId?: string;
+  children?: ReactNode;
+  indicator?: boolean;
+}) {
   const isActive = useListActivity();
   const attention = useNotificationAttentionContext(),
     scroll = useContext(ScrollTargetContext);
@@ -16,7 +24,7 @@ export function NotificationItem({ itemId, children }: { itemId?: string; childr
   const target = itemId ? { kind: "item" as const, id: itemId } : undefined;
   const count = target ? attention?.get(target)?.count : undefined;
   if (!target) return <>{children}</>;
-  if (!children && !count && requested !== itemId) return null;
+  if (!children && (!indicator || !count) && requested !== itemId) return null;
   return (
     <View
       ref={ref}
@@ -43,7 +51,7 @@ export function NotificationItem({ itemId, children }: { itemId?: string; childr
       }}
     >
       {children ? <View style={{ flex: 1, minWidth: 0 }}>{children}</View> : null}
-      <NotificationUnreadDot active={Boolean(count)} />
+      <NotificationUnreadDot active={indicator && Boolean(count)} />
     </View>
   );
 }

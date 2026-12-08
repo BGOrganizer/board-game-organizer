@@ -335,7 +335,7 @@ it.each([
     protected: true,
     kind: "table_invitation" as const,
     href: `/events/${EVENT}/tables/${TABLE}`,
-    destination: `/event/table?eventId=${EVENT}&tableId=${TABLE}`,
+    destination: `/event/table?eventId=${EVENT}&tableId=${TABLE}&tab=participants`,
   },
 ])(
   "opens a notification without treating protected=$protected navigation as invitation consent",
@@ -354,11 +354,8 @@ it.each([
       }),
     );
     expect(boundary.push).toHaveBeenCalledWith(scenario.destination);
-    if (scenario.protected) expect(writes).toHaveLength(0);
-    else
-      await waitFor(() =>
-        expect(writes).toEqual([{ owner: "owner", path: `/api/notifications/${item.id}` }]),
-      );
+    expect(writes).toHaveLength(0);
+    expect(records.get("owner")?.[0].readAt).toBeNull();
     expect(screen.container.queryAll((node) => node.props.role === "dialog")).toHaveLength(0);
   },
 );

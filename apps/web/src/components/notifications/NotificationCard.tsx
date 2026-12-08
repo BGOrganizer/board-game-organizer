@@ -5,6 +5,7 @@ import { Button } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { CheckCheck, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 import { NotificationKindIcon } from "./NotificationKindIcon";
 
 export function NotificationCard({
@@ -36,9 +37,7 @@ export function NotificationCard({
           <span className="min-w-0">
             <span className="flex items-center gap-2 font-medium">
               {notification.title}
-              {!notification.readAt && (
-                <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-              )}
+              <NotificationUnreadDot active={!notification.readAt} />
             </span>
             <span className="mt-1 block text-sm text-muted">{notification.description}</span>
             <span className="mt-2 block text-xs text-muted">

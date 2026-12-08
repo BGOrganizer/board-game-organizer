@@ -116,7 +116,7 @@ export function InboxResults(props: PeopleResultProps) {
       {Array.from(notifications.values(), (notification) => {
         const href = notificationWebHref(notification);
         const contactList =
-          href === "/contacts" &&
+          notification.href === "/contacts" &&
           (notification.kind === "follow"
             ? "followers"
             : notification.kind === "friend_request"

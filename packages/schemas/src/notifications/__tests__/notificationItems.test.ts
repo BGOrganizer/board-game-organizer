@@ -9,13 +9,29 @@ import { notificationItemId, notificationItemIdSchema } from "../notificationIte
 const scope = "11111111-1111-4111-8111-111111111111",
   option = "22222222-2222-4222-8222-222222222222";
 describe("precise notification item identity", () => {
-  it.each(["date", "location"] as const)("requires a canonical %s option", (field) => {
+  it.each(["date", "location", "table"] as const)("requires a canonical %s option", (field) => {
     expect(
       notificationItemIdSchema.safeParse(notificationItemId(scope, field, option)).success,
     ).toBe(true);
     expect(notificationItemIdSchema.safeParse(notificationItemId(scope, field)).success).toBe(
       false,
     );
+  });
+  it("admits aggregate and exact Group moderation attention as read-only targets", () => {
+    for (const id of ["groups", scope])
+      expect(notificationAttentionTargetSchema.parse({ kind: "moderation", id })).toEqual({
+        kind: "moderation",
+        id,
+      });
+    expect(
+      notificationAttentionTargetSchema.safeParse({ kind: "moderation", id: "other" }).success,
+    ).toBe(false);
+    expect(
+      readNotificationAttentionSchema.safeParse({
+        target: { kind: "moderation", id: scope },
+        through: "2027-01-01T00:00:00.000Z",
+      }).success,
+    ).toBe(false);
   });
   it("validates numeric games, section/invitation identities and the strict read boundary", () => {
     expect(notificationItemIdSchema.parse(notificationItemId(scope, "game", 1))).toBe(

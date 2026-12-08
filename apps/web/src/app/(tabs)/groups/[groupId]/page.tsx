@@ -4,10 +4,17 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ groupId: string }>;
-  searchParams?: Promise<{ tab?: string }>;
+  searchParams?: Promise<{ tab?: string | string[]; attention?: string | string[] }>;
 }) {
-  const { groupId } = await params,
-    tab = (await searchParams)?.tab;
+  const [{ groupId }, search] = await Promise.all([params, searchParams]);
+  const tab = search?.tab;
   const initialTab = tab === "events" || tab === "members" ? tab : "info";
-  return <GroupDetail key={`${groupId}:${initialTab}`} groupId={groupId} initialTab={initialTab} />;
+  const attention = typeof search?.attention === "string" ? search.attention : "";
+  return (
+    <GroupDetail
+      key={`${groupId}:${initialTab}:${attention}`}
+      groupId={groupId}
+      initialTab={initialTab}
+    />
+  );
 }

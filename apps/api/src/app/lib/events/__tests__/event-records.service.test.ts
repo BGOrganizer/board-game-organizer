@@ -541,6 +541,40 @@ function setup(type: "PRIVATE" | "PUBLIC" | null = null) {
     confirm,
   };
 }
+it("issues a typed Event edit to managers, accepted seated and waiting players and demonstrators, excluding actor and pending invitees", async () => {
+  const f = setup("PUBLIC");
+  const event = await f.create();
+  await f.service.join(owner, event.id, id, f.participation(event.id, id));
+  await f.service.join(guest, event.id, id, f.participation(event.id, id));
+  await f.service.join(waiter, event.id, id, f.participation(event.id, id));
+  await f.service.register(owner, event.id, id, "pending-invitee");
+  f.groups.managerIds.mockResolvedValue([owner, "moderator"]);
+  const table = f.tables.get(id);
+  const current = f.events.get(event.id);
+  if (!table || !current) throw new Error("Missing notification fixture");
+  f.tables.set(id, { ...table, demonstratorUserId: "demonstrator" });
+  f.notifications.notifyMany.mockClear();
+  const { groupId: _group, ...input } = body();
+  await f.service.update(owner, event.id, {
+    ...input,
+    endsAt: current.endsAt,
+    bookingClosesAt: current.bookingClosesAt,
+    planningMode: "MANUAL",
+    version: current.version,
+    removedTableIds: [],
+    tables: [{ ...input.tables[0], demonstratorUserId: "demonstrator" }],
+  });
+  const notices = f.notifications.notifyMany.mock.calls
+    .flatMap(
+      ([rows]) => rows as Array<{ kind: string; recipientUserId: string; formatVersion: number }>,
+    )
+    .filter((row) => row.kind === "event_planning_mode_changed");
+  expect(notices.map((row) => row.recipientUserId).sort()).toEqual(
+    [guest, waiter, "moderator", "demonstrator"].sort(),
+  );
+  expect(notices.every((row) => row.formatVersion === 2)).toBe(true);
+});
+
 describe("automatic table titles", () => {
   it("uses event order before confirmation, preserves old names and keeps gaps after removal", async () => {
     const f = setup("PRIVATE");

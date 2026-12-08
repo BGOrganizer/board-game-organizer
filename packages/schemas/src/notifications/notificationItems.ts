@@ -10,6 +10,7 @@ export const notificationItemFields = [
   "locations",
   "games",
   "overview",
+  "table",
   "tables",
   "member",
   "members",
@@ -35,12 +36,13 @@ export const notificationItemIdSchema = z
       if (field === "member") return targetUserIdSchema.safeParse(option).success;
       if (["game", "games"].includes(field) && resource !== "table") return false;
       if (
-        ["date", "dates", "location", "locations", "tables"].includes(field) &&
+        ["date", "dates", "location", "locations", "table", "tables"].includes(field) &&
         resource !== "event"
       )
         return false;
       if (field === "invitation" && resource === "event") return false;
-      if (field === "date" || field === "location") return z.uuid().safeParse(option).success;
+      if (field === "date" || field === "location" || field === "table")
+        return z.uuid().safeParse(option).success;
       if (field === "game")
         return option !== null && /^[1-9]\d*$/.test(option) && Number.isSafeInteger(Number(option));
       return option === null;

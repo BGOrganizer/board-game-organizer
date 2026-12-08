@@ -206,13 +206,18 @@ it("loads from the actual intersection observer, keeps rows during a pending pag
   expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
 });
 
-it("marks ordinary navigation read but keeps invitation navigation separate from explicit consent", async () => {
+it("links to the correct social and Group tabs while acknowledging only explicit requests", async () => {
   notes = [first, invitation];
   mount();
   await screen.findByText(first.title);
-  fireEvent.click(within(article(invitation.title)).getByRole("link"));
+  const group = within(article(invitation.title)).getByRole("link");
+  const contact = within(article(first.title)).getByRole("link");
+  expect(group).toHaveAttribute("href", `${invitation.href}?tab=info`);
+  expect(contact).toHaveAttribute("href", "/contacts?tab=connections");
+  fireEvent.click(group);
+  fireEvent.click(contact);
   expect(writes).toEqual([]);
-  fireEvent.click(within(article(first.title)).getByRole("link"));
+  fireEvent.click(within(article(first.title)).getByRole("button", { name: "Mark as read" }));
   await waitFor(() =>
     expect(writes).toEqual([{ method: "PATCH", path: `/api/notifications/${first.id}` }]),
   );

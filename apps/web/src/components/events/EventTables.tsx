@@ -3,6 +3,7 @@ import {
   type EventTableListOrder,
   eventTableListDefaultOrder,
   eventTableListSortFields,
+  notificationItemId,
 } from "@board-game-organizer/schemas";
 import {
   communityAccessDenied,
@@ -18,6 +19,7 @@ import { EmptyList } from "@/components/common/ui/EmptyList";
 import { ListOrdering } from "@/components/common/ui/ListOrdering";
 import { ListSearch } from "@/components/common/ui/ListSearch";
 import { WindowedList } from "@/components/common/ui/WindowedList";
+import { NotificationItem } from "@/components/notifications/NotificationItem";
 import { useListSearchHeader } from "@/lib/useListSearchHeader";
 import { useTableTitle } from "@/lib/useTableTitle";
 import { EventTableCard } from "./EventTableCard";
@@ -71,7 +73,14 @@ export function EventTables({
           estimatedRowHeight={260}
           gap={12}
           onEndReached={more}
-          renderItem={(row) => <EventTableCard table={row} context="event" />}
+          renderItem={(row) => (
+            <NotificationItem
+              itemId={notificationItemId(row.eventId, "table", row.id)}
+              showDot={false}
+            >
+              <EventTableCard table={row} context="event" />
+            </NotificationItem>
+          )}
         />
       ) : null}
       {!q.isPending && !q.isError && !items.length ? (

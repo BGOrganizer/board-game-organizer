@@ -15,10 +15,10 @@ describe("recipient-owned notification supersession pipeline", () => {
     expect(serialized).not.toContain('"$merge"');
     expect(pipeline[0].$lookup.pipeline[0].$match).not.toHaveProperty("readAt");
     expect(pipeline[0].$lookup.let.recipient.$cond.slice(1)).toEqual(["$recipientUserId", false]);
-    expect(pipeline[0].$lookup.pipeline[0].$match.$expr.$and).not.toContain("$$enabled");
+    expect(pipeline[0].$lookup.pipeline[1].$match.$expr.$and).not.toContain("$$enabled");
     expect(pipeline[1].$lookup.pipeline[0].$match.$expr).toEqual({ $eq: ["$id", "$$eventId"] });
     expect(pipeline[1].$lookup.let.eventId.$cond[2]).toBe(false);
-    expect(pipeline[0].$lookup.pipeline[2].$project.state).toBeDefined();
+    expect(pipeline[0].$lookup.pipeline[3].$project.state).toBeDefined();
   });
 });
 

@@ -17,6 +17,7 @@ import { FlatList, Pressable, View } from "react-native";
 import { HEADER_ICON_SIZE, headerButtonProps } from "@/components/common/layout/headerStyles";
 import { ConfirmDialog } from "@/components/common/ui/ConfirmDialog";
 import { EmptyList } from "@/components/common/ui/EmptyList";
+import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 import { NotificationKindIcon } from "@/components/notifications/NotificationKindIcon";
 import { useT } from "@/lib/i18n";
 import { notificationItemHref } from "@/lib/notifications/push-notifications";
@@ -171,6 +172,7 @@ export default function NotificationsScreen() {
         }
         renderItem={({ item }) => (
           <View
+            testID={`notification-row-${item.id}`}
             className={`rounded-xl border bg-surface ${item.readAt ? "border-border" : "border-accent"}`}
           >
             <Pressable
@@ -190,7 +192,7 @@ export default function NotificationsScreen() {
                   <Typography className="font-medium text-foreground" style={{ flexShrink: 1 }}>
                     {item.title}
                   </Typography>
-                  {!item.readAt && <View className="h-2 w-2 rounded-full bg-accent" />}
+                  <NotificationUnreadDot active={!item.readAt} />
                 </View>
                 <Typography className="text-sm text-muted">{item.description}</Typography>
                 <Typography className="text-xs text-muted">

@@ -4,7 +4,15 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 
 /** Passive source-backed marker; only the enclosing changes Alert can read information. */
-export function NotificationItem({ itemId, children }: { itemId?: string; children?: ReactNode }) {
+export function NotificationItem({
+  itemId,
+  children,
+  showDot = true,
+}: {
+  itemId?: string;
+  children?: ReactNode;
+  showDot?: boolean;
+}) {
   const attention = useNotificationAttentionContext();
   const element = useRef<HTMLElement>(null),
     positioned = useRef<string | null>(null);
@@ -29,7 +37,7 @@ export function NotificationItem({ itemId, children }: { itemId?: string; childr
       className={`flex min-w-0 scroll-mt-24 items-center gap-2 ${children ? "w-full" : "shrink-0"}`}
     >
       {children ? <div className="min-w-0 flex-1">{children}</div> : null}
-      <NotificationUnreadDot active={Boolean(count)} />
+      <NotificationUnreadDot active={showDot && Boolean(count)} />
     </Item>
   );
 }

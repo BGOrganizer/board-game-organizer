@@ -78,6 +78,7 @@ describe("NotificationChangesRepository using actual attention and response prot
     const cursor = { asOf: now, effectiveAt, notificationId: objectId.toHexString(), itemId: "" };
     const page = await fixture.repo.list("user_owner", {
       ...scope,
+      tableLinks: "2",
       tab: "details",
       limit: 1,
       cursor,

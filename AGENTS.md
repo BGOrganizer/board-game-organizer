@@ -265,9 +265,11 @@ Report unavailable kernel limits separately from the application limits actually
 - Native eligible canonical data uses the central encrypted account/API-owned persistence policy.
   Do not persist credentials, raw contacts, optimistic overlays, transient searches or mutations.
   Restored data grants no authentication/consent/capability. Purge safeguards include late callbacks.
-- Notification reads and pending decisions remain separate: only actual invitation responses grant
-  consent and acknowledge those decisions. Container entry, time, focus, scrolling or votes never read notices.
+- Notification reads and pending decisions remain separate. Only actual invitation responses grant
+  consent. A Group invitation can be read from the inbox while it remains available to accept or
+  decline. Navigation, container entry, time, focus, scrolling and votes never read the scoped notices.
   Source acknowledgments reconcile related indicators immediately, preserving later/unshown information.
+  Apply retired-kind visibility before paging and counting, and preserve the underlying records.
 - Read [State, cache and startup](docs/state-and-cache.md) for workers, polling exceptions,
   persistence eligibility and mutation behavior; [Notification attention](docs/groups-events-tables.md#notification-attention)
   owns dots, Alerts and partial-read semantics.

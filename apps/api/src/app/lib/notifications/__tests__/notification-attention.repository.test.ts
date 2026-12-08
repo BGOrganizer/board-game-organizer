@@ -314,6 +314,9 @@ describe("NotificationAttentionRepository with real repository routing", () => {
             _items: { $size: 0 },
             kind: {
               $nin: [
+                "group_invitation",
+                "group_banned",
+                "group_membership_rejected",
                 "group_membership_requested",
                 "group_review_requested",
                 "event_agreement_ready",

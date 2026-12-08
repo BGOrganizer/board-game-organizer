@@ -39,7 +39,15 @@ import { EventOverview } from "./EventOverview";
 import { EventParticipants } from "./EventParticipants";
 import { EventProposalSection } from "./EventProposalSection";
 import { EventTables } from "./EventTables";
-export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup?: string }) {
+export function EventDetail({
+  eventId,
+  fromGroup,
+  initialTab = "details",
+}: {
+  eventId: string;
+  fromGroup?: string;
+  initialTab?: "details" | "tables";
+}) {
   const { t, i18n } = useLingui(),
     o = useCommunityApi(),
     q = useEventRecord(o, eventId),
@@ -49,7 +57,7 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
     [error, setError] = useState(false),
     event = communityAccessDenied(q.error) ? undefined : q.data;
   const { getTableTitle, numberedTableTitle } = useTableTitle();
-  const [requestedTab, setTab] = useState("details");
+  const [requestedTab, setTab] = useState<string>(initialTab);
   const [tableSearchActive, setTableSearchActive] = useState(false);
   const transitionVersion = useRef<number | null>(null);
   const tab =
@@ -137,10 +145,10 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
           : [
               { kind: "event", id: event.id },
               ...eventItemTargets(event),
-              ...(communityAccessDenied(tables.error) ? [] : tables.items).map((row) => ({
-                kind: "table" as const,
-                id: row.id,
-              })),
+              ...(communityAccessDenied(tables.error) ? [] : tables.items).flatMap((row) => [
+                { kind: "table" as const, id: row.id },
+                { kind: "item" as const, id: notificationItemId(event.id, "table", row.id) },
+              ]),
             ]
       }
     >
@@ -261,7 +269,9 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
             <EventTables
               query={tables}
               onSearchActiveChange={setTableSearchActive}
-              header={<NotificationItem itemId={notificationItemId(event.id, "tables")} />}
+              header={
+                <NotificationItem itemId={notificationItemId(event.id, "tables")} showDot={false} />
+              }
             />
           }
         />

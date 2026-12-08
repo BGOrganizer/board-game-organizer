@@ -10,7 +10,6 @@ import {
   useContacts,
   useInvites,
   useNotificationAttentionContext,
-  useReadNotificationAttention,
   useRecordListWindow,
 } from "@board-game-organizer/shared";
 import * as Sentry from "@sentry/react-native";
@@ -61,7 +60,7 @@ import { UserListRow } from "@/components/common/ui/UserListRow";
 import { UserRelationshipBadge } from "@/components/common/ui/UserRelationshipBadge";
 import { ContactLegend } from "@/components/contacts/ContactLegend";
 import { NotificationAttentionScope } from "@/components/notifications/NotificationAttentionScope";
-import { type ContactTab, contactDeviceRows, contactTab } from "@/lib/contacts/contacts";
+import { contactDeviceRows, contactTab } from "@/lib/contacts/contacts";
 import {
   pendingRegisteredContacts,
   type SyncedContacts,
@@ -135,8 +134,6 @@ function ContactsContent() {
     enabled: isLoaded && Boolean(isSignedIn),
     feedback: mutationFeedback,
   };
-  const attentionRead = useReadNotificationAttention(attentionOptions);
-  const readSection = (id: ContactTab) => attentionRead.read({ kind: "contacts", id });
   const { tab, setTab } = useContactTab();
   const [token, setToken] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -633,10 +630,15 @@ function ContactsContent() {
       description?: string;
       color: "accent" | "success" | "warning" | "danger";
     },
+    attentionSection?: "connections" | "requests",
   ) => (
     <UserListRow
       key={user.id}
-      titleAccessory={<ContactAttentionBadge userId={user.id} />}
+      titleAccessory={
+        attentionSection ? (
+          <ContactAttentionBadge userId={user.id} section={attentionSection} />
+        ) : undefined
+      }
       name={user.name}
       avatarUrl={user.avatarUrl}
       secondary={formatUsername(user.username, "")}
@@ -667,11 +669,8 @@ function ContactsContent() {
       targets={[
         { kind: "contacts", id: "connections" },
         { kind: "contacts", id: "requests" },
-        { kind: "contacts", id: "search" },
         ...[
           ...connections.flatMap((section) => section.users),
-          ...bgoContacts,
-          ...searchResults,
           ...pendingRows.flatMap((row) => (row.profile ? [row.profile] : [])),
           ...sentRows.flatMap((row) => (row.profile ? [row.profile] : [])),
         ].map((user) => ({ kind: "contact" as const, id: user.id })),
@@ -683,7 +682,6 @@ function ContactsContent() {
           value={tab}
           onValueChange={(value) => {
             const next = contactTab(value);
-            readSection(next);
             setTab(next);
           }}
           variant="primary"
@@ -696,12 +694,7 @@ function ContactsContent() {
                 style={{ flexDirection: "row", gap: 6 }}
               >
                 <Tabs.Label>{t("Connections")}</Tabs.Label>
-                <ContactSectionBadge
-                  section="connections"
-                  userIds={connections
-                    .filter((row) => row.key !== "device")
-                    .flatMap((row) => row.users.map((user) => user.id))}
-                />
+                <ContactSectionBadge section="connections" />
               </TabTrigger>
               <TabTrigger
                 icon={UserRoundPlus}
@@ -709,19 +702,10 @@ function ContactsContent() {
                 style={{ flexDirection: "row", gap: 6 }}
               >
                 <Tabs.Label>{t("Requests")}</Tabs.Label>
-                <ContactSectionBadge
-                  section="requests"
-                  userIds={[...pendingRows, ...sentRows].flatMap((row) =>
-                    row.profile ? [row.profile.id] : [],
-                  )}
-                />
+                <ContactSectionBadge section="requests" />
               </TabTrigger>
               <TabTrigger icon={Search} value="search" style={{ flexDirection: "row", gap: 6 }}>
                 <Tabs.Label>{t("Search")}</Tabs.Label>
-                <ContactSectionBadge
-                  section="search"
-                  userIds={[...bgoContacts, ...searchResults].map((user) => user.id)}
-                />
               </TabTrigger>
             </MainTabBar>
           </View>
@@ -1010,15 +994,20 @@ function ContactsContent() {
                 }
                 renderRow={({ row, type }) =>
                   row.profile
-                    ? contactRow(row.profile, type === "received" ? "incoming" : "outgoing", {
-                        icon: type === "received" ? Mail : Send,
-                        label: type === "received" ? t("Received") : t("Sent"),
-                        description:
-                          type === "received"
-                            ? t("Requests awaiting your reply.")
-                            : t("Requests awaiting their reply."),
-                        color: type === "received" ? "accent" : "warning",
-                      })
+                    ? contactRow(
+                        row.profile,
+                        type === "received" ? "incoming" : "outgoing",
+                        {
+                          icon: type === "received" ? Mail : Send,
+                          label: type === "received" ? t("Received") : t("Sent"),
+                          description:
+                            type === "received"
+                              ? t("Requests awaiting your reply.")
+                              : t("Requests awaiting their reply."),
+                          color: type === "received" ? "accent" : "warning",
+                        },
+                        "requests",
+                      )
                     : null
                 }
                 empty={t("No friend requests")}
@@ -1060,12 +1049,17 @@ function ContactsContent() {
                 pages={connectionQueries}
                 keyExtractor={({ user }) => user.id}
                 renderRow={({ user, type }) =>
-                  contactRow(user, undefined, {
-                    icon: connectionIcons[type],
-                    label: connectionLabels[type],
-                    description: connectionDescriptions[type],
-                    color: connectionColors[type],
-                  })
+                  contactRow(
+                    user,
+                    undefined,
+                    {
+                      icon: connectionIcons[type],
+                      label: connectionLabels[type],
+                      description: connectionDescriptions[type],
+                      color: connectionColors[type],
+                    },
+                    "connections",
+                  )
                 }
                 empty={t("No connections yet")}
                 emptyIcon={<UsersRound size={28} color={muted} />}
@@ -1124,28 +1118,23 @@ function ContactsContent() {
     </NotificationAttentionScope>
   );
 }
-function ContactAttentionBadge({ userId }: { userId: string }) {
-  const attention = useNotificationAttentionContext();
-  return (
-    <NotificationUnreadDot
-      active={Boolean(attention?.get({ kind: "contact", id: userId })?.count)}
-    />
-  );
-}
-function ContactSectionBadge({
+function ContactAttentionBadge({
+  userId,
   section,
-  userIds,
 }: {
-  section: ContactTab;
-  userIds: readonly string[];
+  userId: string;
+  section: "connections" | "requests";
 }) {
   const attention = useNotificationAttentionContext();
   return (
-    <NotificationCountBadge
-      count={
-        attention?.get({ kind: "contacts", id: section })?.count ||
-        Number(userIds.some((id) => (attention?.get({ kind: "contact", id })?.count ?? 0) > 0))
-      }
+    <NotificationUnreadDot
+      active={Boolean(attention?.get({ kind: "contact", id: userId })?.sections[section])}
     />
+  );
+}
+function ContactSectionBadge({ section }: { section: "connections" | "requests" }) {
+  const attention = useNotificationAttentionContext();
+  return (
+    <NotificationCountBadge count={attention?.get({ kind: "contacts", id: section })?.count} />
   );
 }

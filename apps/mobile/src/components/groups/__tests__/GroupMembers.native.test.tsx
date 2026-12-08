@@ -1,10 +1,11 @@
 import { URL } from "node:url";
-import type {
-  GroupBan,
-  GroupMembership,
-  GroupPersonResponse,
-  GroupRecordResponse,
-  NotificationAttentionTarget,
+import {
+  type GroupBan,
+  type GroupMembership,
+  type GroupPersonResponse,
+  type GroupRecordResponse,
+  type NotificationAttentionTarget,
+  notificationItemId,
 } from "@board-game-organizer/schemas";
 import {
   groupPeopleQuery,
@@ -113,6 +114,7 @@ let code: number;
 let writeCode: number;
 let failureCode: string;
 let pendingRead: Promise<void> | undefined;
+let unreadPeople: Set<string>;
 let pendingWrite: Promise<void> | undefined;
 let releases: (() => void)[];
 let reads: URL[];
@@ -176,13 +178,15 @@ async function http(input: RequestInfo | URL, init?: RequestInit) {
           contacts: 0,
           sections: zeros,
         },
-        targets: targets.map((target) => ({
-          target,
-          count: 0,
-          direct: 0,
-          events: 0,
-          sections: zeros,
-        })),
+        targets: targets.map((target) => {
+          const count = Number(
+            [...unreadPeople].some(
+              (id) =>
+                target.kind === "item" && target.id === notificationItemId(group.id, "member", id),
+            ),
+          );
+          return { target, count, direct: count, events: 0, sections: zeros };
+        }),
       });
     }
   } else {
@@ -267,6 +271,7 @@ beforeEach(async () => {
   group = { ...groupRecord, memberCount: 3 };
   people = [person("owner", { isAdmin: true, membership: null }), person("guest"), person("other")];
   code = writeCode = 200;
+  unreadPeople = new Set();
   failureCode = "MEMBERSHIP_CHANGED";
   reads = [];
   writes = [];
@@ -739,5 +744,29 @@ it("keeps an in-flight invitation distinct from an authorized pending member aft
   expect(screen.queryByRole("button", { name: "Manage member: local-pending" })).toBeNull();
   await act(() => client.getMutationCache().remove(pending));
   await waitFor(() => expect(screen.queryByText("@local-pending")).toBeNull());
+  expect(writes).toEqual([]);
+});
+
+it("places passive source dots on pending requesters without marking invitations or submitting decisions", async () => {
+  people.push(
+    person("requester", {
+      membership: member("requester", { status: "PENDING", kind: "REQUEST" }),
+    }),
+  );
+  people.push(
+    person("invitee", { membership: member("invitee", { status: "PENDING", kind: "INVITATION" }) }),
+  );
+  unreadPeople = new Set(["requester", "invitee"]);
+  await mount();
+  await ready();
+  await screen.findByText("@requester");
+  await screen.findByText("@invitee");
+  await waitFor(() => expect(screen.getAllByLabelText("Unread updates")).toHaveLength(1));
+  expect(writes).toEqual([]);
+  unreadPeople.clear();
+  await act(() => client.refetchQueries({ queryKey: ["notification-attention"] }));
+  await waitFor(() => expect(screen.queryByLabelText("Unread updates")).toBeNull());
+  expect(screen.getByText("@requester")).toBeVisible();
+  expect(screen.getByText("@invitee")).toBeVisible();
   expect(writes).toEqual([]);
 });

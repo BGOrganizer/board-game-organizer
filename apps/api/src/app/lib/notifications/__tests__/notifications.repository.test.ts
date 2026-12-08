@@ -77,6 +77,60 @@ const cases: Array<{
   },
 ];
 
+it.each([undefined, "2"] as const)(
+  "keeps new notification copy and stored kinds while projecting legacy icon kinds only for client %s",
+  async (kinds) => {
+    const source = [
+      ["group_membership_accepted", "group_membership_updated"],
+      ["group_membership_rejected", "group_membership_updated"],
+      ["group_membership_changed", "group_membership_updated"],
+      ["group_review_approved", "group_reviewed"],
+      ["group_review_rejected", "group_reviewed"],
+      ...[
+        "event_date_added",
+        "event_date_removed",
+        "event_date_updated",
+        "event_location_added",
+        "event_location_removed",
+        "event_location_updated",
+        "event_planning_mode_changed",
+        "event_player_preference_changed",
+        "event_date_proposals_enabled",
+        "event_date_proposals_disabled",
+        "event_location_proposals_enabled",
+        "event_location_proposals_disabled",
+        "event_table_added",
+        "event_table_removed",
+      ].map((kind) => [kind, "event_updated"]),
+    ];
+    const rows = source.map(([kind]) => ({
+      _id: new ObjectId(),
+      kind,
+      recipientUserId: "recipient",
+      actorUserId: "actor",
+      href: "/events/11111111-1111-4111-8111-111111111111",
+      title: `New title ${kind}`,
+      description: `New message ${kind}`,
+      createdAt: new Date(),
+    }));
+    const aggregate = vi
+      .fn()
+      .mockReturnValueOnce({ toArray: async () => rows })
+      .mockReturnValueOnce({ toArray: async () => [{ count: rows.length }] });
+    const result = await new NotificationsRepository({
+      collection: () => ({ aggregate }),
+    } as never).list("recipient", 50, undefined, undefined, kinds);
+    expect(result.notifications.map((row) => row.kind)).toEqual(
+      source.map(([kind, alias]) => (kinds === "2" ? kind : alias)),
+    );
+    expect(result.notifications.map((row) => row.title)).toEqual(rows.map((row) => row.title));
+    expect(result.notifications.map((row) => row.description)).toEqual(
+      rows.map((row) => row.description),
+    );
+    expect(rows.map((row) => row.kind)).toEqual(source.map(([kind]) => kind));
+  },
+);
+
 describe("notificationCopy", () => {
   it.each(cases)("creates English $kind copy", ({ kind, enTitle, href }) => {
     expect(notificationCopy(kind, "en", "Alex", "Catan")).toMatchObject({

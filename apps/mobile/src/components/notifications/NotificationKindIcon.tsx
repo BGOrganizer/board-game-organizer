@@ -5,15 +5,40 @@ import {
   CalendarClock,
   CalendarPlus,
   CalendarX,
+  Dice5,
   type LucideIcon,
+  MapPin,
+  Settings2,
+  ShieldCheck,
+  ShieldX,
   Trophy,
   UserRoundCheck,
   UserRoundPlus,
+  UserRoundX,
   UsersRound,
 } from "lucide-react-native";
 
 const icons: Record<NotificationKind, LucideIcon> = {
   group_membership_requested: UserRoundPlus,
+  group_membership_accepted: UserRoundCheck,
+  group_membership_rejected: UserRoundX,
+  group_membership_changed: UserRoundCheck,
+  group_review_approved: ShieldCheck,
+  group_review_rejected: ShieldX,
+  event_date_added: CalendarPlus,
+  event_date_removed: CalendarX,
+  event_date_updated: CalendarClock,
+  event_location_added: MapPin,
+  event_location_removed: MapPin,
+  event_location_updated: MapPin,
+  event_planning_mode_changed: Settings2,
+  event_player_preference_changed: Settings2,
+  event_date_proposals_enabled: CalendarPlus,
+  event_date_proposals_disabled: CalendarX,
+  event_location_proposals_enabled: MapPin,
+  event_location_proposals_disabled: MapPin,
+  event_table_added: Dice5,
+  event_table_removed: Dice5,
   group_membership_updated: UserRoundCheck,
   group_review_requested: UsersRound,
   group_reviewed: UserRoundCheck,
@@ -63,7 +88,7 @@ export function NotificationKindIcon({
   kind: NotificationKind;
   size?: number;
 }) {
-  const Icon = icons[kind];
+  const Icon = icons[kind] ?? CalendarClock;
   const muted = useThemeColor("muted");
   return <Icon size={size} color={muted} accessible={false} />;
 }

@@ -1,13 +1,32 @@
-import { type NotificationDto, notificationItemIdSchema } from "@board-game-organizer/schemas";
+import {
+  EVENT_NAVIGATION_NOTIFICATION_KINDS,
+  type NotificationDto,
+  notificationItemIdSchema,
+} from "@board-game-organizer/schemas";
 import { attentionReference } from "./notificationAttention";
 import { notificationChangeTab } from "./notificationChanges";
+
+const explicitlyRead = new Set<NotificationDto["kind"]>([
+  "follow",
+  "friend_request",
+  "friend_request_accepted",
+  "group_invitation",
+  "group_membership_requested",
+  "group_membership_accepted",
+  "group_membership_rejected",
+  "group_review_requested",
+  "group_review_approved",
+  "group_review_rejected",
+  "group_banned",
+  ...EVENT_NAVIGATION_NOTIFICATION_KINDS,
+]);
 
 export function shouldReadOnNotificationOpen(
   notification: Pick<NotificationDto, "href" | "kind" | "attention" | "attentionItems">,
 ) {
   if (
     notification.attentionItems?.length ||
-    notification.kind === "group_invitation" ||
+    explicitlyRead.has(notification.kind) ||
     notification.kind === "table_invitation"
   )
     return false;
@@ -19,6 +38,31 @@ export function shouldReadOnNotificationOpen(
 export function notificationDestination(
   notification: Pick<NotificationDto, "href" | "kind" | "attention" | "attentionItems">,
 ) {
+  if (/^\/contacts(?:\?tab=(?:connections|requests))?$/.test(notification.href)) {
+    if (notification.kind === "friend_request")
+      return { href: "/contacts", itemId: undefined, section: "requests" as const };
+    if (notification.kind === "follow" || notification.kind === "friend_request_accepted")
+      return { href: "/contacts", itemId: undefined, section: "connections" as const };
+  }
+  if (
+    (notification.kind === "group_banned" || notification.kind === "group_membership_rejected") &&
+    /^\/groups(?:\/[a-f\d-]{36})?$/i.test(notification.href)
+  )
+    return { href: "/groups", itemId: undefined, section: undefined };
+
+  const sectionForKind =
+    notification.kind === "group_membership_requested"
+      ? ("members" as const)
+      : notification.kind === "group_invitation" ||
+          notification.kind === "group_membership_accepted" ||
+          notification.kind === "group_review_approved" ||
+          notification.kind === "group_review_rejected"
+        ? ("info" as const)
+        : notification.kind === "event_table_added" || notification.kind === "event_table_removed"
+          ? ("tables" as const)
+          : notification.kind.startsWith("event_") && explicitlyRead.has(notification.kind)
+            ? ("details" as const)
+            : undefined;
   const reference = attentionReference(notification);
   const item =
     reference &&
@@ -31,10 +75,11 @@ export function notificationDestination(
   if (!item) {
     const table = /^\/events\/[a-f\d-]{36}\/tables\/([a-f\d-]{36})$/i.exec(notification.href);
     const section =
-      table &&
+      sectionForKind ??
+      (table &&
       notificationChangeTab({ kind: "table", id: table[1] }, notification.kind) === "participants"
         ? ("participants" as const)
-        : undefined;
+        : undefined);
     return { href: notification.href, itemId: undefined, section };
   }
   const [resource, scope, field] = JSON.parse(item.id) as [string, string, string];
@@ -47,13 +92,14 @@ export function notificationDestination(
     href,
     itemId: item.id,
     section:
-      resource === "group" && ["member", "members"].includes(field)
+      sectionForKind ??
+      (resource === "group" && ["member", "members"].includes(field)
         ? ("members" as const)
         : resource === "table" &&
             notificationChangeTab({ kind: "table", id: scope }, notification.kind, item.id) ===
               "participants"
           ? ("participants" as const)
-          : undefined,
+          : undefined),
   };
 }
 export function notificationWebHref(notification: Parameters<typeof notificationDestination>[0]) {

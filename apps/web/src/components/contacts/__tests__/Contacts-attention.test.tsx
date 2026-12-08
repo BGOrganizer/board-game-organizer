@@ -99,7 +99,6 @@ vi.mock("@board-game-organizer/shared", async (original) => ({
 const targets: NotificationAttentionTarget[] = [
   { kind: "contacts", id: "connections" },
   { kind: "contacts", id: "requests" },
-  { kind: "contacts", id: "search" },
   { kind: "contact", id: "user_2" },
 ];
 function source(): NotificationAttentionSnapshot {
@@ -127,9 +126,7 @@ function source(): NotificationAttentionSnapshot {
       contacts: 4,
       sections: { connections: 2, requests: 2, search: 0 },
     },
-    targets: targets.map((target) =>
-      row(target, target.kind === "contact" ? 4 : target.id === "search" ? 0 : 2),
-    ),
+    targets: targets.map((target) => row(target, target.kind === "contact" ? 4 : 2)),
   };
 }
 let client: QueryClient | undefined;
@@ -143,7 +140,7 @@ afterEach(() => {
   mutations.suggestionFollowing = false;
 });
 it.each([false, true])(
-  "reflects unread actor markers only for visible device contacts (already following: %s)",
+  "keeps discovery outside notification attention (already following: %s)",
   async (alreadyFollowing) => {
     mutations.deviceOnly = true;
     mutations.suggestionFollowing = alreadyFollowing;
@@ -171,19 +168,16 @@ it.each([false, true])(
     if (alreadyFollowing) {
       expect(await screen.findByText("No contacts to invite")).toBeVisible();
       expect(screen.queryByText("Target User")).toBeNull();
-      expect(within(device).queryByRole("img", { name: "Needs attention" })).toBeNull();
     } else {
       expect(await screen.findByText("Target User")).toBeVisible();
-      await waitFor(() =>
-        expect(within(device).getByRole("img", { name: "Needs attention" })).toBeTruthy(),
-      );
+      expect(screen.queryByRole("img", { name: "Unread updates" })).toBeNull();
     }
+    expect(within(device).queryByRole("img", { name: "Needs attention" })).toBeNull();
     expect(
       fetcher.mock.calls.some(([url]) =>
         new URL(url).searchParams.get("targets")?.includes('"kind":"contact"'),
       ),
-    ).toBe(!alreadyFollowing);
-    expect(fetcher.mock.calls.every(([url]) => !url.includes('"id":"device"'))).toBe(true);
+    ).toBe(false);
     expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
   },
 );
@@ -213,10 +207,16 @@ it("keeps an existing connection and its unread marker out of Search without rea
   );
   await screen.findByText("Target User");
   expect(
-    within(screen.getByRole("tab", { name: /Connections/ })).getByRole("img", {
+    within(screen.getByRole("tab", { name: "Connections" })).queryByRole("img", {
       name: "Needs attention",
     }),
-  ).toBeTruthy();
+  ).toBeNull();
+  expect(
+    within(screen.getByRole("tab", { name: /Requests/ })).getByRole("img", {
+      name: "Needs attention",
+    }),
+  ).toBeVisible();
+  expect(screen.queryByRole("img", { name: "Unread updates" })).toBeNull();
   const search = screen.getByRole("tab", { name: "Search" });
   expect(within(search).queryByRole("img")).toBeNull();
   fireEvent.click(search);
@@ -227,103 +227,71 @@ it("keeps an existing connection and its unread marker out of Search without rea
   expect(await screen.findByText("No users found")).toBeVisible();
   expect(screen.queryByText("Target User")).toBeNull();
   expect(within(search).queryByRole("img", { name: "Needs attention", hidden: true })).toBeNull();
-  expect(
-    client
-      .getQueryData<NotificationAttentionSnapshot>(
-        notificationAttentionQuery(options, targets).queryKey,
-      )
-      ?.targets.find((row) => row.target.kind === "contacts" && row.target.id === "search")?.direct,
-  ).toBe(0);
   expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(0);
   expect(mutations.mutate).not.toHaveBeenCalled();
 });
 
-it("reads only the explicit Contact subsection while top tabs retain unrelated unread markers on their own rows", async () => {
-  client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  client.setQueryData(notificationAttentionQuery(options, targets).queryKey, source());
-  const notifications = ["friend_request", "follow", "friend_request_accepted"].map(
-    (kind, index) => ({
-      id: String(index + 1).padStart(24, "0"),
-      kind,
-      title: "Fixture",
-      description: "Fixture",
-      href: "/contacts",
-      readAt: null,
-      createdAt: "2026-12-31T23:59:59.000Z",
-      attention: {
-        target: { kind: "contact", id: "user_2" },
-        section: kind === "friend_request" ? "requests" : "connections",
+it("keeps Contact tabs and their rows unread until authoritative explicit acknowledgment", async () => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = notificationAttentionQuery(options, targets).queryKey;
+  const snapshot = source();
+  client.setQueryData(key, snapshot);
+  const navigationKey = notificationListKey({ ...options, locale: "en" }, 3);
+  const navigation = (state: NotificationAttentionSnapshot) => ({
+    pages: [
+      {
+        notifications: [],
+        nextCursor: null,
+        unreadCount: state.unreadCount,
+        attention: state.summary,
       },
-    }),
-  );
-  client.setQueryData(notificationListKey({ ...options, locale: "en" }, 3), {
-    pages: [{ notifications, nextCursor: null, unreadCount: 4, attention: source().summary }],
+    ],
     pageParams: [undefined],
   });
-  let release!: (response: Response) => void;
-  const fetcher = vi.fn(async (_url: string, init?: RequestInit) =>
-    init?.method === "PATCH"
-      ? new Promise<Response>((resolve) => {
-          release = resolve;
-        })
-      : Response.json(source()),
-  );
+  client.setQueryData(navigationKey, navigation(snapshot));
+  const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(snapshot));
   vi.stubGlobal("fetch", fetcher);
   renderWithI18n(
     <QueryClientProvider client={client}>
       <fieldset aria-label="Main Contacts">
         <NotificationNavigationBadge section="contacts" />
       </fieldset>
-      <Contacts />
+      <Contacts initialTab="requests" />
     </QueryClientProvider>,
   );
-  await screen.findByText("Target User");
-  const requests = screen.getByRole("tab", { name: /Requests/ }),
-    connections = screen.getByRole("tab", { name: /Connections/ });
-  expect(within(requests).getByRole("img", { name: "Needs attention" })).toBeTruthy();
-  expect(within(connections).getByRole("img", { name: "Needs attention" })).toBeTruthy();
-  expect(
-    within(screen.getByLabelText("Main Contacts")).getByRole("img", { name: "Needs attention" }),
-  ).toBeTruthy();
-  expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(0);
+  const requests = screen.getByRole("tab", { name: /Requests/ });
+  const connections = screen.getByRole("tab", { name: /Connections/ });
+  const nav = within(screen.getByLabelText("Main Contacts"));
+  expect(requests).toHaveAttribute("aria-selected", "true");
+  await screen.findByRole("img", { name: "Unread updates" });
+  expect(within(requests).getByRole("img", { name: "Needs attention" })).toBeVisible();
+  expect(within(connections).getByRole("img", { name: "Needs attention" })).toBeVisible();
+  expect(nav.getByRole("img", { name: "Needs attention" })).toBeVisible();
+  fireEvent.click(connections);
+  expect(screen.getByRole("img", { name: "Unread updates" })).toBeVisible();
   fireEvent.click(requests);
-  await waitFor(() => expect(release).toBeTypeOf("function"));
-  expect(within(requests).getByRole("img", { name: "Needs attention" })).toBeTruthy();
-  expect(
-    client
-      .getQueryData<NotificationAttentionSnapshot>(
-        notificationAttentionQuery(options, targets).queryKey,
-      )
-      ?.targets.find((row) => row.target.kind === "contacts" && row.target.id === "requests")
-      ?.direct,
-  ).toBe(0);
-  expect(within(connections).getByRole("img", { name: "Needs attention" })).toBeTruthy();
-  expect(
-    within(screen.getByLabelText("Main Contacts")).getByRole("img", { name: "Needs attention" }),
-  ).toBeTruthy();
-  expect(
-    screen.getByText("Target User").closest("li")?.querySelector('[aria-label="Unread updates"]'),
-  ).not.toBeNull();
-  expect(
-    client.getQueryData<NotificationAttentionSnapshot>(
-      notificationAttentionQuery(options, targets).queryKey,
-    )?.summary.contacts,
-  ).toBe(2);
+  expect(screen.getByRole("img", { name: "Unread updates" })).toBeVisible();
+  expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(0);
   expect(mutations.mutate).not.toHaveBeenCalled();
-  expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1);
-  expect(
-    JSON.parse(String(fetcher.mock.calls.find(([, init]) => init?.method === "PATCH")?.[1]?.body)),
-  ).toEqual({ target: { kind: "contacts", id: "requests" }, through: source().asOf });
-  await act(async () => release(Response.json({ error: "Denied" }, { status: 409 })));
+
+  const refreshed = source();
+  refreshed.unreadCount = refreshed.summary.contacts = 2;
+  refreshed.summary.sections.requests = 0;
+  for (const row of refreshed.targets) {
+    row.sections.requests = 0;
+    if (row.target.kind === "contact" || row.target.id === "requests") {
+      row.count = row.direct = row.sections.connections;
+    }
+  }
+  await act(async () => {
+    client?.setQueryData(key, refreshed);
+    client?.setQueryData(navigationKey, navigation(refreshed));
+  });
   await waitFor(() =>
-    expect(
-      client?.getQueryData<NotificationAttentionSnapshot>(
-        notificationAttentionQuery(options, targets).queryKey,
-      )?.summary.contacts,
-    ).toBe(4),
+    expect(within(requests).queryByRole("img", { name: "Needs attention" })).toBeNull(),
   );
-  expect(within(requests).getByRole("img", { name: "Needs attention" })).toBeTruthy();
-  expect(mutations.mutate).not.toHaveBeenCalled();
+  expect(screen.queryByRole("img", { name: "Unread updates" })).toBeNull();
+  expect(within(connections).getByRole("img", { name: "Needs attention" })).toBeVisible();
+  expect(nav.getByRole("img", { name: "Needs attention" })).toBeVisible();
+  expect(screen.getByText("Target User")).toBeVisible();
 });

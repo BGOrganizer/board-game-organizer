@@ -1,4 +1,4 @@
-import type { PlannedTableResponse } from "@board-game-organizer/schemas";
+import { notificationItemId, type PlannedTableResponse } from "@board-game-organizer/schemas";
 import { useNotificationAttentionContext } from "@board-game-organizer/shared";
 import { useLingui } from "@lingui/react";
 import { useRouter } from "expo-router";
@@ -22,7 +22,15 @@ type Props = {
 
 export const EventTableCard = memo(function EventTableCard(props: Props) {
   const attention = useNotificationAttentionContext();
-  const count = attention?.get({ kind: "table", id: props.table.id })?.count;
+  const tableCount = attention?.get({ kind: "table", id: props.table.id })?.count;
+  const addedCount =
+    props.context === "event"
+      ? attention?.get({
+          kind: "item",
+          id: notificationItemId(props.table.eventId, "table", props.table.id),
+        })?.count
+      : undefined;
+  const count = tableCount || addedCount;
   return <EventTableCardContent {...props} notificationCount={count} />;
 });
 

@@ -1,10 +1,16 @@
-import type { PlannedEventResponse, PlannedTableResponse } from "@board-game-organizer/schemas";
+import {
+  type NotificationAttentionTarget,
+  notificationItemId,
+  type PlannedEventResponse,
+  type PlannedTableResponse,
+} from "@board-game-organizer/schemas";
 import { eventRecordKeys } from "@board-game-organizer/shared";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import EventPage from "@/app/(tabs)/events/[eventId]/page";
 import { installBrowserIntersections } from "@/test-fixtures/browserIntersections";
 import { eventId, groupRecord, plannedEvent, plannedTable } from "@/test-fixtures/eventRecords";
 import { renderWithI18n } from "@/test-utils";
@@ -50,6 +56,7 @@ function mount(
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   }),
   locale: "en" | "it" = "en",
+  content = <EventDetail eventId={eventId} />,
 ) {
   renderWithI18n(
     <QueryClientProvider client={client}>
@@ -58,7 +65,7 @@ function mount(
           <EventDetail eventId={eventId} />
         </I18nProvider>
       ) : (
-        <EventDetail eventId={eventId} />
+        content
       )}
     </QueryClientProvider>,
   );
@@ -474,6 +481,59 @@ it("opens the participant tab without inventing owner attendance and keeps editi
   expect(fetcher.mock.calls.some(([url]) => url.includes("/participants?"))).toBe(true);
   fireEvent.click(screen.getByRole("tab", { name: "Details" }));
   expect(screen.getByRole("link", { name: "Edit event" })).toBeTruthy();
+  client.clear();
+});
+it("opens Tables from an Event notice and marks only its added Table card", async () => {
+  tables = [
+    plannedTable,
+    { ...plannedTable, id: "99999999-9999-4999-8999-999999999999", order: 1 },
+  ];
+  const itemId = notificationItemId(eventId, "table", plannedTable.id);
+  const original = fetcher.getMockImplementation();
+  if (!original) throw new Error("Missing adapter");
+  fetcher.mockImplementation(async (input, init) => {
+    const url = new URL(input);
+    const asOf = "2030-01-01T00:00:00.000Z";
+    if (url.pathname === "/api/notifications/changes")
+      return Response.json({
+        asOf,
+        changes: [],
+        nextCursor: null,
+        tabCounts: { details: 0, members: 0, participants: 0, tables: 1 },
+      });
+    if (url.pathname === "/api/notifications/attention") {
+      const targets: NotificationAttentionTarget[] = JSON.parse(
+        url.searchParams.get("targets") ?? "[]",
+      );
+      const sections = { connections: 0, requests: 0, search: 0 };
+      return Response.json({
+        asOf,
+        unreadCount: 1,
+        summary: { tables: 0, events: 1, groups: 0, contacts: 0, sections },
+        targets: targets.map((target) => {
+          const count = Number(target.kind === "item" && target.id === itemId);
+          return { target, count, direct: count, events: 0, sections };
+        }),
+      });
+    }
+    return original(input, init);
+  });
+  const client = mount(
+    undefined,
+    "en",
+    await EventPage({
+      params: Promise.resolve({ eventId }),
+      searchParams: Promise.resolve({ tab: "tables", attention: itemId }),
+    }),
+  );
+  const selected = await screen.findByRole("tab", { name: /Tables/, selected: true });
+  expect(await within(selected).findByRole("img", { name: "Needs attention" })).toBeVisible();
+  const added = await screen.findByRole("link", { name: "Open table: Table #1" });
+  await waitFor(() => expect(added).toHaveAttribute("aria-description", "Unread updates"));
+  expect(added.closest('[id^="attention-"]')?.id).toBe(`attention-${itemId}`);
+  const existing = screen.getByRole("link", { name: "Open table: Table #2" });
+  expect(existing).not.toHaveAttribute("aria-description");
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
   client.clear();
 });
 it("does not retain forbidden cached Table cards or submit their IDs for attention counts", async () => {

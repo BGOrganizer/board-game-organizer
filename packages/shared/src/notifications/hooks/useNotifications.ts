@@ -54,7 +54,7 @@ async function fetchNotifications(
 ): Promise<NotificationListResponse> {
   const token = await authToken(options.getToken);
   if (signal?.aborted) throw new Error("MUTATION_OWNER_CHANGED");
-  const query = new URLSearchParams({ limit: String(limit) });
+  const query = new URLSearchParams({ limit: String(limit), kinds: "2" });
   if (cursor) query.set("cursor", cursor);
   query.set("navigation", "history");
   if (options.locale) query.set("locale", options.locale);

@@ -50,7 +50,7 @@ export function notificationChangesQuery(
       limit,
     ],
     queryFn: async ({ pageParam, signal }) => {
-      const params = new URLSearchParams({ ...scope, limit: String(limit) });
+      const params = new URLSearchParams({ ...scope, limit: String(limit), tableLinks: "2" });
       params.set("locale", options.locale ?? "en");
       if (pageParam) params.set("cursor", pageParam);
       return notificationChangesPageSchema.parse(
@@ -218,7 +218,12 @@ export function useNotificationChanges(options: Options, scope: NotificationChan
       await readNotificationChangesSnapshot(
         first,
         async (cursor) => {
-          const params = new URLSearchParams({ ...capturedScope, limit: "50", cursor });
+          const params = new URLSearchParams({
+            ...capturedScope,
+            limit: "50",
+            cursor,
+            tableLinks: "2",
+          });
           params.set("locale", capturedOptions.locale ?? "en");
           return notificationChangesPageSchema.parse(
             await communityRequest(

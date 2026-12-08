@@ -1,6 +1,7 @@
 "use client";
 
-import { getBgoRole } from "@board-game-organizer/schemas";
+import { getBgoRole, type NotificationAttentionTarget } from "@board-game-organizer/schemas";
+import { useNotificationAttention } from "@board-game-organizer/shared";
 
 import { Show, SignInButton, SignUpButton, useUser } from "@clerk/nextjs";
 import { Button, cn } from "@heroui/react";
@@ -20,8 +21,10 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { NotificationCountBadge } from "@/components/common/ui/NotificationCountBadge";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { NotificationNavigationBadge } from "@/components/notifications/NotificationNavigationBadge";
+import { useCommunityApi } from "@/lib/useCommunityApi";
 import { HEADER_ICON_CLASS, headerButtonProps, headerControlClassName } from "./headerStyles";
 
 type NavLinkProps = {
@@ -54,6 +57,14 @@ function NavLink({ href, label, icon: Icon, exact = false, onClick, section }: N
       {section ? <NotificationNavigationBadge section={section} /> : null}
     </Link>
   );
+}
+
+const moderationTarget = { kind: "moderation", id: "groups" } satisfies NotificationAttentionTarget;
+const moderationTargets = [moderationTarget];
+
+function ModerationBadge() {
+  const attention = useNotificationAttention(useCommunityApi(), moderationTargets);
+  return <NotificationCountBadge count={attention.get(moderationTarget)?.count} corner />;
 }
 
 export function Header() {
@@ -129,7 +140,10 @@ export function Header() {
                 aria-label={t`Group moderation`}
                 className={headerControlClassName}
               >
-                <ShieldCheck className={HEADER_ICON_CLASS} aria-hidden="true" />
+                <span className="relative inline-flex">
+                  <ShieldCheck className={HEADER_ICON_CLASS} aria-hidden="true" />
+                  <ModerationBadge />
+                </span>
               </Link>
             ) : null}
             <Link href="/profile" aria-label={t`Profile`} className={headerControlClassName}>

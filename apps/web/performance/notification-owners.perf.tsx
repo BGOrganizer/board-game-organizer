@@ -317,14 +317,15 @@ test(bellScenario, async () => {
       expect(within(menu).getByText("Server-refreshed preview")).toBeVisible();
       expect(within(menu).queryByText(original[0].title)).toBeNull();
       fireEvent.click(within(menu).getByRole("menuitem", { name: new RegExp(invitation.title) }));
-      expect(sdk.push).toHaveBeenCalledExactlyOnceWith(invitation.href);
+      const invitationDetails = `${invitation.href}?tab=info`;
+      expect(sdk.push).toHaveBeenCalledExactlyOnceWith(invitationDetails);
       await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
       pendingInvitationUnchanged(3);
       fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
       menu = await screen.findByRole("menu", { name: "Notifications" });
       fireEvent.click(within(menu).getByRole("menuitem", { name: "View all notifications" }));
       expect(sdk.push.mock.calls.map(([path]) => path)).toEqual([
-        invitation.href,
+        invitationDetails,
         "/notifications",
       ]);
       expect(reads).toEqual([]);

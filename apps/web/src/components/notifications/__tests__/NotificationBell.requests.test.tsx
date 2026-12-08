@@ -264,25 +264,23 @@ it("loads the real three-item preview and keeps opening/closing it free of impli
   expect(sdk.registerWorker).not.toHaveBeenCalled();
 });
 
-it.each([false, true])(
-  "opens the current notice destination while preserving invitation consent (invitation=%s)",
-  async (pendingInvitation) => {
-    const note = pendingInvitation ? invitation : first;
+it.each([
+  [first, "/contacts?tab=connections"],
+  [{ ...first, kind: "friend_request" }, "/contacts?tab=requests"],
+  [invitation, `${invitation.href}?tab=info`],
+] as const)(
+  "opens a social or Group destination without acknowledging notice $kind",
+  async (note, href) => {
     notes = [note];
     mount();
     await openBell();
     fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(note.title) }));
-    expect(sdk.push).toHaveBeenCalledExactlyOnceWith(note.href);
-    if (pendingInvitation) expect(notificationWrites).toHaveLength(0);
-    else {
-      await waitFor(() => expect(notificationWrites).toEqual([`/api/notifications/${note.id}`]));
-      await waitFor(() =>
-        expect(
-          client.getQueryData<{ pages: NotificationListResponse[] }>(listKey())?.pages[0]
-            .notifications[0].readAt,
-        ).not.toBeNull(),
-      );
-    }
+    expect(sdk.push).toHaveBeenCalledExactlyOnceWith(href);
+    expect(notificationWrites).toHaveLength(0);
+    expect(
+      client.getQueryData<{ pages: NotificationListResponse[] }>(listKey())?.pages[0]
+        .notifications[0].readAt,
+    ).toBeNull();
   },
 );
 
@@ -307,6 +305,8 @@ it("marks ordinary notices read through the real owned mutation while keeping pe
 
 it("rolls back a rejected read receipt without fabricating a successful acknowledgment or blocking deliberate navigation", async () => {
   writeStatus = 400;
+  const note: NotificationDto = { ...first, kind: "match_created", href: "/matches/fixture" };
+  notes = [note];
   mount();
   await openBell();
   fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(first.title) }));
@@ -322,7 +322,7 @@ it("rolls back a rejected read receipt without fabricating a successful acknowle
     client.getQueryData<{ pages: NotificationListResponse[] }>(listKey())?.pages[0].notifications[0]
       .readAt,
   ).toBeNull();
-  expect(sdk.push).toHaveBeenCalledExactlyOnceWith(first.href);
+  expect(sdk.push).toHaveBeenCalledExactlyOnceWith(note.href);
 });
 
 it("keeps a late previous-account inbox result out of the currently open preview", async () => {

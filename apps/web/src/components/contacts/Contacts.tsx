@@ -10,7 +10,6 @@ import {
   resolveApiUrl,
   useContacts,
   useNotificationAttentionContext,
-  useReadNotificationAttention,
 } from "@board-game-organizer/shared";
 import { useAuth } from "@clerk/nextjs";
 import { Button, Card, Chip, Label, Skeleton, Tabs } from "@heroui/react";
@@ -34,7 +33,6 @@ import { EmptyList } from "@/components/common/ui/EmptyList";
 import { GroupedList } from "@/components/common/ui/GroupedList";
 import { HelpSectionCard } from "@/components/common/ui/HelpSectionCard";
 import { IconBadge } from "@/components/common/ui/IconBadge";
-import { NotificationCountBadge } from "@/components/common/ui/NotificationCountBadge";
 import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 import { SearchInput } from "@/components/common/ui/SearchInput";
 import { TabBar } from "@/components/common/ui/TabBar";
@@ -44,6 +42,7 @@ import { UserRelationshipBadge } from "@/components/common/ui/UserRelationshipBa
 import { ContactLegend } from "@/components/contacts/ContactLegend";
 import { type UserActionKey, UserMenu } from "@/components/contacts/UserMenu";
 import { NotificationAttentionScope } from "@/components/notifications/NotificationAttentionScope";
+import { NotificationTabBadge } from "@/components/notifications/NotificationTabBadge";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
 import { useListSearchHeader } from "@/lib/useListSearchHeader";
 import { useMutationFeedback } from "@/lib/useMutationFeedback";
@@ -58,8 +57,9 @@ function protectionBypass(): string | undefined {
   return process.env.NEXT_PUBLIC_VERCEL_PROTECTION_BYPASS;
 }
 
+type ContactTab = "connections" | "requests" | "search";
+
 function ContactCard({
-  userId,
   name,
   username,
   avatarUrl,
@@ -67,13 +67,14 @@ function ContactCard({
   menu,
   badge,
   user,
+  section,
 }: {
   user: ContactUser;
-  userId: string;
   name: string;
   username?: string | null;
   avatarUrl: string | null;
   online: boolean;
+  section?: Exclude<ContactTab, "search">;
   menu?: React.ReactNode;
   badge?: {
     icon: LucideIcon;
@@ -92,7 +93,9 @@ function ContactCard({
       secondary={handle}
       titleAccessory={
         <NotificationUnreadDot
-          active={Boolean(attention?.get({ kind: "contact", id: userId })?.count)}
+          active={Boolean(
+            section && attention?.get({ kind: "contact", id: user.id })?.sections[section],
+          )}
         />
       }
       badge={
@@ -131,7 +134,7 @@ function ContactListSkeleton({ count = 4 }: { count?: number }) {
   );
 }
 
-export function Contacts() {
+export function Contacts({ initialTab = "connections" }: { initialTab?: ContactTab }) {
   const { getToken, isLoaded, isSignedIn, userId } = useAuth();
   const { t } = useLingui();
   const mutationFeedback = useMutationFeedback();
@@ -143,12 +146,9 @@ export function Contacts() {
     protectionBypass: protectionBypass(),
     feedback: mutationFeedback,
   };
-  const attentionRead = useReadNotificationAttention(attentionOptions);
-  const readSection = (id: "connections" | "requests" | "search") =>
-    attentionRead.read({ kind: "contacts", id });
   const [token, setToken] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState("connections");
+  const [tab, setTab] = useState<ContactTab>(initialTab);
   const [submittedQuery, setSubmittedQuery] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
 
@@ -306,7 +306,7 @@ export function Contacts() {
     suggestions,
     blockedRows,
     contacts.knownConnectionIds,
-  );
+  ).filter((section) => section.key !== "device");
   const bgoContacts = suggestions.filter(showInSearch);
   const connectionLabels = {
     friends: t`Friends`,
@@ -341,11 +341,12 @@ export function Contacts() {
       description?: string;
       color: "accent" | "success" | "warning" | "danger";
     },
+    section?: Exclude<ContactTab, "search">,
   ) => (
     <ContactCard
       user={user}
       key={`${friendRequest ?? "contact"}-${user.id}`}
-      userId={user.id}
+      section={section}
       name={user.name}
       username={user.username}
       avatarUrl={user.avatarUrl}
@@ -370,13 +371,9 @@ export function Contacts() {
       targets={[
         { kind: "contacts", id: "connections" },
         { kind: "contacts", id: "requests" },
-        { kind: "contacts", id: "search" },
         ...[
           ...connections.flatMap((section) => section.users),
-          ...bgoContacts,
-          ...searchResults,
           ...pendingRows.flatMap((row) => (row.profile ? [row.profile] : [])),
-          ...sentRows.flatMap((row) => (row.profile ? [row.profile] : [])),
         ].map((user) => ({ kind: "contact" as const, id: user.id })),
       ]}
     >
@@ -391,51 +388,21 @@ export function Contacts() {
           aria-label={t`Contacts`}
           selectedKey={tab}
           onSelectionChange={(key) => {
-            setTab(String(key));
-            if (key === "connections" || key === "requests" || key === "search") readSection(key);
+            if (key === "connections" || key === "requests" || key === "search") setTab(key);
           }}
         >
           <div hidden={headerSearch.active}>
             <TabBar label={t`Contacts`}>
-              <TabTrigger
-                icon={UsersRound}
-                id="connections"
-                className="relative"
-                onPress={() => readSection("connections")}
-              >
+              <TabTrigger icon={UsersRound} id="connections">
                 {t`Connections`}
-                <ContactSectionBadge
-                  section="connections"
-                  userIds={connections
-                    .filter((row) => row.key !== "device")
-                    .flatMap((row) => row.users.map((user) => user.id))}
-                />
+                <NotificationTabBadge target={{ kind: "contacts", id: "connections" }} />
               </TabTrigger>
-              <TabTrigger
-                icon={UserRoundPlus}
-                id="requests"
-                className="relative"
-                onPress={() => readSection("requests")}
-              >
+              <TabTrigger icon={UserRoundPlus} id="requests">
                 {t`Requests`}
-                <ContactSectionBadge
-                  section="requests"
-                  userIds={[...pendingRows, ...sentRows].flatMap((row) =>
-                    row.profile ? [row.profile.id] : [],
-                  )}
-                />
+                <NotificationTabBadge target={{ kind: "contacts", id: "requests" }} />
               </TabTrigger>
-              <TabTrigger
-                icon={Search}
-                id="search"
-                className="relative"
-                onPress={() => readSection("search")}
-              >
+              <TabTrigger icon={Search} id="search">
                 {t`Search`}
-                <ContactSectionBadge
-                  section="search"
-                  userIds={[...bgoContacts, ...searchResults].map((user) => user.id)}
-                />
               </TabTrigger>
             </TabBar>
           </div>
@@ -578,12 +545,17 @@ export function Contacts() {
             <GroupedList style={{ overflow: "visible" }}>
               {pendingRows.map((row) =>
                 row.profile
-                  ? contactCard(row.profile, "incoming", {
-                      icon: Mail,
-                      label: t`Received`,
-                      description: t`Requests awaiting your reply.`,
-                      color: "accent",
-                    })
+                  ? contactCard(
+                      row.profile,
+                      "incoming",
+                      {
+                        icon: Mail,
+                        label: t`Received`,
+                        description: t`Requests awaiting your reply.`,
+                        color: "accent",
+                      },
+                      "requests",
+                    )
                   : null,
               )}
               {sentRows.map((row) =>
@@ -629,19 +601,18 @@ export function Contacts() {
               <p role="alert" className="text-sm text-danger">{t`Could not load contacts`}</p>
             ) : null}
             {!connectionPages.some((page) => page.isLoading || page.isError || page.hasNextPage) &&
-            connections.every(
-              (section) => section.key === "device" || section.users.length === 0,
-            ) ? (
+            connections.every((section) => section.users.length === 0) ? (
               <EmptyList
                 icon={<UsersRound className="size-7" />}
               >{t`No connections yet`}</EmptyList>
             ) : null}
             <GroupedList style={{ overflow: "visible" }}>
-              {connections
-                .filter((section) => section.key !== "device")
-                .flatMap((section) =>
-                  section.users.map((user) =>
-                    contactCard(user, undefined, {
+              {connections.flatMap((section) =>
+                section.users.map((user) =>
+                  contactCard(
+                    user,
+                    undefined,
+                    {
                       icon: connectionIcons[section.key],
                       label: connectionLabels[section.key],
                       description: connectionDescriptions[section.key],
@@ -653,9 +624,11 @@ export function Contacts() {
                           blocked: "danger",
                         } as const
                       )[section.key],
-                    }),
+                    },
+                    "connections",
                   ),
-                )}
+                ),
+              )}
             </GroupedList>
             <div ref={endRefs.connections} aria-hidden="true" />
             {connectionPages.some((page) => page.isFetchNextPageError) ? (
@@ -679,23 +652,5 @@ export function Contacts() {
         )}
       </div>
     </NotificationAttentionScope>
-  );
-}
-function ContactSectionBadge({
-  section,
-  userIds,
-}: {
-  section: "connections" | "requests" | "search";
-  userIds: readonly string[];
-}) {
-  const attention = useNotificationAttentionContext();
-  return (
-    <NotificationCountBadge
-      count={
-        attention?.get({ kind: "contacts", id: section })?.count ||
-        Number(userIds.some((id) => (attention?.get({ kind: "contact", id })?.count ?? 0) > 0))
-      }
-      corner
-    />
   );
 }

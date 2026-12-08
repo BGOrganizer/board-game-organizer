@@ -1,57 +1,86 @@
 # Notifications
 
-The global bell opens the inbox on Web and Mobile. The tables below list the notification types
-produced by the current features, the Lucide icon shown in the inbox, and where a tap goes. Push
-delivery follows the account's device/browser settings; the inbox remains available without push.
+The global bell and Notifications page show the same recipient-owned inbox on Web and Mobile.
+Push delivery follows the device or browser settings. Opening a linked screen leaves the notice
+unread. The inbox has actions to read one notice or all eligible notices.
 
-## Social and Groups
+## Contacts
 
-| Kind | Title in English / Italian | Trigger and recipient | Icon | Global bell destination |
+| Kind | Title in English / Italian | Icon | Link and unread indicator |
+| --- | --- | --- | --- |
+| `follow` | New follower / Nuovo follower | `UserRoundPlus` | Contacts → Connections, next to the new follower's name. |
+| `friend_request` | New friend request / Nuova richiesta di amicizia | `UserRoundPlus` | Contacts → Requests, next to the sender's name. |
+| `friend_request_accepted` | Friend request accepted / Richiesta di amicizia accettata | `UserRoundCheck` | Contacts → Connections, next to the person who accepted. A claimed Table invitation can also create this friendship. |
+
+These notices name the actor and mark the Contacts tab and the corresponding subtab.
+Reading one notice or all notices clears its indicators.
+
+## Groups and moderation
+
+| Kind | Title in English / Italian | Icon | Link from the inbox | Unread indicators |
 | --- | --- | --- | --- | --- |
-| `follow` | New follower / Nuovo follower | A user starts following someone. The followed user receives the notice. | `UserRoundPlus` | Contacts → Connections. |
-| `friend_request` | New friend request / Nuova richiesta di amicizia | A user sends a request. The recipient receives the notice. | `UserRoundPlus` | Contacts → Requests on Mobile; Contacts on Web. |
-| `friend_request_accepted` | Friend request accepted / Richiesta di amicizia accettata | The requester receives the acceptance. A Table invite claim that creates a friendship also notifies its sender. | `UserRoundCheck` | Contacts → Connections. |
-| `group_invitation` | New group invitation / Nuovo invito a un gruppo | A manager invites a user. The invitee receives the notice. | `UsersRound` | Group detail and its invitation action. |
-| `group_membership_requested` | Group membership requested / Richiesta di iscrizione al gruppo | Someone requests to join. Group managers receive the notice. | `UserRoundPlus` | Group detail. |
-| `group_membership_updated` | Group membership updated / Iscrizione al gruppo aggiornata | A membership decision or role change informs the affected member, managers, or both according to who performed the action. | `UserRoundCheck` | Group detail. An accepted membership with a member change point opens Members. |
-| `group_review_requested` | Group review requested / Gruppo da verificare | A public Group is submitted for moderation. Platform reviewers receive the notice. | `UsersRound` | Group moderation detail. |
-| `group_reviewed` | Group review completed / Verifica del gruppo completata | A platform reviewer approves or rejects a revision. Group managers receive the notice. | `UserRoundCheck` | Group detail. |
-| `group_banned` | Group exclusion / Esclusione dal gruppo | A manager excludes someone. The affected user receives the notice. | `CalendarX` | Group detail, subject to access. |
-| `group_ban_revoked` | Group exclusion revoked / Esclusione dal gruppo revocata | A manager revokes an exclusion. The affected user receives the notice. | `UserRoundCheck` | Group detail, subject to access. |
+| `group_invitation` | New group invitation / Nuovo invito a un gruppo | `UsersRound` | Group → Details | Groups tab, Group card, Details tab and invitation card. |
+| `group_membership_requested` | Group membership requested / Richiesta di iscrizione al gruppo | `UserRoundPlus` | Group → Members | Groups tab, Group card, Group bell, Members tab and requester row. |
+| `group_membership_accepted` | Group membership accepted / Iscrizione al gruppo accettata | `UserRoundCheck` | Group → Details | Groups tab, Group card, Details tab and Group bell. |
+| `group_membership_rejected` | Group membership rejected / Iscrizione al gruppo rifiutata | `UserRoundX` | Groups | Global inbox only. |
+| `group_review_requested` | Group review requested / Gruppo da verificare | `UsersRound` | Moderation → Group review | Moderation icon and Group card in the review queue. |
+| `group_review_approved`, `group_review_rejected` | Group review approved or rejected / Verifica del gruppo accettata o rifiutata | `ShieldCheck`, `ShieldX` | Group → Details | Groups tab, Group card, Details tab and Group bell. |
+| `group_banned` | Group exclusion / Esclusione dal gruppo | `CalendarX` | Groups | Groups tab and the Group card when the recipient can still see it. |
 
-The three Social messages name the actor and say they started following you, sent a friend request,
-or accepted your request. The Group invitation says who invited you and names the Group. Group and
-Event notices in the second catalog use the localized title and the message format `{actor}: {resource}`.
-The [social and group invitation copy](../apps/api/src/app/lib/notifications/notification-copy.ts) and
-the [group/event copy](../apps/api/src/app/lib/notifications/community-notifications.ts) contain the exact EN/IT strings.
+An invitation names the sender and Group. Membership requests and decisions name the actor and
+Group. Review requests identify the submitter. Review outcomes identify the Group. An exclusion
+includes its end date when it has one. The exact wording and icons live in the [localized
+copy](../apps/api/src/app/lib/notifications/community-notifications.ts), [invitation copy](../apps/api/src/app/lib/notifications/notification-copy.ts),
+[Web icon map](../apps/web/src/components/notifications/NotificationKindIcon.tsx) and
+[Mobile icon map](../apps/mobile/src/components/notifications/NotificationKindIcon.tsx).
 
-## Events and Tables
+Group bells can read the membership requests, accepted memberships and review outcomes they
+show. Accepting or declining an invitation reads the matching notice. Explicit inbox reads leave
+the invitation available to answer. A membership or moderation decision reads the acting user's
+notice about that request. Role and membership changes outside these decisions retain their
+existing delivery and routing.
 
-| Kind | Title in English / Italian | Trigger and recipient | Icon | Global bell destination |
+## Events
+
+| Kind | Title in English / Italian | Icon | Trigger and recipients | Link from the inbox |
 | --- | --- | --- | --- | --- |
-| `event_agreement_ready` | Event agreement reached / Accordo raggiunto per l'evento | The planning state becomes confirmable. Event managers receive the notice. | `CalendarCheck` | Event detail. |
-| `event_agreement_blocked` | Event planning needs attention / Pianificazione dell'evento da verificare | A distinct planning state blocks agreement. Event managers receive the notice. | `CalendarClock` | Event detail. |
-| `event_updated` | Event updated / Evento aggiornato | A manager changes the event or removes a table. The affected registered users receive the notice. | `CalendarClock` | Event detail or the Table that owns the first unread change point. |
-| `event_proposal_created` | New participant proposal / Nuova proposta di un partecipante | A participant proposes a date, place or game. Event managers receive the notice. | `CalendarPlus` | Event detail for dates and places; Table detail for games. |
-| `event_proposal_accepted` | Participant proposal accepted / Proposta del partecipante accettata | A manager accepts a proposal. Authors of the reviewed proposals receive the notice. | `CalendarCheck` | Event detail for dates and places; Table detail for games. |
-| `event_proposal_rejected` | Participant proposal rejected / Proposta del partecipante rifiutata | A manager rejects a proposal. Authors of the reviewed proposals receive the notice. | `CalendarX` | Event detail for dates and places; Table detail for games. |
-| `table_invitation` | Table invitation / Invito a un tavolo | A manager invites a player. The invitee receives the notice. | `CalendarPlus` | Table → Participants, at the associated invitation. |
-| `event_booking_confirmed` | Table booking confirmed / Prenotazione del tavolo confermata | The manager receives a voluntary join notice. The affected player receives it when a manager confirms their registration. | `CalendarCheck` | Table → Participants on Web; Table detail on Mobile when the notice carries no item target. |
-| `event_booking_removed` | Table booking cancelled / Prenotazione del tavolo annullata | Managers are notified when someone leaves. Players affected by a manager removal or a loss of access receive notice. | `CalendarX` | Table destination as above for table-scoped notices; Event detail for event-scoped notices. |
-| `event_replanning` | Event back in planning / Evento tornato in pianificazione | A manager reopens planning. Remaining accepted participants receive the notice. | `CalendarClock` | Event detail. |
-| `event_confirmed` | Event confirmed / Evento confermato | A manager confirms the event. Participants included in the agreement receive the notice. | `CalendarCheck` | Event detail. |
-| `event_terminated` | Event results registered / Risultati dell'evento registrati | A manager finalizes the event. Registered players in the frozen rosters receive the notice. | `Trophy` | Event detail. |
+| `event_agreement_ready` | Agreement reached / Accordo Raggiunto | `CalendarCheck` | Planning becomes confirmable, for Event managers. | Event detail |
+| `event_agreement_blocked` | Event needs review / Evento da verificare | `CalendarClock` | A distinct state blocks agreement, for Event managers. | Event detail |
+| `event_confirmed` | Event confirmed / Evento confermato | `CalendarCheck` | A manager confirms the Event. | Event detail |
+| `event_replanning` | Event in planning / Evento in pianificazione | `CalendarClock` | A manager reopens planning. | Event detail |
+| `event_terminated` | Event finished / Evento terminato | `Trophy` | A manager finalizes the Event. | Event detail |
+| `event_date_added`, `event_date_removed`, `event_date_updated` | Date/time added, removed or changed / Data e ora aggiunte, rimosse o modificate | `CalendarPlus`, `CalendarX`, `CalendarClock` | A date or time option changes. | Event → Details |
+| `event_location_added`, `event_location_removed`, `event_location_updated` | Place added, removed or changed / Luogo aggiunto, rimosso o modificato | `MapPin` | A place option changes. | Event → Details |
+| `event_planning_mode_changed`, `event_player_preference_changed` | Planning mode or player preference changed / Modalità o priorità modificata | `Settings2` | A manager changes the planning mode or player preference. | Event → Details |
+| `event_date_proposals_enabled`, `event_date_proposals_disabled`, `event_location_proposals_enabled`, `event_location_proposals_disabled` | Date/time or place proposals enabled or disabled / Proposte di data e ora o luogo abilitate o disabilitate | `CalendarPlus`, `CalendarX`, `MapPin` | A manager enables or disables participant proposals for that category. | Event → Details |
+| `event_table_added`, `event_table_removed` | Table added or removed / Tavolo aggiunto o rimosso | `Dice5` | A manager adds or removes a Table. | Event → Tables |
 
-## Dots, Alerts and reading
+Confirmation, reopening, completion and Event edits notify the Event managers, participating or
+waitlisted users, and demonstrators. The actor is excluded. These notices mark Events,
+the applicable Scheduled or Finished list, the visible Event card and its bell. List eligibility
+still applies to a waitlisted user after the Event ends. A date/time
+or place edit also marks Details and the corresponding existing option. A Table addition or
+removal marks Tables, with an additional dot on a newly added card. The Event bell and global
+inbox can read the notices.
 
-- The bell shows the inbox record. Dots also surface unread sources on the applicable main tab,
-  detail tab, and affected card or list row. For social notices, follows and accepted friendships
-  belong to Connections; incoming requests belong to Requests.
-- The detail-card bell opens Alerts for that group, event or table. An alert mirrors its inbox copy.
-  When multiple notices represent the same current alert, the detail uses the latest relevant one.
-  The inbox keeps the individual records. Older superseded duplicates are marked read according to their source.
-- A notice may point to several changes. The bell opens its first unread authorized change, with a
-  tab or item target where supported. A single point can clear its dot while other points stay unread.
-  Pending invitation decisions remain actionable until the recipient responds.
+## Other notices
 
-See the [attention contract](groups-events-tables.md#notification-attention), the [target resolver](../packages/shared/src/notifications/notificationDestination.ts), and the icon maps for [Web](../apps/web/src/components/notifications/NotificationKindIcon.tsx) and [Mobile](../apps/mobile/src/components/notifications/NotificationKindIcon.tsx).
+| Kind | Title in English / Italian | Icon | Link from the inbox |
+| --- | --- | --- | --- |
+| `event_updated` | Event updated / Evento aggiornato | `CalendarClock` | Event detail or the Table that owns the first unread change. |
+| `event_proposal_created` | New participant proposal / Nuova proposta di un partecipante | `CalendarPlus` | Event detail for dates and places, Table detail for games. |
+| `event_proposal_accepted` | Participant proposal accepted / Proposta del partecipante accettata | `CalendarCheck` | Event detail for dates and places, Table detail for games. |
+| `event_proposal_rejected` | Participant proposal rejected / Proposta del partecipante rifiutata | `CalendarX` | Event detail for dates and places, Table detail for games. |
+| `table_invitation` | Table invitation / Invito a un tavolo | `CalendarPlus` | Table → Participants, at the associated invitation. |
+| `event_booking_confirmed` | Table booking confirmed / Prenotazione del tavolo confermata | `CalendarCheck` | Table → Participants. |
+| `event_booking_removed` | Table booking cancelled / Prenotazione del tavolo annullata | `CalendarX` | Table → Participants or Event detail, according to the source. |
+
+The inbox retains active proposal and Table notices. It hides retired Group notices and replaced
+generic Event history before paging and counting. The original records remain stored. Source
+supersession marks older duplicates as read and keeps the latest relevant notice in the resource
+bell. Reading a notice with several items can clear one item while the others remain unread.
+Current clients request the detailed notice kinds and Table anchors. Older clients receive
+compatible inbox kinds with the same localized copy and retain global access to Table additions.
+
+See the [attention contract](groups-events-tables.md#notification-attention) and the shared
+[destination resolver](../packages/shared/src/notifications/notificationDestination.ts).

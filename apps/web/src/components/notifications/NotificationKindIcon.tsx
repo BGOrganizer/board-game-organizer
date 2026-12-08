@@ -4,18 +4,29 @@ import {
   CalendarClock,
   CalendarPlus,
   CalendarX,
+  Dice5,
   type LucideIcon,
+  MapPin,
+  Settings2,
+  ShieldCheck,
+  ShieldX,
   Trophy,
   UserRoundCheck,
   UserRoundPlus,
+  UserRoundX,
   UsersRound,
 } from "lucide-react";
 
 const icons: Record<NotificationKind, LucideIcon> = {
   group_membership_requested: UserRoundPlus,
   group_membership_updated: UserRoundCheck,
+  group_membership_accepted: UserRoundCheck,
+  group_membership_changed: UserRoundCheck,
+  group_membership_rejected: UserRoundX,
   group_review_requested: UsersRound,
   group_reviewed: UserRoundCheck,
+  group_review_approved: ShieldCheck,
+  group_review_rejected: ShieldX,
   group_banned: CalendarX,
   group_ban_revoked: UserRoundCheck,
   table_invitation: CalendarPlus,
@@ -31,6 +42,20 @@ const icons: Record<NotificationKind, LucideIcon> = {
   organization_reviewed: UsersRound,
   event_published: CalendarPlus,
   event_updated: CalendarClock,
+  event_date_added: CalendarPlus,
+  event_date_removed: CalendarX,
+  event_date_updated: CalendarClock,
+  event_location_added: MapPin,
+  event_location_removed: MapPin,
+  event_location_updated: MapPin,
+  event_planning_mode_changed: Settings2,
+  event_player_preference_changed: Settings2,
+  event_date_proposals_enabled: CalendarPlus,
+  event_date_proposals_disabled: CalendarX,
+  event_location_proposals_enabled: MapPin,
+  event_location_proposals_disabled: MapPin,
+  event_table_added: Dice5,
+  event_table_removed: Dice5,
   event_proposal_created: CalendarPlus,
   event_proposal_accepted: CalendarCheck,
   event_proposal_rejected: CalendarX,
@@ -62,6 +87,6 @@ export function NotificationKindIcon({
   kind: NotificationKind;
   className?: string;
 }) {
-  const Icon = icons[kind];
+  const Icon = icons[kind] ?? CalendarClock;
   return <Icon className={className} aria-hidden="true" />;
 }

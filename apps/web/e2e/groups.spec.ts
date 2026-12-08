@@ -114,10 +114,10 @@ test("group and match lifecycle notifications appear in inbox", async ({ page })
     return route.fulfill({ json: { success: true } });
   });
   await page.goto("/notifications");
-  for (const [, title, href] of titles)
+  for (const [kind, title, href] of titles)
     await expect(
       page.getByText(title, { exact: true }).locator("xpath=ancestor::a"),
-    ).toHaveAttribute("href", href);
+    ).toHaveAttribute("href", kind === "group_invitation" ? `${href}?tab=info` : href);
   await expect(
     page.getByText("Match finished", { exact: true }).locator("xpath=ancestor::a").locator("svg"),
   ).toHaveClass(/lucide-trophy/);

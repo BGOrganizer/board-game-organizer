@@ -65,7 +65,15 @@ import { EventTables } from "./EventTables";
 import { EventVoteButtons } from "./EventVoteButtons";
 import { EventVoteLegend } from "./EventVoteLegend";
 import { OptionVoteVoters } from "./OptionVoteVoters";
-export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup?: string }) {
+export function EventDetail({
+  eventId,
+  fromGroup,
+  initialTab = "details",
+}: {
+  eventId: string;
+  fromGroup?: string;
+  initialTab?: "details" | "participants" | "tables";
+}) {
   const { i18n } = useLingui();
   const t = useT(),
     titleForTable = useTableTitle(),
@@ -77,7 +85,7 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
     [confirm, setConfirm] = useState<"confirm" | "replan" | null>(null),
     [error, setError] = useState(false),
     event = communityAccessDenied(q.error) ? undefined : q.data;
-  const [requestedTab, setTab] = useState("details");
+  const [requestedTab, setTab] = useState<string>(initialTab);
   const transitionVersion = useRef<number | null>(null);
   const tab =
     (event?.sharedResultsOnly || event?.personalAccessOnly) && requestedTab === "participants"
@@ -254,7 +262,7 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
         ) : null}
       </View>
       <View style={{ gap: 8 }}>
-        <NotificationItem itemId={notificationItemId(event.id, "dates")}>
+        <NotificationItem itemId={notificationItemId(event.id, "dates")} indicator={false}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Typography className="font-semibold text-foreground">
               {event.groupType === "PUBLIC" ? t("Start Date and Time") : t("Dates and times")}
@@ -366,7 +374,7 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
           </GroupedList>
         </View>
       ) : null}
-      <NotificationItem itemId={notificationItemId(event.id, "locations")}>
+      <NotificationItem itemId={notificationItemId(event.id, "locations")} indicator={false}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <Typography className="font-semibold text-foreground">{t("Locations")}</Typography>
           {voteLocations ? (
@@ -497,10 +505,10 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
           : [
               { kind: "event", id: event.id },
               ...eventItemTargets(event),
-              ...(communityAccessDenied(tables.error) ? [] : tables.items).map((row) => ({
-                kind: "table" as const,
-                id: row.id,
-              })),
+              ...(communityAccessDenied(tables.error) ? [] : tables.items).flatMap((row) => [
+                { kind: "table" as const, id: row.id },
+                { kind: "item" as const, id: notificationItemId(event.id, "table", row.id) },
+              ]),
             ]
       }
     >

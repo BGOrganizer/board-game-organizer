@@ -52,6 +52,7 @@ export class NotificationChangesRepository {
       {
         $match: {
           ...attention.sourceMatches(owner),
+          kind: { $nin: ["group_invitation", "group_banned", "group_membership_rejected"] },
           _kind: { $ne: null },
           $or: [
             { "_items.0": { $exists: true } },
@@ -183,10 +184,37 @@ export class NotificationChangesRepository {
       .collection(COLLECTIONS.NOTIFICATIONS)
       .aggregate<{ counts: { _id: string; count: number }[]; rows: SourceRow[] }>(
         [
-          ...(await this.source(userId, query, asOf, {}, at)),
+          ...(await this.source(
+            userId,
+            query,
+            asOf,
+            query.tableLinks === "2" ? {} : { kind: { $ne: "event_table_added" } },
+            at,
+          )),
           {
             $facet: {
-              counts: [{ $group: { _id: "$_tab", count: { $sum: 1 } } }],
+              counts: [
+                {
+                  $match: {
+                    kind: {
+                      $nin: [
+                        "event_agreement_ready",
+                        "event_agreement_blocked",
+                        "event_confirmed",
+                        "event_replanning",
+                        "event_terminated",
+                        "event_planning_mode_changed",
+                        "event_player_preference_changed",
+                        "event_date_proposals_enabled",
+                        "event_date_proposals_disabled",
+                        "event_location_proposals_enabled",
+                        "event_location_proposals_disabled",
+                      ],
+                    },
+                  },
+                },
+                { $group: { _id: "$_tab", count: { $sum: 1 } } },
+              ],
               rows: [
                 ...(query.tab === "all" ? [] : [{ $match: { _tab: query.tab } }]),
                 ...after,

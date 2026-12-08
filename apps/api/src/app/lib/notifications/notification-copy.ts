@@ -170,6 +170,23 @@ export function localizedNotificationText(
 ) {
   if (!locale || !notification.copy)
     return { title: notification.title, description: notification.description };
+  if (notification.kind === "group_banned" && notification.copy.formatVersion === 2) {
+    const { actorName, resourceName, banUntil } = notification.copy;
+    const date = banUntil
+      ? new Intl.DateTimeFormat(locale, {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: "UTC",
+        }).format(new Date(banUntil))
+      : undefined;
+    return {
+      title: notificationCopy(notification.kind, locale, actorName, resourceName).title,
+      description:
+        locale === "it"
+          ? `Sei stato bannato dal gruppo “${resourceName ?? ""}”${date ? ` fino al ${date} UTC` : " a tempo indeterminato"}.`
+          : `You were banned from the group “${resourceName ?? ""}”${date ? ` until ${date} UTC` : " indefinitely"}.`,
+    };
+  }
   const { title, description } = notificationCopy(
     notification.kind,
     locale,

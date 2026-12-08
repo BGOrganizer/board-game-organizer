@@ -98,8 +98,8 @@ describe("NotificationBell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
     fireEvent.click(await screen.findByText("New friend request"));
-    expect(mocks.markRead).toHaveBeenCalledWith(notification.id);
-    expect(mocks.routerPush).toHaveBeenCalledWith("/contacts");
+    expect(mocks.markRead).not.toHaveBeenCalled();
+    expect(mocks.routerPush).toHaveBeenCalledWith("/contacts?tab=requests");
   });
 
   it("shows at most three notifications even with extra cached rows", async () => {

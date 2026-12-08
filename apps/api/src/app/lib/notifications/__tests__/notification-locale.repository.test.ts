@@ -2,6 +2,7 @@ import type { Notification } from "@board-game-organizer/schemas";
 import { ObjectId } from "mongodb";
 import { expect, it, vi } from "vitest";
 import { NotificationChangesRepository } from "../notification-changes.repository";
+import { notificationVisibilityFilter } from "../notification-visibility";
 import { NotificationsRepository } from "../notifications.repository";
 
 it("stores immutable copy inputs without exposing them through locale-specific inbox DTOs", async () => {
@@ -65,7 +66,9 @@ it("stores immutable copy inputs without exposing them through locale-specific i
     readAt: null,
     requiresResponse: false,
   });
-  expect(aggregate.mock.calls[0][0][0]).toEqual({ $match: { recipientUserId: "recipient" } });
+  expect(aggregate.mock.calls[0][0][0]).toEqual({
+    $match: { $and: [{ recipientUserId: "recipient" }, notificationVisibilityFilter()] },
+  });
   expect(saved[0].title).toBe("Table invitation");
   const changes = new NotificationChangesRepository(db as never);
   const scope = {

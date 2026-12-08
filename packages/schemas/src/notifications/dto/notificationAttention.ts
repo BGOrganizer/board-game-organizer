@@ -21,6 +21,9 @@ export const notificationAttentionTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("group"), id: z.uuid() }).strict(),
   z.object({ kind: z.literal("contact"), id: targetUserIdSchema }).strict(),
   z.object({ kind: z.literal("contacts"), id: z.enum(contactNotificationSections) }).strict(),
+  z
+    .object({ kind: z.literal("moderation"), id: z.union([z.literal("groups"), z.uuid()]) })
+    .strict(),
 ]);
 export type NotificationAttentionTarget = z.infer<typeof notificationAttentionTargetSchema>;
 export const notificationNavigationQuerySchema = z
@@ -57,7 +60,7 @@ export const notificationAttentionQuerySchema = notificationNavigationQuerySchem
 export const readNotificationAttentionSchema = z
   .object({
     target: notificationAttentionTargetSchema.refine(
-      (target) => !["contact", "event-list", "group-list"].includes(target.kind),
+      (target) => !["contact", "event-list", "group-list", "moderation"].includes(target.kind),
     ),
     through: z.iso.datetime({ precision: 3 }),
   })
@@ -79,6 +82,8 @@ export const notificationAttentionReferenceSchema = z
     target: notificationAttentionTargetSchema,
     eventId: z.uuid().optional(),
     groupId: z.uuid().optional(),
+    groupNavigation: z.boolean().optional(),
+    eventNavigation: z.boolean().optional(),
     section: z.enum(contactNotificationSections).optional(),
     tableIds: z.array(z.uuid()).max(20).optional(),
     /** Current History owners, distinct from readable Table containers. */

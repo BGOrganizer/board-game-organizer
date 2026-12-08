@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noThenProperty: MongoDB $switch requires literal then data fields, not Promise methods. */
+
 import type {
   NotificationAttentionCount,
   NotificationAttentionReference,
@@ -6,6 +7,7 @@ import type {
   NotificationAttentionTarget,
   ReadNotificationAttentionInput,
 } from "@board-game-organizer/schemas";
+import { EVENT_NAVIGATION_NOTIFICATION_KINDS } from "@board-game-organizer/schemas";
 import {
   attentionKey,
   emptyAttentionSummary,
@@ -27,6 +29,7 @@ import {
   ownerListTargets,
 } from "./notification-item-pipeline";
 import { notificationSupersessionPipeline } from "./notification-supersession";
+import { notificationVisibilityFilter } from "./notification-visibility";
 import { NotificationsRepository } from "./notifications.repository";
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -49,6 +52,7 @@ export class NotificationAttentionRepository {
   }
   private routing(userId: string, now: string, moderator: boolean, sourceAt = now): Document[] {
     return [
+      { $match: notificationVisibilityFilter() },
       ...notificationSupersessionPipeline(sourceAt),
       { $match: { readAt: { $exists: false } } },
       {
@@ -458,6 +462,29 @@ export class NotificationAttentionRepository {
         },
       },
       {
+        $set: {
+          _kind: {
+            $cond: [
+              { $eq: ["$kind", "group_membership_rejected"] },
+              null,
+              {
+                $cond: [
+                  { $eq: ["$kind", "group_review_requested"] },
+                  {
+                    $cond: [
+                      { $and: [moderator, { $ne: ["$_groupId", null] }] },
+                      "moderation",
+                      null,
+                    ],
+                  },
+                  "$_kind",
+                ],
+              },
+            ],
+          },
+        },
+      },
+      {
         $lookup: {
           from: COLLECTIONS.GROUP_MEMBERSHIPS,
           localField: "actorUserId",
@@ -578,6 +605,7 @@ export class NotificationAttentionRepository {
               as: "item",
               cond: {
                 $and: [
+                  { $ne: ["$_kind", "moderation"] },
                   { $eq: [{ $ifNull: ["$$item.readAt", null] }, null] },
                   { $lte: [{ $ifNull: ["$$item.changedAt", "$createdAt"] }, new Date(now)] },
                 ],
@@ -726,6 +754,10 @@ export class NotificationAttentionRepository {
   private matches(target: NotificationAttentionTarget): Document {
     if (target.kind === "event-list" || target.kind === "group-list")
       return { _lists: { $elemMatch: target } };
+    if (target.kind === "moderation")
+      return target.id === "groups"
+        ? { _kind: "moderation" }
+        : { _kind: "moderation", _idTarget: target.id };
     if (target.kind === "item")
       return {
         $or: [{ "_items.id": target.id }, { "_items.sectionId": target.id }],
@@ -766,8 +798,20 @@ export class NotificationAttentionRepository {
                 0,
               ],
             }),
-            events: sum({ $gt: [{ $size: mainEventLists("$_lists") }, 0] }),
-            groups: sum({ $gt: [{ $size: "$_ownerGroups" }, 0] }),
+            events: sum({
+              $or: [
+                { $gt: [{ $size: mainEventLists("$_lists") }, 0] },
+                {
+                  $and: [
+                    { $gt: [{ $size: "$_ownerEvents" }, 0] },
+                    { $in: ["$kind", [...EVENT_NAVIGATION_NOTIFICATION_KINDS]] },
+                  ],
+                },
+              ],
+            }),
+            groups: sum({
+              $or: [{ $gt: [{ $size: "$_ownerGroups" }, 0] }, { $eq: ["$kind", "group_banned"] }],
+            }),
             contacts: sum({ $eq: ["$_kind", "contact"] }),
             requests: sum({ $eq: ["$_section", "requests"] }),
             connections: sum({ $eq: ["$_section", "connections"] }),
@@ -1008,6 +1052,9 @@ export class NotificationAttentionRepository {
                 _items: { $size: 0 },
                 kind: {
                   $nin: [
+                    "group_invitation",
+                    "group_banned",
+                    "group_membership_rejected",
                     "group_membership_requested",
                     "group_review_requested",
                     "event_agreement_ready",

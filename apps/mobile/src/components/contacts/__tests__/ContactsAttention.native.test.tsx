@@ -3,7 +3,7 @@ import type {
   NotificationAttentionTarget,
 } from "@board-game-organizer/schemas";
 import { emptyAttentionSummary } from "@board-game-organizer/shared";
-import { screen, waitFor } from "@testing-library/react-native";
+import { act, screen, waitFor, within } from "@testing-library/react-native";
 import { expect, it, vi } from "vitest";
 import {
   contactsBoundary,
@@ -11,51 +11,48 @@ import {
   contactsReady,
   contactTab,
   fixtureJson,
+  relationship,
   renderContacts,
   socialWrites,
 } from "./contactsScreenFixture";
 
-const sections = ["connections", "requests", "search"] as const;
-type Section = (typeof sections)[number];
-it.each(sections)(
-  "acknowledges only the explicitly selected %s source without navigation or relationship consent",
+it.each(["connections", "requests", "search"] as const)(
+  "keeps %s navigation read-only and derives dots from the actual social source",
   async (section) => {
     contactsBoundary.parameter = section === "connections" ? "requests" : "connections";
-    const unread = new Set<Section>(sections);
-    const acknowledged: {
-      target: NotificationAttentionTarget;
-      through: string;
-    }[] = [];
+    relationship("followers");
+    relationship("pending");
+    const unread = { connections: true, requests: true };
+    const writes = vi.fn();
     const actualFetch = fetch;
     function snapshot(targets: NotificationAttentionTarget[]): NotificationAttentionSnapshot {
-      const sectionCounts = {
-        connections: Number(unread.has("connections")),
-        requests: Number(unread.has("requests")),
-        search: Number(unread.has("search")),
+      const sections = {
+        connections: Number(unread.connections),
+        requests: Number(unread.requests),
+        search: 0,
       };
       return {
-        asOf: acknowledged.length ? "2030-01-01T00:00:01.000Z" : "2030-01-01T00:00:00.000Z",
-        unreadCount: unread.size,
+        asOf: "2030-01-01T00:00:00.000Z",
+        unreadCount: sections.connections + sections.requests,
         summary: {
           ...emptyAttentionSummary(),
-          contacts: unread.size,
-          sections: sectionCounts,
+          contacts: sections.connections + sections.requests,
+          sections,
         },
         targets: targets.map((target) => {
-          const count = target.kind === "contacts" && unread.has(target.id as Section) ? 1 : 0;
+          const person = target.kind === "contact" && target.id === contactsFixture.target.id;
+          const count =
+            target.kind === "contacts"
+              ? sections[target.id as keyof typeof sections]
+              : person
+                ? sections.connections + sections.requests
+                : 0;
           return {
             target,
             count,
             direct: count,
             events: 0,
-            sections:
-              target.kind === "contacts"
-                ? {
-                    connections: target.id === "connections" ? count : 0,
-                    requests: target.id === "requests" ? count : 0,
-                    search: target.id === "search" ? count : 0,
-                  }
-                : { connections: 0, requests: 0, search: 0 },
+            sections: person ? sections : { connections: 0, requests: 0, search: 0 },
           };
         }),
       };
@@ -67,40 +64,57 @@ it.each(sections)(
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
         );
         if (url.pathname !== "/api/notifications/attention") return actualFetch(input, init);
-        if ((init?.method ?? "GET") === "GET") {
-          return fixtureJson(snapshot(JSON.parse(url.searchParams.get("targets") ?? "[]")));
+        if ((init?.method ?? "GET") !== "GET") {
+          writes(init?.method);
+          return fixtureJson({ error: "Navigation must not acknowledge notifications" }, 400);
         }
-        expect(init?.method).toBe("PATCH");
-        const body = JSON.parse(String(init?.body)) as {
-          target: NotificationAttentionTarget;
-          through: string;
-        };
-        expect(new Headers(init?.headers).get("authorization")).toBe(
-          "Bearer fixture-session-token",
-        );
-        expect(body.target).toEqual({ kind: "contacts", id: section });
-        expect(body.through).toBe("2030-01-01T00:00:00.000Z");
-        acknowledged.push(body);
-        unread.delete(section);
-        return fixtureJson({ snapshot: snapshot([body.target]), read: 1 });
+        const targets = JSON.parse(
+          url.searchParams.get("targets") ?? "[]",
+        ) as NotificationAttentionTarget[];
+        expect(targets).not.toContainEqual({ kind: "contacts", id: "search" });
+        return fixtureJson(snapshot(targets));
       }),
     );
     await renderContacts();
     await contactsReady();
-    await waitFor(() => expect(screen.getAllByLabelText("Needs attention")).toHaveLength(3));
-    expect(acknowledged).toEqual([]);
-    expect(socialWrites()).toEqual([]);
-    const routeConsumptions = contactsBoundary.setParams.mock.calls.length;
     await contactTab(section);
     expect(screen.getByTestId(`top-tab-${section}`)).toBeSelected();
-    await waitFor(() => expect(acknowledged).toHaveLength(1));
-    expect([...unread]).toEqual(sections.filter((candidate) => candidate !== section));
-    await waitFor(() => expect(screen.getAllByLabelText("Needs attention")).toHaveLength(2));
-    expect(contactsBoundary.setParams).toHaveBeenCalledTimes(routeConsumptions);
-    expect(contactsBoundary.push).not.toHaveBeenCalled();
-    expect(socialWrites()).toEqual([]);
+    for (const owner of ["connections", "requests"] as const) {
+      await waitFor(() =>
+        expect(
+          within(screen.getByTestId(`top-tab-${owner}`)).getByLabelText("Needs attention"),
+        ).toBeVisible(),
+      );
+    }
     expect(
-      contactsFixture.writes.filter((write) => write.path.includes("friend-requests")),
-    ).toEqual([]);
+      within(screen.getByTestId("top-tab-search")).queryByLabelText("Needs attention"),
+    ).toBeNull();
+    expect(writes).not.toHaveBeenCalled();
+    expect(socialWrites()).toEqual([]);
+
+    await contactTab("connections");
+    await waitFor(() =>
+      expect(screen.getAllByLabelText(/^(Needs attention|Unread updates)$/)).toHaveLength(3),
+    );
+    // The global read receipt can clear a follow while the same actor's friend request remains unread.
+    unread.connections = false;
+    await act(() =>
+      contactsFixture.client?.refetchQueries({ queryKey: ["notification-attention"] }),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByLabelText(/^(Needs attention|Unread updates)$/)).toHaveLength(1),
+    );
+    expect(
+      within(screen.getByTestId("top-tab-connections")).queryByLabelText("Needs attention"),
+    ).toBeNull();
+    expect(
+      within(screen.getByTestId("top-tab-requests")).getByLabelText("Needs attention"),
+    ).toBeVisible();
+    await contactTab("requests");
+    await waitFor(() =>
+      expect(screen.getAllByLabelText(/^(Needs attention|Unread updates)$/)).toHaveLength(2),
+    );
+    expect(writes).not.toHaveBeenCalled();
+    expect(socialWrites()).toEqual([]);
   },
 );

@@ -97,6 +97,26 @@ beforeEach(() => {
         writes.push(url.pathname);
         throw new Error(`Unexpected header mutation: ${init.method} ${url.pathname}`);
       }
+      if (url.pathname === "/api/notifications/attention") {
+        expect(JSON.parse(url.searchParams.get("targets") ?? "[]")).toEqual([
+          { kind: "moderation", id: "groups" },
+        ]);
+        reads.push(url.pathname);
+        return Response.json({
+          asOf: "2030-01-01T00:00:00.000Z",
+          unreadCount: 1,
+          summary: initialPage.attention,
+          targets: [
+            {
+              target: { kind: "moderation", id: "groups" },
+              count: 1,
+              direct: 1,
+              events: 0,
+              sections: initialPage.attention?.sections,
+            },
+          ],
+        });
+      }
       expect(url.pathname).toBe("/api/notifications");
       reads.push(url.pathname);
       return Response.json(initialPage);
@@ -209,6 +229,9 @@ it("reacts to authenticated role loss and logout without leaving moderation or p
     "/moderation",
   );
   const moderation = screen.getByRole("link", { name: "Group moderation" });
+  expect(await within(moderation).findByRole("img", { name: "Needs attention" })).toBeVisible();
+  expect(reads).toEqual(["/api/notifications/attention"]);
+  expect(writes).toEqual([]);
   const profile = screen.getByRole("link", { name: "Profile" });
   expect(
     moderation.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING,

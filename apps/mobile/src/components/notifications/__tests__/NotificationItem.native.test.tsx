@@ -89,12 +89,14 @@ async function fixture({
   withScroll = true,
   children = <Text>Target row</Text>,
   counted = false,
+  indicator = true,
 }: {
   active?: { current: boolean };
   itemId?: string;
   withScroll?: boolean;
   children?: ReactNode;
   counted?: boolean;
+  indicator?: boolean;
 } = {}) {
   const scroll = createRef<ScrollView>();
   client = new QueryClient({
@@ -106,7 +108,9 @@ async function fixture({
     <ListActivityContext value={active}>
       <ScrollTargetContext value={withScroll ? scroll : null}>
         <ScrollView ref={scroll} testID="notification-source-scroll">
-          <NotificationItem itemId={itemId}>{children}</NotificationItem>
+          <NotificationItem itemId={itemId} indicator={indicator}>
+            {children}
+          </NotificationItem>
         </ScrollView>
       </ScrollTargetContext>
     </ListActivityContext>
@@ -284,4 +288,14 @@ it("retries a visible attention read failure without acknowledging any notices",
   await waitFor(() => expect(screen.queryByText("Could not load notifications")).toBeNull());
   expect(screen.getByText("Source remains usable")).toBeVisible();
   expect(load).toHaveBeenCalledTimes(2);
+});
+
+it("preserves a requested section anchor without displaying a removed-option section dot", async () => {
+  const f = await fixture({ counted: true, indicator: false });
+  expect(screen.getByText("Target row")).toBeVisible();
+  expect(screen.queryByLabelText("Unread updates")).toBeNull();
+  await layout();
+  expect(measurements).toHaveLength(1);
+  await act(() => measurements[0](0, 120, 300, 48));
+  expect(f.scrollTo).toHaveBeenCalledWith({ y: 104, animated: false });
 });

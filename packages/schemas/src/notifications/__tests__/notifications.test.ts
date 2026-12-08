@@ -13,15 +13,18 @@ describe("notification DTO schemas", () => {
       notificationListQuerySchema.parse({
         limit: "50",
         cursor: "0123456789abcdef01234567",
+        kinds: "2",
         "x-vercel-protection-bypass": "token",
       }),
     ).toEqual({
       limit: 50,
       cursor: "0123456789abcdef01234567",
+      kinds: "2",
       "x-vercel-protection-bypass": "token",
     });
     expect(notificationListQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
     expect(notificationListQuerySchema.safeParse({ limit: 51 }).success).toBe(false);
+    expect(notificationListQuerySchema.safeParse({ kinds: "3" }).success).toBe(false);
     expect(notificationListQuerySchema.safeParse({ unexpected: true }).success).toBe(false);
   });
 

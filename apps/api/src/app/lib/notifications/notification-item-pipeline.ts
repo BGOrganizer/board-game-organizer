@@ -1,3 +1,4 @@
+import { EVENT_NAVIGATION_NOTIFICATION_KINDS } from "@board-game-organizer/schemas";
 import type { Document } from "mongodb";
 
 /** Decode only canonical resource identity, never notification text or cross-entity ancestry. */
@@ -179,7 +180,12 @@ export function itemFacet(id: string): { total: Document[]; effects: Document[] 
                 {
                   $and: [
                     lost("$_ownerEvents", "$_afterEvents"),
-                    { $gt: [{ $size: mainEventLists("$_lists") }, 0] },
+                    {
+                      $or: [
+                        { $gt: [{ $size: mainEventLists("$_lists") }, 0] },
+                        { $in: ["$kind", [...EVENT_NAVIGATION_NOTIFICATION_KINDS]] },
+                      ],
+                    },
                   ],
                 },
                 1,

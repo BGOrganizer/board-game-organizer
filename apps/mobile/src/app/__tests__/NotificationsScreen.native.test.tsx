@@ -208,22 +208,15 @@ it("shows a real read failure, keeps it distinct from empty and retries explicit
   expect(writes).toHaveLength(0);
 });
 
-it("reads an informational notice on explicit opening and routes through the actual destination helper", async () => {
+it("opens an informational social notice without reading it and uses its exact destination", async () => {
   rows = [notice(1)];
   await render(<Fixture />);
   await screen.findByText("Connection 1");
   expect(writes).toHaveLength(0);
   await userEvent.setup().press(inboxRow());
   expect(boundary.push).toHaveBeenCalledExactlyOnceWith("/contacts?tab=connections");
-  await waitFor(() =>
-    expect(writes).toEqual([
-      {
-        owner: "owner",
-        method: "PATCH",
-        path: `/api/notifications/${notice(1).id}`,
-      },
-    ]),
-  );
+  expect(writes).toHaveLength(0);
+  expect(rows[0].readAt).toBeNull();
 });
 
 it("does not turn opening a pending invitation into a response or generic read", async () => {
@@ -240,7 +233,7 @@ it("does not turn opening a pending invitation into a response or generic read",
   await render(<Fixture />);
   await screen.findByText("Group invitation");
   await press("Group invitation. Join our private group.");
-  expect(boundary.push).toHaveBeenCalledExactlyOnceWith(`/group/${groupId}`);
+  expect(boundary.push).toHaveBeenCalledExactlyOnceWith(`/group/${groupId}?tab=info`);
   expect(writes).toHaveLength(0);
 });
 

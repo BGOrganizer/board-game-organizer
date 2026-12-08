@@ -2,7 +2,11 @@ import { notificationItemId } from "@board-game-organizer/schemas";
 import { QueryClient } from "@tanstack/react-query";
 import { expect, it } from "vitest";
 import { notificationReadAliases } from "../notificationAttentionCache";
-import { notificationDestination, notificationWebHref } from "../notificationDestination";
+import {
+  notificationDestination,
+  notificationWebHref,
+  shouldReadOnNotificationOpen,
+} from "../notificationDestination";
 
 const eventId = "11111111-1111-4111-8111-111111111111",
   tableId = "22222222-2222-4222-8222-222222222222";
@@ -36,6 +40,36 @@ it("routes a precise Table invitation to Participants while preserving the exact
   expect(notificationWebHref(note)).toBe(
     `${href}?tab=participants&attention=${encodeURIComponent(point)}#attention-${encodeURIComponent(point)}`,
   );
+});
+it.each([
+  ["follow", "/contacts", "/contacts?tab=connections"],
+  ["friend_request", "/contacts", "/contacts?tab=requests"],
+  ["friend_request_accepted", "/contacts", "/contacts?tab=connections"],
+  ["group_invitation", `/groups/${eventId}`, `/groups/${eventId}?tab=info`],
+  ["group_membership_requested", `/groups/${eventId}`, `/groups/${eventId}?tab=members`],
+  ["group_membership_accepted", `/groups/${eventId}`, `/groups/${eventId}?tab=info`],
+  ["group_membership_rejected", `/groups/${eventId}`, "/groups"],
+  ["group_review_approved", `/groups/${eventId}`, `/groups/${eventId}?tab=info`],
+  ["group_review_rejected", `/groups/${eventId}`, `/groups/${eventId}?tab=info`],
+  ["group_review_requested", `/moderation/${eventId}`, `/moderation/${eventId}`],
+  ["group_banned", `/groups/${eventId}`, "/groups"],
+  ["event_confirmed", `/events/${eventId}`, `/events/${eventId}?tab=details`],
+  ["event_player_preference_changed", `/events/${eventId}`, `/events/${eventId}?tab=details`],
+  ["event_table_removed", `/events/${eventId}`, `/events/${eventId}?tab=tables`],
+] as const)("opens %s at the destination without reading it", (kind, href, destination) => {
+  expect(notificationWebHref({ kind, href })).toBe(destination);
+  expect(shouldReadOnNotificationOpen({ kind, href, attention: null })).toBe(false);
+});
+it("routes a table addition to the Event Tables tab and its exact card", () => {
+  const href = `/events/${eventId}`;
+  const itemId = notificationItemId(eventId, "table", tableId);
+  expect(
+    notificationDestination({
+      kind: "event_table_added",
+      href,
+      attentionItems: [{ id: itemId, revision: 1, readAt: null }],
+    }),
+  ).toEqual({ href, section: "tables", itemId });
 });
 it("serializes shared source notices from materialized changes caches, not later/other points or absent pages", () => {
   const client = new QueryClient(),

@@ -874,10 +874,10 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
   The obsolete presentation high-water store is removed;
   source change metadata, namespaced identities and acknowledgement cutoffs remain unchanged.
   All counts come from complete recipient-scoped aggregates, not loaded inbox pages.
-- Pending business decisions are separate from unread state. A recipient's actionable invitation
-  keeps its reply indicator until response. Actionable pending invitations stay visible in the
-  popover and unread: informational resource reads and generic mark-read/mark-all skip them; an outgoing Group request retains
-  its waiting clock, never an approval action. Group admins get an owner-only complete pending
+- Pending business decisions are separate from unread state. A pending Group invitation remains
+  actionable after an inbox read, and a response reads its matching notice. Pending Table
+  invitations retain their existing resource and inbox protection. An outgoing Group request
+  retains its waiting clock. Group admins get an owner-only complete pending
   REQUEST count excluding active bans; it drives a request-review glyph beside their status and
   on Members, never a numeric unread badge. Other viewers, including unrelated moderators, receive
   no request count. This is derived read metadata, not persisted Group state or a new permission.
@@ -892,20 +892,21 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
   to each actual owner. Top tabs also signal unread rows inside their authorized category, including
   off-page rows: Registered/Available, Private/Public/discoverable approved Groups, and a Group's
   actual Event cards. These navigation scopes do not make the Group card an owner, and Table-only
-  points do not highlight Event-list tabs. Overview combines only generic/direct information and its
+  points do not highlight Event-list tabs. An Event notice about a newly added Table highlights
+  that card in the Event's Tables tab and remains owned by the Event. Overview combines generic/direct information and its
   own precise points, never Members points. Tab scopes are count-only, not bulk-read targets; known
   read effects reconcile their active and inactive caches immediately and preserve unrelated scopes.
   Category dots survive an in-panel filter that hides an unread row. Retired/removed
   resources stay inbox history without disclosing inaccessible ancestry.
-- New Event edits persist structured, recipient-owned references to the actual changed dates,
-  locations, table games/settings, or removed-option sections. Item identities include resource
+- Event edits persist separate notices for Date/Time, Place, planning mode, player preference,
+  proposal settings and added or removed Tables. Item identities include resource
   kind, resource UUID, field and option: equal Group/Event/Table UUIDs cannot collide. Old generic
   notices remain generic; do not infer precise changes from translated descriptions.
-- Accepted Group memberships identify the real member and Members section. Members-tab and member-row
-  dots are passive and independent of pending request-review glyphs; no timer, observer, app-state or
-  focus transition reads them. Inbox/push links open Members. Source-proven historical actor
-  membership may identify an accepted member only when current membership and timing agree; otherwise
-  historical notices stay generic. Pending membership, discovery and moderation alone never grant
+- Group membership requests identify the requester and the Members section. Members-tab and member-row
+  dots are passive and independent of request-review controls. A membership approval links to Details.
+  A membership rejection stays in the global inbox. Moderation queue notices use their own header
+  and card counts. An exclusion can keep the Groups tab marked when that Group disappears from the
+  user's lists. Pending membership, discovery and moderation alone never grant
   member-point access. Departed/excluded members retarget to existing Group Overview, not missing rows;
   canonical item identity wins over stale historical section metadata.
 - Group/Event/Table detail cards expose one compact warning-colored bell popover at the right of their title
@@ -916,12 +917,13 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
   Rows remain source-paged and virtualized, and reentry reveals a bounded window of cached pages.
   A danger-soft CheckCheck action, matching the Notifications page, beside the popover title explicitly reads all informational changes
   from the captured resource snapshot, including unloaded pages. Item/vote controls retain passive
-  dots and no read buttons. Pending invitations remain displayed and unread until their guarded
-  response; this action grants no consent. The ordinary page/tab dot scopes remain independent.
+  dots. Pending Table invitations remain displayed and unread until their guarded response. This
+  action grants no consent. The ordinary page/tab dot scopes remain independent.
 - Source supersession preserves the complete inbox history while exposing older duplicates as read.
   Duplicates use recipient, actual notification kind and canonical point identity; different dates,
   options, members and owners remain independent. Generic history without proven point identity is
-  retained conservatively. Event-state notices share a family and are checked against the current
+  retained according to source visibility. Retired kinds are excluded before paging and counting
+  while their stored records are retained. Event-state notices share a family and are checked against the current
   Event status and persisted planning situation, so a superseded ready/blocked state is not shown as
   current. A newer already-read notice also supersedes older copies; deleting its inbox row does not
   resurrect them. Only superseded points are retired: other points of that row can stay unread.
@@ -945,15 +947,12 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
 - One notice affecting multiple points stays unread until all its points are acknowledged. Reading
   an entity's last point immediately clears its related container/navigation dot, even if another
   affected entity still has unread points. Unrelated points and the bell's single unread notice remain.
-  Explicit informational Mark as read/Mark all as read skip actionable pending invitations and never
-  vote, accept invitations or change domain state. Existing explicit confirmed deletion keeps its
+  Explicit informational Mark as read/Mark all as read skip actionable pending Table invitations.
+  These actions grant no consent and change no votes. Existing explicit confirmed deletion keeps its
   separate policy; pending invitation and missing-vote states remain independently visible.
-- Contacts has Connections / Requests / Search. Entering main Contacts reads nothing in bulk;
-  explicit inner selection reads only that subsection. Follows and accepted friendship notices
-  belong to Connections; incoming friend requests belong to Requests. Contact rows aggregate their
-  actor's unread social notices. Contact top tabs additionally reflect source-backed unread markers
-  on their eligible loaded rows, including discovery results and suggestions.
-  This display fallback does not change subsection read targets or consume another kind of notice.
+- Contacts has Connections / Requests / Search. Follows and accepted friendship notices belong to
+  Connections. Incoming friend requests belong to Requests. Their dots appear beside the affected
+  person and clear on explicit inbox reads. Opening the linked tab leaves the notice unread.
   Repeated existing follows emit no duplicate notice.
 - Counter batches contain at most 50 unique resource targets. Cache-only navigation observers reuse
   the bell watcher: no per-card notification polling or inbox scans. No notification visibility or

@@ -46,6 +46,18 @@ import { recordUserRoleMessages } from "@/lib/recordUserRoleMessages";
 import { useCommunityApi } from "@/lib/useCommunityApi";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
 import { GroupMemberActions } from "./GroupMemberActions";
+
+function groupMemberNotificationItem(groupId: string, person: GroupPersonResponse) {
+  const membership = person.membership;
+  if (
+    membership?.status === "ACCEPTED" ||
+    (membership?.status === "PENDING" && membership.kind === "REQUEST")
+  ) {
+    return notificationItemId(groupId, "member", person.userId);
+  }
+  return undefined;
+}
+
 export function GroupMembers({ group }: { group: GroupRecordResponse }) {
   const { t, i18n } = useLingui(),
     router = useRouter(),
@@ -72,12 +84,10 @@ export function GroupMembers({ group }: { group: GroupRecordResponse }) {
   return (
     <NotificationAttentionScope
       options={options}
-      targets={(denied ? [] : list.items)
-        .filter((person) => person.membership?.status === "ACCEPTED")
-        .map((person) => ({
-          kind: "item" as const,
-          id: notificationItemId(group.id, "member", person.userId),
-        }))}
+      targets={(denied ? [] : list.items).flatMap((person) => {
+        const id = groupMemberNotificationItem(group.id, person);
+        return id ? [{ kind: "item" as const, id }] : [];
+      })}
     >
       <section className="space-y-4" aria-label={t`Members`}>
         {isGroupManagerRole(group.role) ? (
@@ -135,11 +145,7 @@ export function GroupMembers({ group }: { group: GroupRecordResponse }) {
                 avatarUrl={person.avatarUrl}
                 secondary={membershipLabel}
                 titleAccessory={
-                  person.membership?.status === "ACCEPTED" ? (
-                    <NotificationItem
-                      itemId={notificationItemId(group.id, "member", person.userId)}
-                    />
-                  ) : null
+                  <NotificationItem itemId={groupMemberNotificationItem(group.id, person)} />
                 }
                 badge={
                   !person.optimisticInvited && !person.ban ? (

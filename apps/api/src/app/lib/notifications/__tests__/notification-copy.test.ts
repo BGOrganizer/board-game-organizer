@@ -1,4 +1,8 @@
-import { COMMUNITY_NOTIFICATION_KINDS, type Notification } from "@board-game-organizer/schemas";
+import {
+  COMMUNITY_NOTIFICATION_KINDS,
+  EVENT_NAVIGATION_NOTIFICATION_KINDS,
+  type Notification,
+} from "@board-game-organizer/schemas";
 import { describe, expect, it } from "vitest";
 import { localizedNotificationText, notificationCopy } from "../notification-copy";
 
@@ -10,19 +14,44 @@ const base = {
 } satisfies Pick<Notification, "kind" | "title" | "description" | "copy">;
 
 describe("notification language", () => {
+  const typed = new Set<Notification["kind"]>([
+    "group_membership_requested",
+    "group_membership_accepted",
+    "group_membership_rejected",
+    "group_review_requested",
+    "group_review_approved",
+    "group_review_rejected",
+    ...EVENT_NAVIGATION_NOTIFICATION_KINDS,
+  ]);
   it.each(COMMUNITY_NOTIFICATION_KINDS)(
     "keeps both translations and frozen resource identity for %s",
     (kind) => {
       for (const locale of ["en", "it"] as const) {
         const copy = notificationCopy(kind, locale, "Actor", "Original event");
         expect(copy.title.length).toBeGreaterThan(0);
-        expect(copy.description).toBe("Actor: Original event");
+        if (typed.has(kind)) {
+          expect(copy.description).toContain("Original event");
+          expect(copy.description).not.toBe("Actor: Original event");
+        } else expect(copy.description).toBe("Actor: Original event");
         expect(copy.href).toBe(
           kind.startsWith("group_") || kind.startsWith("organization_") ? "/groups" : "/events",
         );
       }
     },
   );
+  it.each([
+    ["event_agreement_ready", "Accordo Raggiunto", "È stato raggiunto l'accordo"],
+    ["event_agreement_blocked", "Evento da verificare", "Controlla la pianificazione"],
+    ["event_replanning", "Evento in pianificazione", "è stato riportato in fase di pianificazione"],
+    ["event_terminated", "Evento terminato", "è terminato"],
+    ["group_review_approved", "Verifica del gruppo accettata", "è stata accettata"],
+    ["group_review_rejected", "Verifica del gruppo rifiutata", "è stata rifiutata"],
+  ] as const)("uses the specified title and Italian message for %s", (kind, title, text) => {
+    const copy = notificationCopy(kind, "it", "Marco", "Serata $&");
+    expect(copy.title).toBe(title);
+    expect(copy.description).toContain(text);
+    expect(copy.description).toContain("Serata $&");
+  });
   it("localizes new followers without changing their Contacts destination", () => {
     expect(notificationCopy("follow", "en", "Actor")).toEqual({
       title: "New follower",
@@ -64,5 +93,29 @@ describe("notification language", () => {
       title: base.title,
       description: base.description,
     });
+  });
+  it("keeps captured exclusion deadlines localized and never guesses a legacy duration", () => {
+    const notice = {
+      ...base,
+      kind: "group_banned" as const,
+      copy: {
+        actorName: "Moderator",
+        resourceName: "Club",
+        formatVersion: 2 as const,
+        banUntil: "2030-01-02T12:00:00.000Z",
+      },
+    };
+    expect(localizedNotificationText(notice, "en").description).toContain("until Jan 2, 2030");
+    expect(localizedNotificationText(notice, "it").description).toContain("fino al 2 gen 2030");
+    expect(
+      localizedNotificationText({ ...notice, copy: { ...notice.copy, banUntil: undefined } }, "en")
+        .description,
+    ).toContain("indefinitely");
+    expect(
+      localizedNotificationText(
+        { ...notice, copy: { actorName: "Moderator", resourceName: "Club" } },
+        "en",
+      ).description,
+    ).toBe("Moderator: Club");
   });
 });

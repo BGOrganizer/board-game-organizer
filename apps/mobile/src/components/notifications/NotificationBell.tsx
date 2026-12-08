@@ -21,6 +21,7 @@ import { AppState, Linking, Pressable, View } from "react-native";
 import { HEADER_ICON_SIZE, headerButtonProps } from "@/components/common/layout/headerStyles";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { NotificationCountBadge } from "@/components/common/ui/NotificationCountBadge";
+import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 import { NotificationKindIcon } from "@/components/notifications/NotificationKindIcon";
 import { useT } from "@/lib/i18n";
 import {
@@ -266,7 +267,7 @@ export const NotificationBell = memo(function NotificationBell() {
                     <Typography className="text-sm font-medium" style={{ flexShrink: 1 }}>
                       {notification.title}
                     </Typography>
-                    {!notification.readAt && <View className="h-2 w-2 rounded-full bg-accent" />}
+                    <NotificationUnreadDot active={!notification.readAt} />
                   </View>
                   <Typography className="text-xs text-muted" numberOfLines={2}>
                     {notification.description}

@@ -1,13 +1,48 @@
 import type { ObjectId } from "mongodb";
 import type { NotificationItem } from "../notificationItems";
 
-export const COMMUNITY_NOTIFICATION_KINDS = [
-  "group_membership_requested",
+export const RETIRED_NOTIFICATION_KINDS = [
   "group_membership_updated",
-  "group_review_requested",
   "group_reviewed",
-  "group_banned",
   "group_ban_revoked",
+] as const;
+
+export const EVENT_EDIT_NOTIFICATION_KINDS = [
+  "event_date_added",
+  "event_date_removed",
+  "event_date_updated",
+  "event_location_added",
+  "event_location_removed",
+  "event_location_updated",
+  "event_planning_mode_changed",
+  "event_player_preference_changed",
+  "event_date_proposals_enabled",
+  "event_date_proposals_disabled",
+  "event_location_proposals_enabled",
+  "event_location_proposals_disabled",
+  "event_table_added",
+  "event_table_removed",
+] as const;
+
+export const EVENT_NAVIGATION_NOTIFICATION_KINDS = [
+  "event_agreement_ready",
+  "event_agreement_blocked",
+  "event_confirmed",
+  "event_replanning",
+  "event_terminated",
+  ...EVENT_EDIT_NOTIFICATION_KINDS,
+] as const;
+
+export const COMMUNITY_NOTIFICATION_KINDS = [
+  ...RETIRED_NOTIFICATION_KINDS,
+  "group_membership_requested",
+  "group_membership_accepted",
+  "group_membership_rejected",
+  "group_membership_changed",
+  "group_review_requested",
+  "group_review_approved",
+  "group_review_rejected",
+  "group_banned",
   "table_invitation",
   "event_agreement_ready",
   "event_agreement_blocked",
@@ -21,6 +56,7 @@ export const COMMUNITY_NOTIFICATION_KINDS = [
   "organization_reviewed",
   "event_published",
   "event_updated",
+  ...EVENT_EDIT_NOTIFICATION_KINDS,
   "event_proposal_created",
   "event_proposal_accepted",
   "event_proposal_rejected",
@@ -62,7 +98,7 @@ export interface Notification {
   title: string;
   description: string;
   /** Immutable formatting inputs for per-device delivery; absent on historical records. */
-  copy?: { actorName: string; resourceName?: string };
+  copy?: { actorName: string; resourceName?: string; formatVersion?: 2; banUntil?: string };
   href: string;
   readAt?: Date;
   /** Recipient-owned partial acknowledgements; notification is read only when all items are read. */

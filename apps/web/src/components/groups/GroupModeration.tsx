@@ -32,7 +32,7 @@ export function GroupModeration() {
     <NotificationAttentionScope
       options={o}
       targets={(communityAccessDenied(q.error) ? [] : q.items).map((row) => ({
-        kind: "group",
+        kind: "moderation",
         id: row.id,
       }))}
     >
@@ -54,7 +54,12 @@ export function GroupModeration() {
           onToggle={f.toggle}
         />
         {(communityAccessDenied(q.error) ? [] : q.items).map((row) => (
-          <GroupCard key={row.id} group={row} href={`/moderation/${row.id}`} />
+          <GroupCard
+            key={row.id}
+            group={row}
+            href={`/moderation/${row.id}`}
+            attentionTarget={{ kind: "moderation", id: row.id }}
+          />
         ))}
         {q.isPending ? (
           <div className="space-y-3">

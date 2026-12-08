@@ -139,6 +139,21 @@ describe("notification operation projection", () => {
     );
     expect(notificationReadProtected({ kind: "follow" })).toBe(false);
   });
+  it("reads a Group invitation while preserving its still-pending decision", () => {
+    const invitation = {
+      id: "one",
+      readAt: null,
+      kind: "group_invitation",
+      requiresResponse: true,
+    };
+    const source = page([invitation]);
+    for (const id of ["one", undefined]) {
+      expect(apply("read", id, true, source).pages[0].notifications).toEqual([
+        { ...invitation, readAt: "pending-time" },
+      ]);
+    }
+    expect(notificationReadProtected({ kind: "group_invitation" })).toBe(false);
+  });
   it("does not create missing inbox data or negative counts", () => {
     expect(optimisticNotificationData(undefined, "read", "one", at, false)).toBeUndefined();
     expect(apply("delete", "unloaded", true, page([], 0)).pages[0].unreadCount).toBe(0);

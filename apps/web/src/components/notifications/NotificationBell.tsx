@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { HEADER_ICON_CLASS, headerButtonProps } from "@/components/common/layout/headerStyles";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { NotificationCountBadge } from "@/components/common/ui/NotificationCountBadge";
+import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 import { NotificationKindIcon } from "@/components/notifications/NotificationKindIcon";
 import { getWebPushToken, isWebPushConfigured } from "@/lib/notifications/webPush";
 
@@ -179,9 +180,7 @@ export function NotificationBell() {
                     className="size-4 shrink-0 text-muted"
                   />
                   <span className="truncate text-sm font-medium">{notification.title}</span>
-                  {!notification.readAt && (
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-                  )}
+                  <NotificationUnreadDot active={!notification.readAt} />
                 </span>
                 <span className="line-clamp-2 text-xs text-muted">{notification.description}</span>
                 <span className="text-[11px] text-muted">

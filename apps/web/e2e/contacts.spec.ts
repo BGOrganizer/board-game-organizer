@@ -175,10 +175,18 @@ test("contacts: friend lifecycle, follow/unfollow, block/unblock", async ({ page
   await signIn(targetPage, E2E_EMAIL_2);
   await targetPage.goto("/contacts");
   await targetPage.getByRole("button", { name: "Notifications" }).click();
-  await expect(targetPage.getByText("New friend request").first()).toBeVisible({
-    timeout: 30_000,
-  });
-  await targetPage.getByText("View all notifications").click();
+  const incomingNotice = targetPage.getByRole("menuitem", { name: /New friend request/ }).first();
+  await expect(incomingNotice).toBeVisible({ timeout: 30_000 });
+  await incomingNotice.click();
+  await expect(targetPage).toHaveURL(/\/contacts\?tab=requests$/);
+  const requests = targetPage.getByRole("tab", { name: /Requests/ });
+  const received = targetPage.getByRole("listitem").filter({ hasText: "E2E Test" });
+  await expect(requests).toHaveAttribute("aria-selected", "true");
+  await expect(requests.getByRole("img", { name: "Needs attention" })).toBeVisible();
+  await expect(received.getByRole("img", { name: "Unread updates" })).toBeVisible();
+
+  await targetPage.getByRole("button", { name: "Notifications" }).click();
+  await targetPage.getByRole("menuitem", { name: "View all notifications" }).click();
   await expect(targetPage).toHaveURL(/\/notifications$/);
   await expect(targetPage.getByRole("heading", { name: "Notifications" })).toBeVisible();
   const markNotificationRead = targetPage.waitForResponse(
@@ -186,11 +194,13 @@ test("contacts: friend lifecycle, follow/unfollow, block/unblock", async ({ page
       response.request().method() === "PATCH" &&
       /\/api\/notifications\/[a-f\d]{24}/i.test(response.url()),
   );
-  await targetPage.getByText("New friend request").first().click();
+  const notificationRow = targetPage.getByRole("article").filter({ hasText: "New friend request" });
+  await notificationRow.first().getByRole("button", { name: "Mark as read" }).click();
   expect((await markNotificationRead).ok()).toBe(true);
-  await targetPage.getByRole("tab", { name: "Requests" }).click();
-  const received = targetPage.getByRole("listitem").filter({ hasText: "E2E Test" });
+  await notificationRow.first().getByRole("link").click();
+  await expect(requests).toHaveAttribute("aria-selected", "true");
   await expect(received.getByRole("img", { name: "Received" })).toBeVisible({ timeout: 30_000 });
+  await expect(received.getByRole("img", { name: "Unread updates" })).toHaveCount(0);
   await received.getByRole("button", { name: "Actions" }).click();
   await targetPage.getByRole("menuitem", { name: "Decline friend request" }).click();
   const declineResponse = targetPage.waitForResponse(

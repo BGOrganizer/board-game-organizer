@@ -14,6 +14,7 @@ export const notificationListQuerySchema = notificationNavigationQuerySchema
     limit: z.coerce.number().int().min(1).max(50).default(5),
     cursor: notificationIdSchema.optional(),
     locale: z.enum(["en", "it"]).optional(),
+    kinds: z.literal("2").optional(),
     "x-vercel-protection-bypass": z.string().trim().min(1).max(512).optional(),
   })
   .strict();

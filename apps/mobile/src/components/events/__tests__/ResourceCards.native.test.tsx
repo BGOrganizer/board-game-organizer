@@ -1,15 +1,16 @@
-import type {
-  NotificationAttentionSnapshot,
-  NotificationAttentionTarget,
+import {
+  type NotificationAttentionSnapshot,
+  type NotificationAttentionTarget,
+  notificationItemId,
 } from "@board-game-organizer/schemas";
 import {
   NotificationAttentionProvider,
   notificationAttentionQuery,
 } from "@board-game-organizer/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import { createContext, Profiler, type ReactNode, useContext, useMemo } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { Uniwind } from "uniwind";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GroupCard } from "@/components/groups/GroupCard";
@@ -269,4 +270,105 @@ it("updates an already open table role explanation when the actual session conte
   await view.rerender(<f.Harness rows={rows} userId="another-user" />);
   expect(screen.queryByText("Demonstrator")).toBeNull();
   expect(screen.getByText("You are not registered.")).toBeVisible();
+});
+
+it("isolates reviewer queue dots from the same ordinary Group card", async () => {
+  const f = fixture("group");
+  const group = f.records[0] as typeof groupRecord;
+  const target = { kind: "moderation" as const, id: group.id };
+  const key = notificationAttentionQuery(f.options, [target]).queryKey;
+  const snapshot = (count: number): NotificationAttentionSnapshot => ({
+    ...f.snapshot(),
+    targets: [
+      {
+        target,
+        count,
+        direct: count,
+        events: 0,
+        sections: { connections: 0, requests: 0, search: 0 },
+      },
+    ],
+  });
+  f.client.setQueryData(key, snapshot(1));
+  await render(
+    <f.Harness>
+      <NotificationAttentionProvider options={f.options} targets={[target]}>
+        <View testID="regular-group">
+          <GroupCard group={group} />
+        </View>
+        <View testID="review-group">
+          <GroupCard group={group} href={`/moderation/${group.id}`} attentionTarget={target} />
+        </View>
+      </NotificationAttentionProvider>
+    </f.Harness>,
+  );
+  expect(within(screen.getByTestId("regular-group")).queryByLabelText("Unread updates")).toBeNull();
+  expect(
+    within(screen.getByTestId("review-group")).getAllByLabelText("Unread updates").length,
+  ).toBeGreaterThan(0);
+  await userEvent
+    .setup()
+    .press(
+      within(screen.getByTestId("review-group")).getByRole("button", { name: /^Open group:/ }),
+    );
+  expect(navigation.push).toHaveBeenCalledWith(`/moderation/${group.id}`);
+  await act(() => f.client.setQueryData(key, snapshot(0)));
+  await waitFor(() =>
+    expect(
+      within(screen.getByTestId("review-group")).queryByLabelText("Unread updates"),
+    ).toBeNull(),
+  );
+});
+
+it("shows Event-owned Table additions only in that Event list and preserves unrelated Table attention", async () => {
+  const f = fixture("table");
+  const table = f.records[0] as typeof plannedTable;
+  const target = {
+    kind: "item" as const,
+    id: notificationItemId(table.eventId, "table", table.id),
+  };
+  const key = notificationAttentionQuery(f.options, [target]).queryKey;
+  const snapshot = (count: number): NotificationAttentionSnapshot => ({
+    ...f.snapshot(),
+    targets: [
+      {
+        target,
+        count,
+        direct: count,
+        events: 0,
+        sections: { connections: 0, requests: 0, search: 0 },
+      },
+    ],
+  });
+  f.client.setQueryData(key, snapshot(1));
+  await render(
+    <f.Harness>
+      <NotificationAttentionProvider options={f.options} targets={[target]}>
+        <View testID="event-table">
+          <EventTableCard table={table} context="event" />
+        </View>
+        <View testID="history-table">
+          <EventTableCard table={table} context="personal" />
+        </View>
+      </NotificationAttentionProvider>
+    </f.Harness>,
+  );
+  expect(
+    within(screen.getByTestId("event-table")).getAllByLabelText("Unread updates").length,
+  ).toBeGreaterThan(0);
+  expect(within(screen.getByTestId("history-table")).queryByLabelText("Unread updates")).toBeNull();
+  await act(() => {
+    f.client.setQueryData(f.queryKey, f.snapshot(1));
+    f.client.setQueryData(key, snapshot(0));
+  });
+  await waitFor(() =>
+    expect(
+      within(screen.getByTestId("history-table")).getAllByLabelText("Unread updates").length,
+    ).toBeGreaterThan(0),
+  );
+  expect(
+    within(screen.getByTestId("event-table")).getAllByLabelText("Unread updates").length,
+  ).toBeGreaterThan(0);
+  await act(() => f.client.setQueryData(f.queryKey, f.snapshot(0)));
+  await waitFor(() => expect(screen.queryByLabelText("Unread updates")).toBeNull());
 });

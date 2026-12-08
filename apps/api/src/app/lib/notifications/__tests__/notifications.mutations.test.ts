@@ -2,6 +2,7 @@ import { type Notification, notificationItemId } from "@board-game-organizer/sch
 import { type ClientSession, type Db, type Document, ObjectId } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COLLECTIONS } from "../../db";
+import { notificationVisibilityFilter } from "../notification-visibility";
 import { NotificationsRepository } from "../notifications.repository";
 
 const now = new Date("2026-11-18T12:00:00.000Z");
@@ -156,6 +157,7 @@ describe("NotificationsRepository actual source mutations", () => {
         .mock.calls[0];
       expect(options).toEqual({ session });
       expect(filter).toEqual({
+        $and: [notificationVisibilityFilter()],
         recipientUserId: "user_owner",
         ...(!decision
           ? {
@@ -289,7 +291,7 @@ describe("NotificationsRepository actual source mutations", () => {
     ]);
   });
 
-  it.each(["missing", "group_invitation", "table_invitation"] as const)(
+  it.each(["missing", "table_invitation"] as const)(
     "protects %s notices from informational markRead without granting consent",
     async (kind) => {
       const session = {} as ClientSession;
@@ -301,8 +303,7 @@ describe("NotificationsRepository actual source mutations", () => {
           : {
               ...note,
               kind,
-              href:
-                kind === "group_invitation" ? `/groups/${id}` : `/events/${id}/tables/${otherId}`,
+              href: `/events/${id}/tables/${otherId}`,
             },
       );
       fixture
@@ -315,7 +316,12 @@ describe("NotificationsRepository actual source mutations", () => {
         modifiedCount: 0,
       });
       expect(notifications.findOne).toHaveBeenCalledExactlyOnceWith(
-        { _id: objectId, recipientUserId: "user_owner", readAt: { $exists: false } },
+        {
+          $and: [
+            { _id: objectId, recipientUserId: "user_owner", readAt: { $exists: false } },
+            notificationVisibilityFilter(),
+          ],
+        },
         { session },
       );
       expect(notifications.updateOne).not.toHaveBeenCalled();
@@ -357,8 +363,8 @@ describe("NotificationsRepository actual source mutations", () => {
     const invite = {
       ...note,
       _id: new ObjectId(),
-      kind: "group_invitation",
-      href: `/groups/${id}`,
+      kind: "table_invitation",
+      href: `/events/${id}/tables/${otherId}`,
     };
     const missing = { ...note, _id: new ObjectId() };
     notifications.findRows.push([note, invite, missing]);
@@ -367,15 +373,20 @@ describe("NotificationsRepository actual source mutations", () => {
       .mockResolvedValueOnce(invite)
       .mockResolvedValueOnce(null);
     fixture
-      .collection(COLLECTIONS.GROUP_MEMBERSHIPS)
+      .collection(COLLECTIONS.TABLE_REGISTRATIONS)
       .findOne.mockResolvedValueOnce({ status: "PENDING" });
     await expect(fixture.repo.markAllRead("user_owner")).resolves.toEqual({ modifiedCount: 1 });
     expect(notifications.find).toHaveBeenCalledExactlyOnceWith(
-      { recipientUserId: "user_owner", readAt: { $exists: false } },
+      {
+        $and: [
+          { recipientUserId: "user_owner", readAt: { $exists: false } },
+          notificationVisibilityFilter(),
+        ],
+      },
       { session },
     );
     expect(notifications.cursors[0].batchSize).toHaveBeenCalledExactlyOnceWith(100);
-    expect(notifications.findOne.mock.calls.map(([filter]) => filter._id)).toEqual([
+    expect(notifications.findOne.mock.calls.map(([filter]) => filter.$and[0]._id)).toEqual([
       note._id,
       invite._id,
       missing._id,
