@@ -2120,7 +2120,7 @@ describe("source-paged entity notification attention", () => {
       .updateOne({ id: eventId }, { $set: { adminUserId: ACTOR } });
     expect((await repository.snapshot(ACTOR, targets)).snapshot.summary.events).toBe(1);
   });
-  it("keeps public review attention contextual and rolls scoped reads back atomically", async () => {
+  it("keeps public review attention contextual and rolls explicit inbox reads back atomically", async () => {
     await seedAttentionResources();
     await db
       .collection(COLLECTIONS.GROUPS)
@@ -2136,16 +2136,24 @@ describe("source-paged entity notification attention", () => {
       .insertOne(note("group_review_requested", `/moderation/${groupId}`));
     const before = await new NotificationAttentionRepository(db).snapshot(
       ACTOR,
-      [targets[2]],
+      [targets[2], { kind: "moderation", id: "groups" }, { kind: "moderation", id: groupId }],
       [String(inserted.insertedId)],
     );
-    expect(before.snapshot.targets[0].count).toBe(1);
-    expect(before.references.get(String(inserted.insertedId))?.target).toEqual(targets[2]);
-    const selected = await captureDisplayedInformation(new NotificationChangesRepository(db), {
-      kind: "group",
+    expect(before.snapshot.targets.map((row) => row.count)).toEqual([0, 1, 1]);
+    expect(before.references.get(String(inserted.insertedId))?.target).toEqual({
+      kind: "moderation",
       id: groupId,
-      tab: "details",
     });
+    expect(
+      (
+        await new NotificationChangesRepository(db).list(ACTOR, {
+          kind: "group",
+          id: groupId,
+          tab: "details",
+          limit: 8,
+        })
+      ).changes,
+    ).toEqual([]);
     const session = client.startSession();
     try {
       await expect(
@@ -2158,8 +2166,17 @@ describe("source-paged entity notification attention", () => {
               })
             ).updated,
           ).toBe(0);
-          const result = await new NotificationChangesRepository(db, session).read(ACTOR, selected);
-          expect(result.updated).toBe(1);
+          const notifications = new NotificationsRepository(db, session);
+          const id = inserted.insertedId.toHexString();
+          expect((await notifications.markRead(TARGET, id)).modifiedCount).toBe(0);
+          expect((await notifications.markRead(ACTOR, id)).modifiedCount).toBe(1);
+          expect(
+            (
+              await new NotificationAttentionRepository(db, session).snapshot(ACTOR, [
+                { kind: "moderation", id: groupId },
+              ])
+            ).snapshot.targets[0].count,
+          ).toBe(0);
           throw new Error("Scoped rollback");
         }),
       ).rejects.toThrow("Scoped rollback");

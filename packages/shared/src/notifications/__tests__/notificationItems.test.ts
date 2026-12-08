@@ -151,7 +151,7 @@ it("emits separate event edit notices and preserves exact table, date and locati
   eventPoint("event_location_added", notificationItemId(id, "location", other));
   eventPoint("event_table_added", notificationItemId(id, "table", id));
   expect(notices.event_table_added).toMatchObject([
-    { sectionId: notificationItemId(id, "tables"), tableIds: [id] },
+    { sectionId: notificationItemId(id, "tables"), groupId: other, tableIds: [id] },
   ]);
   for (const kind of [
     "event_updated",
@@ -188,6 +188,7 @@ it("recognizes singleton replacements and retains existing table-game changes se
     groupId: null,
     dates: [{ ...event.dates[0], id: other }],
     locations: [{ ...event.locations[0], id: other }],
+    allowParticipantDates: true,
     version: 2,
   };
   const notices = eventEditNotifications({ ...event, groupId: null }, after, [table], [updated]);
@@ -195,12 +196,31 @@ it("recognizes singleton replacements and retains existing table-game changes se
     "event_date_updated",
     "event_location_updated",
     "event_updated",
+    "event_date_proposals_enabled",
   ]);
-  expect(notices.at(-1)?.items.map((item) => item.id)).toEqual([
-    notificationItemId(other, "game", 2),
-    notificationItemId(other, "games"),
-  ]);
+  expect(
+    notices.find(({ kind }) => kind === "event_updated")?.items.map((item) => item.id),
+  ).toEqual([notificationItemId(other, "game", 2), notificationItemId(other, "games")]);
+  expect(notices.at(-1)?.items[0]).not.toHaveProperty("groupId");
   expect(eventEditNotifications(after, after, [updated], [updated])).toEqual([]);
+});
+
+it("keeps retained game anchors while moving removed game notices to the Table section", () => {
+  const game = { gameId: 2, durationMinutes: 45 };
+  const after = { ...event, version: 2 };
+  expect(
+    removedNotificationItems(
+      event,
+      after,
+      [{ ...table, games: [...table.games, game] }],
+      [{ ...table, games: [game] }],
+    ),
+  ).toEqual([
+    {
+      from: notificationItemId(table.id, "game", table.games[0].gameId),
+      to: expect.objectContaining({ id: notificationItemId(table.id, "games"), revision: 2 }),
+    },
+  ]);
 });
 it("clears older cached section children only, preserving newer snapshots and unrelated namespaces", () => {
   for (const [field, sectionField] of [

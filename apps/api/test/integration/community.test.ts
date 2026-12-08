@@ -2460,6 +2460,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
     const noticeIds = await services().notifications.notifyMany(
       fixtures.map((fixture) => ({
         kind: "event_updated" as const,
+        formatVersion: 2 as const,
         recipientUserId: GUEST,
         actorUserId: OWNER,
         resourceName: fixture.kind,
@@ -2681,6 +2682,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
     const noticeIds = await services().notifications.notifyMany(
       [false, true].map((tableNotice) => ({
         kind: "event_updated" as const,
+        formatVersion: 2 as const,
         recipientUserId: GUEST,
         actorUserId: OWNER,
         resourceName: "Changed fixture",
@@ -6975,6 +6977,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
       },
       {
         kind: "event_updated",
+        formatVersion: 2,
         recipientUserId: GUEST,
         actorUserId: OWNER,
         resourceName: "Personal Event",
@@ -6983,6 +6986,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
       },
       {
         kind: "event_updated",
+        formatVersion: 2,
         recipientUserId: GUEST,
         actorUserId: OWNER,
         resourceName: "Frozen Table",
@@ -6996,6 +7000,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
       },
       {
         kind: "event_updated",
+        formatVersion: 2,
         recipientUserId: GUEST,
         actorUserId: OWNER,
         resourceName: "Mixed owners",
@@ -7011,6 +7016,7 @@ describe("unified groups/events on the real MongoDB replica set", () => {
       },
       {
         kind: "event_updated",
+        formatVersion: 2,
         recipientUserId: GUEST,
         actorUserId: OWNER,
         resourceName: "Sibling-only Event notice",

@@ -4,6 +4,7 @@ import type {
   NotificationAttentionSnapshot,
   NotificationAttentionTarget,
 } from "@board-game-organizer/schemas";
+import { notificationItemId } from "@board-game-organizer/schemas";
 import { describe, expect, it } from "vitest";
 import {
   attentionKey,
@@ -192,6 +193,22 @@ describe("notification attention entity ownership", () => {
     expect(
       attentionReference({ ...notice, kind: "event_terminated", attention: null }),
     ).toBeUndefined();
+    expect(
+      attentionReference({
+        ...notice,
+        kind: "event_date_added",
+        attentionItems: [
+          { id: notificationItemId(eventId, "date", tableId), readAt: null, revision: 1 },
+        ],
+      }),
+    ).toMatchObject({ eventNavigation: true, containers: [target("event", eventId)] });
+    expect(
+      attentionReference({
+        ...notice,
+        kind: "event_terminated",
+        attention: { target: table.target },
+      }),
+    ).not.toHaveProperty("eventNavigation");
   });
   it("preserves safe fallbacks for unsupported or foreign paths", () => {
     for (const href of [

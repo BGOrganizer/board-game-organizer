@@ -38,7 +38,10 @@ export function shouldReadOnNotificationOpen(
 export function notificationDestination(
   notification: Pick<NotificationDto, "href" | "kind" | "attention" | "attentionItems">,
 ) {
-  if (/^\/contacts(?:\?tab=(?:connections|requests))?$/.test(notification.href)) {
+  if (
+    /^\/contacts(?:\?tab=(?:connections|requests))?$/.test(notification.href) ||
+    /^\/profiles\/[a-z\d_-]+$/i.test(notification.href)
+  ) {
     if (notification.kind === "friend_request")
       return { href: "/contacts", itemId: undefined, section: "requests" as const };
     if (notification.kind === "follow" || notification.kind === "friend_request_accepted")
