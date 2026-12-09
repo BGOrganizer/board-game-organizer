@@ -118,7 +118,19 @@ beforeEach(() => {
         asOf: new Date().toISOString(),
         changes: [],
         nextCursor: null,
-        tabCounts: { details: 0, members: 0, tables: 0, participants: 0 },
+        tabCounts: {
+          details: 0,
+          members: 0,
+          tables: 0,
+          participants: rows.reduce(
+            (count, row) =>
+              count +
+              (attentionCounts.get(
+                notificationItemId(tableId, "participant", row.userId, "table"),
+              ) ?? 0),
+            0,
+          ),
+        },
       });
     if (url.includes("/notifications/attention"))
       return Response.json({

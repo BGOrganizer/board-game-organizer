@@ -45,10 +45,12 @@ export function EventTableSeats({
   onRemove,
   hasJoinedEvent,
   active = true,
+  hasParticipantChanges = false,
 }: {
   table: PlannedTableResponse;
   header?: ReactNode;
   active?: boolean;
+  hasParticipantChanges?: boolean;
   hasJoinedEvent?: boolean;
   onRemove: (row: TableSeatResponse, own: boolean) => void;
 }) {
@@ -194,7 +196,7 @@ export function EventTableSeats({
                         itemId={notificationItemId(table.id, "invitation", undefined, "table")}
                         showDot={false}
                       />
-                    ) : !guest && row.status === "ACCEPTED" ? (
+                    ) : hasParticipantChanges && !guest && row.status === "ACCEPTED" ? (
                       <NotificationItem
                         itemId={notificationItemId(table.id, "participant", row.userId, "table")}
                       />
@@ -328,7 +330,7 @@ export function EventTableSeats({
     <NotificationAttentionScope
       options={o}
       targets={
-        active && !table.readOnly
+        active && hasParticipantChanges && !table.readOnly
           ? roster.rows.flatMap((item) =>
               item.kind === "player" &&
               item.user.status === "ACCEPTED" &&

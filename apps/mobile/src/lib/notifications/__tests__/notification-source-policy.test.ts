@@ -109,12 +109,15 @@ it("keeps the card marker after its shrinkable title and precise markers outside
   expect(title.indexOf("{title}")).toBeLessThan(title.indexOf("<NotificationUnreadDot"));
   expect(title).toContain("flexShrink: 1");
   expect(title).not.toContain("numberOfLines={1}");
-  for (const row of ["games/GameListRow", "locations/LocationListRow"]) {
-    const code = componentSource(row);
-    expect(code).toContain("{titleAccessory}");
-    expect(code).toContain("flexShrink: 1");
-    expect(code).toContain("minWidth: 0");
-  }
+  const location = componentSource("locations/LocationListRow");
+  expect(location).toContain("{titleAccessory}");
+  expect(location).toContain("flexShrink: 1");
+  expect(location).toContain("minWidth: 0");
+  const game = componentSource("games/GameListRow");
+  expect(game).toContain("{coverAccessory}");
+  expect(game).toContain('pointerEvents="none"');
+  expect(game).toContain('position: "absolute", top: 0, right: 0');
+  expect(game).toContain("minWidth: 0");
   const marker = componentSource("notifications/NotificationItem");
   expect(marker).toContain("<NotificationUnreadDot");
   expect(marker).toContain("measureLayout");

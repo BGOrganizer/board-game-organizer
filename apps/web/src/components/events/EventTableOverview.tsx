@@ -38,11 +38,13 @@ export function EventTableOverview({
   tableId,
   context = "personal",
   section = "overview",
+  hasParticipantChanges = false,
 }: {
   eventId: string;
   tableId: string;
   context?: "personal" | "event";
   section?: "overview" | "participants";
+  hasParticipantChanges?: boolean;
 }) {
   const { t } = useLingui(),
     o = useCommunityApi(),
@@ -244,6 +246,7 @@ export function EventTableOverview({
           key={table.id}
           table={table}
           active={section === "participants"}
+          hasParticipantChanges={hasParticipantChanges}
           hasJoinedEvent={
             event.data?.myRegistrations
               ? hasOtherAcceptedTable(event.data.myRegistrations, table.id)

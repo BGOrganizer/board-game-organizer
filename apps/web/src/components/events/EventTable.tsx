@@ -171,6 +171,7 @@ export function EventTable({
               tableId={tableId}
               context={context}
               section="participants"
+              hasParticipantChanges={changes.tabCounts.participants > 0}
             />
           }
           results={<EventTableResults table={table} />}
