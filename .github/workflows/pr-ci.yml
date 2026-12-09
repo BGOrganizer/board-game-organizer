@@ -686,11 +686,12 @@ jobs:
         run: |
           node <<'NODE'
           const { execFileSync } = require('node:child_process');
-          const { GIT_BRANCH, PREVIEW_URL, VERCEL_ORG_ID, VERCEL_PROJECT_ID, VERCEL_TOKEN, WEBHOOK_ALIAS } = process.env;
-          if (!GIT_BRANCH || GIT_BRANCH === 'main' || !PREVIEW_URL || !VERCEL_ORG_ID || !VERCEL_PROJECT_ID || !VERCEL_TOKEN || WEBHOOK_ALIAS !== 'clerk-preview-api.board-game-organizer.com') {
+          const { GIT_BRANCH, GITHUB_SHA, PREVIEW_URL, VERCEL_ORG_ID, VERCEL_PROJECT_ID, VERCEL_TOKEN, WEBHOOK_ALIAS } = process.env;
+          if (!GIT_BRANCH || GIT_BRANCH === 'main' || !/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(PREVIEW_URL ?? '') || !/^[a-f0-9]{40}$/.test(GITHUB_SHA ?? '') || !/^team_[a-zA-Z0-9]+$/.test(VERCEL_ORG_ID ?? '') || !/^prj_[a-zA-Z0-9]+$/.test(VERCEL_PROJECT_ID ?? '') || !VERCEL_TOKEN || WEBHOOK_ALIAS !== 'clerk-preview-api.board-game-organizer.com') {
             throw new Error('A non-production branch and deployment credentials are required');
           }
-          const endpoint = `/v9/projects/${VERCEL_PROJECT_ID}/domains/${WEBHOOK_ALIAS}?teamId=${VERCEL_ORG_ID}`;
+          const scope = `?teamId=${VERCEL_ORG_ID}`;
+          const endpoint = `/v9/projects/${VERCEL_PROJECT_ID}/domains/${WEBHOOK_ALIAS}${scope}`;
           function vercel(args) {
             try {
               return execFileSync('vercel', [...args, `--token=${VERCEL_TOKEN}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
@@ -713,7 +714,14 @@ jobs:
             binding = readBinding();
           }
           if (binding.gitBranch !== GIT_BRANCH) throw new Error('Webhook domain is not bound to the expected Preview branch');
-          vercel(['alias', 'set', PREVIEW_URL, WEBHOOK_ALIAS]);
+          const host = new URL(PREVIEW_URL).hostname;
+          const deployment = JSON.parse(vercel(['api', `/v13/deployments/${host}${scope}`, '--raw']));
+          if (deployment.url !== host || deployment.projectId !== VERCEL_PROJECT_ID || deployment.readyState !== 'READY' || ![null, 'preview'].includes(deployment.target) || deployment.meta?.githubCommitRef !== GIT_BRANCH || deployment.meta?.githubCommitSha !== GITHUB_SHA || !/^dpl_[a-zA-Z0-9]+$/.test(deployment.id)) {
+            throw new Error('The deployment must match the verified API Preview source');
+          }
+          // Use the verified project binding without the CLI's separate apex-domain lookup.
+          const alias = JSON.parse(vercel(['api', `/v2/deployments/${deployment.id}/aliases${scope}`, '--method=POST', `--raw-field=alias=${WEBHOOK_ALIAS}`, '--raw']));
+          if (alias.alias !== WEBHOOK_ALIAS) throw new Error('Vercel did not confirm the webhook alias');
           NODE
 
       - name: Mark verified Vercel candidate
