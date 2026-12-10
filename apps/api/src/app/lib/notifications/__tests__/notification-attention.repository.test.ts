@@ -1,6 +1,7 @@
 import {
   type NotificationAttentionTarget,
   notificationItemId,
+  PROPOSAL_NOTIFICATION_KINDS,
 } from "@board-game-organizer/schemas";
 import { type ClientSession, type Db, type Document, ObjectId } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -321,6 +322,7 @@ describe("NotificationAttentionRepository with real repository routing", () => {
                 "group_review_requested",
                 "event_agreement_ready",
                 "event_proposal_created",
+                ...PROPOSAL_NOTIFICATION_KINDS,
               ],
             },
           },

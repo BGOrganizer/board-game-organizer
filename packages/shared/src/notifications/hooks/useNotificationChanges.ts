@@ -52,7 +52,12 @@ async function fetchChangesPage(
   try {
     page = await request();
   } catch (error) {
-    if (!(error instanceof CommunityApiError) || error.status !== 400 || signal.aborted)
+    if (
+      !(error instanceof CommunityApiError) ||
+      error.status !== 400 ||
+      error.code !== "Invalid query" ||
+      signal.aborted
+    )
       throw error;
     params.set("tableLinks", "2");
     page = await request();

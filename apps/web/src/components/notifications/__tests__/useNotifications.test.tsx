@@ -81,6 +81,14 @@ describe("useNotifications", () => {
     expect(options.getToken).toHaveBeenCalledTimes(2);
   });
 
+  it("reports a non-JSON 400 without retrying the previous API format", async () => {
+    const fetcher = vi.fn(async () => new Response("Invalid request", { status: 400 }));
+    vi.stubGlobal("fetch", fetcher);
+    const view = renderHook(() => useNotifications(options, 3), { wrapper: wrapper() });
+    await waitFor(() => expect(view.result.current.list.error?.message).toBe("HTTP 400"));
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
   it("reveals retained inbox pages progressively without rescanning hidden notifications", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const owner = { ...options, enabled: false };

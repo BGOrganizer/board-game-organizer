@@ -70,8 +70,11 @@ async function fetchNotifications(
   let response = await request();
   // An OTA can arrive before the current Production API switches to the new release.
   if (response.status === 400 && !signal?.aborted) {
-    query.set("kinds", "2");
-    response = await request();
+    const body = await response.json().catch(() => null);
+    if (body?.error === "Invalid query") {
+      query.set("kinds", "2");
+      response = await request();
+    }
   }
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return (await response.json()) as NotificationListResponse;

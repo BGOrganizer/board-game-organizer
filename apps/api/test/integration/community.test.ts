@@ -3973,9 +3973,11 @@ describe("unified groups/events on the real MongoDB replica set", () => {
       await db.collection(COLLECTIONS.EVENT_PROPOSALS).countDocuments({ eventId: event.id }),
     ).toBe(1);
     expect(
-      await db
-        .collection(COLLECTIONS.NOTIFICATIONS)
-        .countDocuments({ kind: "event_proposal_created" }),
+      await db.collection(COLLECTIONS.NOTIFICATIONS).countDocuments({
+        kind: "event_date_proposal_created",
+        href: `/events/${event.id}`,
+        recipientUserId: OWNER,
+      }),
     ).toBe(1);
     const registrations = await services().eventRecords.allRegistrations(event.id),
       ballots = await services().eventRecords.allVotes(event.id);
@@ -4008,9 +4010,11 @@ describe("unified groups/events on the real MongoDB replica set", () => {
       ),
     ).toBe(true);
     expect(
-      await db
-        .collection(COLLECTIONS.NOTIFICATIONS)
-        .countDocuments({ kind: "event_proposal_accepted" }),
+      await db.collection(COLLECTIONS.NOTIFICATIONS).countDocuments({
+        kind: "event_date_proposal_accepted",
+        href: `/events/${event.id}`,
+        recipientUserId: GUEST,
+      }),
     ).toBe(1);
     const proposal = await transaction((s) =>
       s.plannedEventService.submitProposal(GUEST, event.id, {
