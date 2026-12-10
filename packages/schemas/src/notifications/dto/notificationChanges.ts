@@ -69,7 +69,7 @@ export const notificationChangesQuerySchema = notificationChangesScopeSchema
   .extend({
     limit: z.coerce.number().int().min(1).max(50).default(8),
     locale: z.enum(["en", "it"]).optional(),
-    tableLinks: z.literal("2").optional(),
+    tableLinks: z.enum(["2", "3"]).optional(),
     cursor: z
       .string()
       .max(5000)

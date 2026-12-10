@@ -56,7 +56,12 @@ export function ownerListTargets(events: string, groups: string) {
             $filter: {
               input: { $ifNull: [{ $arrayElemAt: ["$_event.lists", 0] }, []] },
               as: "list",
-              cond: { $or: [{ $not: ["$_tableNotice"] }, { $eq: ["$$list.id", "mine"] }] },
+              cond: {
+                $or: [
+                  { $not: [{ $or: ["$_tableNotice", "$_proposalNotice"] }] },
+                  { $eq: ["$$list.id", "mine"] },
+                ],
+              },
             },
           },
           [],
@@ -165,20 +170,9 @@ export function itemFacet(id: string): { total: Document[]; effects: Document[] 
           tables: {
             $sum: {
               $cond: [
-                lost(
-                  {
-                    $setIntersection: [
-                      "$_tableIds",
-                      { $ifNull: [{ $arrayElemAt: ["$_event.personalTableIds", 0] }, []] },
-                    ],
-                  },
-                  {
-                    $setIntersection: [
-                      "$_afterTables",
-                      { $ifNull: [{ $arrayElemAt: ["$_event.personalTableIds", 0] }, []] },
-                    ],
-                  },
-                ),
+                lost("$_historyTableIds", {
+                  $setIntersection: ["$_afterTables", "$_historyTableIds"],
+                }),
                 1,
                 0,
               ],

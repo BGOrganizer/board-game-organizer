@@ -52,19 +52,27 @@ async function fetchNotifications(
   cursor?: string,
   signal?: AbortSignal,
 ): Promise<NotificationListResponse> {
-  const token = await authToken(options.getToken);
-  if (signal?.aborted) throw new Error("MUTATION_OWNER_CHANGED");
-  const query = new URLSearchParams({ limit: String(limit), kinds: "2" });
+  const query = new URLSearchParams({ limit: String(limit), kinds: "3" });
   if (cursor) query.set("cursor", cursor);
   query.set("navigation", "history");
   if (options.locale) query.set("locale", options.locale);
-  const response = await fetch(
-    withProtectionBypass(
-      `${options.apiUrl}/api/notifications?${query.toString()}`,
-      options.protectionBypass,
-    ),
-    { headers: { Authorization: `Bearer ${token}` }, signal },
-  );
+  const request = async () => {
+    const token = await authToken(options.getToken);
+    if (signal?.aborted) throw new Error("MUTATION_OWNER_CHANGED");
+    return fetch(
+      withProtectionBypass(
+        `${options.apiUrl}/api/notifications?${query.toString()}`,
+        options.protectionBypass,
+      ),
+      { headers: { Authorization: `Bearer ${token}` }, signal },
+    );
+  };
+  let response = await request();
+  // An OTA can arrive before the current Production API switches to the new release.
+  if (response.status === 400 && !signal?.aborted) {
+    query.set("kinds", "2");
+    response = await request();
+  }
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return (await response.json()) as NotificationListResponse;
 }

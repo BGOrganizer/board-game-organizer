@@ -22,6 +22,7 @@ import type {
   FinalizeSavedEventInput,
   GroupRecord,
   JoinTableInput,
+  Notification,
   NotificationItem,
   OptionVoteVoters,
   PlannedEventResponse,
@@ -342,6 +343,7 @@ export class EventRecordsService {
     tableId?: string,
     attentionItems?: NotificationItem[],
     tableNumber?: number,
+    proposal?: NonNullable<Notification["copy"]>["proposal"],
   ) {
     await this.notifications.notifyMany(
       [...new Set(recipients.filter((id) => !isGuestParticipantId(id)))].map((recipientUserId) => ({
@@ -351,6 +353,7 @@ export class EventRecordsService {
         recipientUserId,
         resourceName: event.name,
         ...(tableNumber === undefined ? {} : { tableNumber }),
+        ...(proposal ? { proposal } : {}),
         resourceHref: tableId ? `/events/${event.id}/tables/${tableId}` : `/events/${event.id}`,
         ...(attentionItems?.length
           ? { attentionItems }
@@ -466,7 +469,12 @@ export class EventRecordsService {
     previous: readonly TableRecord[],
     tables: readonly TableRecord[],
     registrations: readonly TableRegistration[],
+    acceptedProposal?: { itemId: string; authors: ReadonlySet<string> },
   ) {
+    const editAudience = (items: NotificationItem[], recipients: string[]) =>
+      acceptedProposal && items.some(({ id }) => id === acceptedProposal.itemId)
+        ? recipients.filter((id) => !acceptedProposal.authors.has(id))
+        : recipients;
     const changes = eventEditNotifications(before, after, previous, tables);
     if (changes.length) {
       const recipients = await this.notificationAudience(
@@ -477,7 +485,14 @@ export class EventRecordsService {
         registrations,
       );
       for (const change of changes)
-        await this.notify(change.kind, after, actor, recipients, undefined, change.items);
+        await this.notify(
+          change.kind,
+          after,
+          actor,
+          editAudience(change.items, recipients),
+          undefined,
+          change.items,
+        );
     }
     const tableRecipients = new Map<string, string[]>();
     for (const { table, kind, items } of tableEditNotifications(after, previous, tables)) {
@@ -494,7 +509,7 @@ export class EventRecordsService {
         );
         tableRecipients.set(table.id, recipients);
       }
-      await this.notifyTable(kind, after, table, actor, recipients, items);
+      await this.notifyTable(kind, after, table, actor, editAudience(items, recipients), items);
     }
   }
   private async agreementInput(
@@ -969,6 +984,75 @@ export class EventRecordsService {
       )
       .digest("hex");
   }
+  private proposalAttentionItem(row: EventProposal, optionId?: string) {
+    const { payload } = row;
+    if (payload.kind === "game")
+      return notificationItemId(
+        payload.tableId,
+        optionId ? "game" : "proposal",
+        payload.gameId,
+        "table",
+      );
+    return notificationItemId(
+      row.eventId,
+      optionId ? payload.kind : "proposal",
+      optionId ?? row.payloadKey,
+    );
+  }
+  private async notifyProposal(
+    event: EventRecord,
+    row: EventProposal,
+    actor: string,
+    recipients: string[],
+    table: TableRecord | null,
+  ) {
+    const { payload } = row;
+    const outcome =
+      row.status === "PENDING" ? "created" : row.status === "ACCEPTED" ? "accepted" : "rejected";
+    const tableId = payload.kind === "game" ? payload.tableId : undefined;
+    const kind =
+      payload.kind === "game"
+        ? (`table_game_proposal_${outcome}` as const)
+        : (`event_${payload.kind}_proposal_${outcome}` as const);
+    const items =
+      outcome === "created" || (outcome === "accepted" && row.canonicalOptionId)
+        ? [
+            {
+              id: this.proposalAttentionItem(row, row.canonicalOptionId),
+              revision: event.version,
+              eventId: event.id,
+              ...(event.groupId ? { groupId: event.groupId } : {}),
+              ...(tableId ? { tableIds: [tableId] } : {}),
+              ...(outcome === "created"
+                ? {
+                    sectionId: notificationItemId(
+                      tableId ?? event.id,
+                      payload.kind === "game"
+                        ? "games"
+                        : payload.kind === "date"
+                          ? "dates"
+                          : "locations",
+                    ),
+                  }
+                : {}),
+            },
+          ]
+        : undefined;
+    await this.notify(
+      kind,
+      event,
+      actor,
+      recipients,
+      tableId,
+      items,
+      table ? table.order + 1 : undefined,
+      outcome === "created"
+        ? undefined
+        : payload.kind === "date"
+          ? { day: payload.day, startTime: payload.startTime }
+          : { label: row.label },
+    );
+  }
   private async groupedProposal(
     row: EventProposal,
     members: EventProposal[],
@@ -990,6 +1074,7 @@ export class EventRecordsService {
       ...(await this.proposalResponse(row)),
       groupRevision: this.proposalGroupRevision(members),
       suggestions,
+      ...(row.status === "PENDING" ? { attentionItemId: this.proposalAttentionItem(row) } : {}),
       ...(row.payload.kind === "game" ? { gameSuggestions: suggestions } : {}),
     };
   }
@@ -1222,12 +1307,12 @@ export class EventRecordsService {
       updatedAt: at,
     };
     await this.events.saveProposal(row);
-    await this.notify(
-      "event_proposal_created",
+    await this.notifyProposal(
       event,
+      row,
       userId,
       group ? await this.groups.managerIds(group) : [event.adminUserId],
-      payload.kind === "game" ? payload.tableId : undefined,
+      table,
     );
     return this.proposalResponse(row);
   }
@@ -1258,6 +1343,7 @@ export class EventRecordsService {
       (input.groupRevision && input.groupRevision !== this.proposalGroupRevision(members))
     )
       throw new CommunityError(409, "PROPOSAL_CHANGED");
+    const authors = new Set(pending.map((proposal) => proposal.userId));
     let saved: PlannedEventResponse | undefined, optionId: string | undefined;
     if (input.action === "accept") {
       for (const proposal of pending)
@@ -1276,7 +1362,11 @@ export class EventRecordsService {
         throw new CommunityError(409, error instanceof Error ? error.message : "INVALID_PROPOSAL");
       }
       optionId = edit.optionId;
-      if (edit.input) saved = await this.update(userId, id, edit.input);
+      if (edit.input)
+        saved = await this.update(userId, id, edit.input, {
+          itemId: this.proposalAttentionItem(row, optionId),
+          authors,
+        });
     }
     const reviewBatchId = randomUUID();
     const at = new Date().toISOString();
@@ -1294,13 +1384,9 @@ export class EventRecordsService {
       await this.events.saveProposal(next);
       if (next.id === row.id) selected = next;
     }
-    await this.notify(
-      status === "ACCEPTED" ? "event_proposal_accepted" : "event_proposal_rejected",
-      { ...event, ...saved },
-      userId,
-      [...new Set(pending.map((p) => p.userId))],
-      row.payload.kind === "game" ? row.payload.tableId : undefined,
-    );
+    const table =
+      row.payload.kind === "game" ? await this.events.storedTable(row.payload.tableId) : null;
+    await this.notifyProposal({ ...event, ...saved }, selected, userId, [...authors], table);
     return this.proposalReceipt(userId, selected, true, saved);
   }
   async participants(
@@ -1760,7 +1846,12 @@ export class EventRecordsService {
       true,
     );
   }
-  async update(userId: string, id: string, input: EditPlannedEventInput) {
+  async update(
+    userId: string,
+    id: string,
+    input: EditPlannedEventInput,
+    acceptedProposal?: { itemId: string; authors: ReadonlySet<string> },
+  ) {
     const { event, group } = await this.context(userId, id, true, true);
     this.open(event, group);
     const visibility = eventRecordVisibility(event, group?.type ?? null);
@@ -1950,7 +2041,16 @@ export class EventRecordsService {
     await this.notifications.retargetItems(
       removedNotificationItems(event, next, currentTables, merged),
     );
-    await this.notifyEdits(event, next, group, userId, currentTables, merged, registrations);
+    await this.notifyEdits(
+      event,
+      next,
+      group,
+      userId,
+      currentTables,
+      merged,
+      registrations,
+      acceptedProposal,
+    );
     await this.saveSituation(next, group, userId);
     return this.response(
       next,

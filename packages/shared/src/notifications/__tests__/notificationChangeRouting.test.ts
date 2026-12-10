@@ -1,4 +1,8 @@
-import { notificationItemId, TABLE_EDIT_NOTIFICATION_KINDS } from "@board-game-organizer/schemas";
+import {
+  notificationItemId,
+  PROPOSAL_NOTIFICATION_KINDS,
+  TABLE_EDIT_NOTIFICATION_KINDS,
+} from "@board-game-organizer/schemas";
 import { QueryClient } from "@tanstack/react-query";
 import { expect, it } from "vitest";
 import { notificationReadAliases } from "../notificationAttentionCache";
@@ -37,6 +41,33 @@ it.each(TABLE_EDIT_NOTIFICATION_KINDS)("opens %s at Table Details", (kind) => {
   expect(notificationDestination(note)).toEqual({ href, section: "details", itemId: point });
   expect(notificationWebHref({ kind, href })).toBe(`${href}?tab=details`);
   expect(shouldReadOnNotificationOpen(note)).toBe(false);
+});
+it.each(PROPOSAL_NOTIFICATION_KINDS)("opens %s at Details without reading the notice", (kind) => {
+  const game = kind.startsWith("table_");
+  const destination = game ? href : `/events/${eventId}`;
+  const created = kind.endsWith("_created");
+  const itemId = kind.endsWith("_rejected")
+    ? undefined
+    : game
+      ? notificationItemId(tableId, created ? "proposal" : "game", 8, "table")
+      : created
+        ? notificationItemId(eventId, "proposal", "a".repeat(64))
+        : notificationItemId(eventId, kind.startsWith("event_date") ? "date" : "location", tableId);
+  const notice = {
+    kind,
+    href: destination,
+    ...(itemId
+      ? {
+          attentionItems: [{ id: itemId, revision: 1, readAt: null }],
+        }
+      : {}),
+  };
+  expect(notificationDestination(notice)).toEqual({
+    href: destination,
+    itemId,
+    section: "details",
+  });
+  expect(shouldReadOnNotificationOpen(notice)).toBe(false);
 });
 it("links accepted invitations and bookings to the same participant", () => {
   const point = notificationItemId(tableId, "participant", "user_player");

@@ -94,6 +94,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("keeps the scoped bell readable while the previous API still handles requests", async () => {
+  const { wrapper } = setup();
+  const fetcher = vi
+    .fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ error: "Invalid query" }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json(page([row(1)])));
+  vi.stubGlobal("fetch", fetcher);
+  const view = renderHook(() => useNotificationChanges(options, scope), { wrapper });
+  await waitFor(() => expect(view.result.current.changes).toEqual([row(1)]));
+  expect(
+    fetcher.mock.calls.map(([url]) => new URL(String(url)).searchParams.get("tableLinks")),
+  ).toEqual(["3", "2"]);
+  expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+});
+
 it("reads the captured resource from the initial 8 to sequential 50-row pages, excluding pending decisions and coalescing double clicks", async () => {
   const { client, wrapper } = setup();
   const rows = Array.from({ length: 61 }, (_, index) =>
@@ -173,7 +188,7 @@ it("reads the captured resource from the initial 8 to sequential 50-row pages, e
   );
   const gets = fetcher.mock.calls.filter(([, init]) => init?.method === "GET");
   expect(new URL(String(gets[0][0])).searchParams.get("limit")).toBe("8");
-  expect(gets.every(([url]) => new URL(String(url)).searchParams.get("tableLinks") === "2")).toBe(
+  expect(gets.every(([url]) => new URL(String(url)).searchParams.get("tableLinks") === "3")).toBe(
     true,
   );
   const bulkGets = gets.filter(([url]) => new URL(String(url)).searchParams.get("limit") === "50");
@@ -379,7 +394,7 @@ it("coalesces visible pagination, exposes requests that fail and only reveals a 
       cursor: cursor(3),
       locale: "en",
       limit: "8",
-      tableLinks: "2",
+      tableLinks: "3",
       "x-vercel-protection-bypass": "preview",
     });
     expect(init?.method).toBe("GET");

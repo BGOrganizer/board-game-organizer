@@ -24,6 +24,7 @@ export type NotificationEvent =
       tableNumber?: number;
       formatVersion?: 2;
       banUntil?: string;
+      proposal?: NonNullable<Notification["copy"]>["proposal"];
       attentionItems?: NotificationItem[];
     }
   | {
@@ -88,10 +89,29 @@ const legacyKinds: Partial<Record<NotificationKind, NotificationKind>> = {
   table_invitation_declined: "event_booking_removed",
 };
 
-function toDto(notification: Notification, locale?: "en" | "it", kinds?: "2"): NotificationDto {
+const legacyProposalKinds: Partial<Record<NotificationKind, NotificationKind>> = {
+  event_date_proposal_created: "event_proposal_created",
+  event_date_proposal_accepted: "event_proposal_accepted",
+  event_date_proposal_rejected: "event_proposal_rejected",
+  event_location_proposal_created: "event_proposal_created",
+  event_location_proposal_accepted: "event_proposal_accepted",
+  event_location_proposal_rejected: "event_proposal_rejected",
+  table_game_proposal_created: "event_proposal_created",
+  table_game_proposal_accepted: "event_proposal_accepted",
+  table_game_proposal_rejected: "event_proposal_rejected",
+};
+
+function toDto(
+  notification: Notification,
+  locale?: "en" | "it",
+  kinds?: "2" | "3",
+): NotificationDto {
+  const legacyProposal = kinds === "3" ? undefined : legacyProposalKinds[notification.kind];
   return {
     id: notification._id.toHexString(),
-    kind: kinds === "2" ? notification.kind : (legacyKinds[notification.kind] ?? notification.kind),
+    kind:
+      legacyProposal ??
+      (kinds ? notification.kind : (legacyKinds[notification.kind] ?? notification.kind)),
     ...localizedNotificationText(notification, locale),
     href: notification.href,
     readAt: notification.readAt?.toISOString() ?? null,
@@ -99,7 +119,7 @@ function toDto(notification: Notification, locale?: "en" | "it", kinds?: "2"): N
     ...(notification.attentionItems
       ? {
           attentionItems: notification.attentionItems.map((item) => ({
-            id: item.id,
+            id: legacyProposal === "event_proposal_created" ? (item.sectionId ?? item.id) : item.id,
             revision: item.revision,
             ...(item.sectionId ? { sectionId: item.sectionId } : {}),
             ...(item.changedAt ? { changedAt: item.changedAt.toISOString() } : {}),
@@ -176,6 +196,7 @@ export class NotificationsRepository {
               ? { formatVersion: event.formatVersion }
               : {}),
             ...("banUntil" in event && event.banUntil ? { banUntil: event.banUntil } : {}),
+            ...("proposal" in event && event.proposal ? { proposal: event.proposal } : {}),
           },
           ...notificationCopy(event.kind, recipient.preferredLanguage, actorName, resourceName),
           ...("resourceHref" in event
@@ -216,7 +237,7 @@ export class NotificationsRepository {
     limit: number,
     cursor?: string,
     locale?: "en" | "it",
-    kinds?: "2",
+    kinds?: "2" | "3",
   ): Promise<NotificationListResponse> {
     const asOf = new Date().toISOString();
     let cursorFilter = {};
@@ -282,7 +303,11 @@ export class NotificationsRepository {
     };
   }
 
-  private async withResponseProtection(rows: Notification[], locale?: "en" | "it", kinds?: "2") {
+  private async withResponseProtection(
+    rows: Notification[],
+    locale?: "en" | "it",
+    kinds?: "2" | "3",
+  ) {
     const result: NotificationDto[] = [];
     for (const row of rows)
       result.push({

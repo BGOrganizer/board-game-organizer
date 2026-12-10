@@ -8,6 +8,7 @@ import {
   type NotificationDto,
   TABLE_ACTIVITY_NOTIFICATION_KINDS,
   TABLE_EDIT_NOTIFICATION_KINDS,
+  TABLE_PROPOSAL_NOTIFICATION_KINDS,
 } from "@board-game-organizer/schemas";
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -16,6 +17,7 @@ const moderationPath = new RegExp(`^/moderation/(${uuid})$`, "i");
 const eventNavigationKinds = new Set<NotificationDto["kind"]>(EVENT_NAVIGATION_NOTIFICATION_KINDS);
 const tableNoticeKinds = new Set<NotificationDto["kind"]>([
   ...TABLE_EDIT_NOTIFICATION_KINDS,
+  ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
   ...TABLE_ACTIVITY_NOTIFICATION_KINDS,
 ]);
 

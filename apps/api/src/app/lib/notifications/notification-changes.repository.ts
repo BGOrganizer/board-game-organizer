@@ -1,5 +1,6 @@
 /** biome-ignore-all lint/suspicious/noThenProperty: MongoDB $switch uses literal then fields. */
 import {
+  NEW_PROPOSAL_NOTIFICATION_KINDS,
   NOTIFICATION_KINDS,
   type Notification,
   type NotificationAttentionTarget,
@@ -26,6 +27,7 @@ import { notificationRequiresResponse } from "./notification-response-protection
 type SourceRow = Notification & {
   _item?: { id: string; revision?: number; sectionId?: string };
   _lists: NotificationAttentionTarget[];
+  _legacyItemId?: string;
   _ownerEvents: string[];
   _tableIds: string[];
   _effectiveAt: Date;
@@ -99,6 +101,13 @@ export class NotificationChangesRepository {
         $set: {
           _field: { $arrayElemAt: ["$_fieldMatch.captures", 0] },
           _itemId: { $ifNull: ["$_item.id", ""] },
+          _legacyItemId: {
+            $cond: [
+              { $in: ["$kind", [...NEW_PROPOSAL_NOTIFICATION_KINDS]] },
+              "$_item.sectionId",
+              "$$REMOVE",
+            ],
+          },
           _effectiveAt: { $ifNull: ["$_item.changedAt", "$createdAt"] },
         },
       },
@@ -155,17 +164,19 @@ export class NotificationChangesRepository {
     note: SourceRow,
     scope: NotificationChangesScope,
     locale?: "en" | "it",
+    proposalLinks = false,
   ): Promise<NotificationChangeRow> {
+    const itemId = proposalLinks ? note._item?.id : (note._legacyItemId ?? note._item?.id);
     const reference: NotificationChangeReference = {
       notificationId: note._id.toHexString(),
-      ...(note._item?.id ? { itemId: note._item.id } : {}),
+      ...(itemId ? { itemId } : {}),
       ...(note._item?.revision !== undefined ? { revision: note._item.revision } : {}),
       effectiveAt: note._effectiveAt.toISOString(),
     };
     return {
       ...reference,
       ...localizedNotificationText(note, locale),
-      messageCode: notificationChangeMessage(scope, note.kind, reference.itemId),
+      messageCode: notificationChangeMessage(scope, note.kind, note._item?.id),
       requiresResponse:
         note.kind !== "table_invitation" &&
         (await notificationRequiresResponse(this.db, note, this.session)),
@@ -208,7 +219,7 @@ export class NotificationChangesRepository {
             userId,
             query,
             asOf,
-            query.tableLinks === "2"
+            query.tableLinks
               ? {}
               : {
                   kind: { $nin: ["event_table_added", "table_invitation_accepted"] },
@@ -258,6 +269,7 @@ export class NotificationChangesRepository {
                     description: 1,
                     copy: 1,
                     _item: 1,
+                    _legacyItemId: 1,
                     _effectiveAt: 1,
                   },
                 },
@@ -270,7 +282,8 @@ export class NotificationChangesRepository {
       .toArray();
     const rows = (result?.rows ?? []).slice(0, query.limit);
     const changes: NotificationChangeRow[] = [];
-    for (const note of rows) changes.push(await this.row(note, query, query.locale));
+    for (const note of rows)
+      changes.push(await this.row(note, query, query.locale, query.tableLinks === "3"));
     const last = changes.at(-1);
     return {
       asOf,
@@ -280,7 +293,7 @@ export class NotificationChangesRepository {
           ? JSON.stringify({
               asOf,
               notificationId: last.notificationId,
-              itemId: last.itemId ?? "",
+              itemId: rows.at(-1)?._item?.id ?? "",
               effectiveAt: last.effectiveAt,
             })
           : null,
@@ -301,6 +314,12 @@ export class NotificationChangesRepository {
     const readReferences: NotificationChangeReference[] = [];
     const selected: { note: SourceRow; reference: NotificationChangeReference }[] = [];
     for (const reference of input.references) {
+      const itemId = reference.itemId ?? "";
+      const field = itemId ? (JSON.parse(itemId) as string[])[2] : null;
+      const itemMatch =
+        field && ["dates", "locations", "games"].includes(field)
+          ? { $or: [{ _itemId: itemId }, { _legacyItemId: itemId }] }
+          : { _itemId: itemId };
       const candidates = await this.db
         .collection(COLLECTIONS.NOTIFICATIONS)
         .aggregate<SourceRow>(
@@ -311,7 +330,7 @@ export class NotificationChangesRepository {
             {
               $match: {
                 ...(input.scope.tab === "all" ? {} : { _tab: input.scope.tab }),
-                _itemId: reference.itemId ?? "",
+                ...itemMatch,
                 _effectiveAt: new Date(reference.effectiveAt),
                 ...(reference.revision !== undefined
                   ? { "_item.revision": reference.revision }
@@ -370,7 +389,7 @@ export class NotificationChangesRepository {
                       $cond: [
                         {
                           $and: [
-                            { $eq: ["$$item.id", reference.itemId] },
+                            { $eq: ["$$item.id", note._item?.id] },
                             {
                               $eq: [
                                 { $ifNull: ["$$item.revision", null] },

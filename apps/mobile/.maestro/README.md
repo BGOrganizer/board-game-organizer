@@ -235,7 +235,9 @@ JSON fields: `eventId`, `groupId` (web), `tableId`, `mode: submit-game|accept|re
 `gameId`, `gameName`, `proposalOffset` (0–24). Submission also needs a unique catalog
 `gameQuery` of at least four characters. Review needs `proposalId` and username-first
 `proposerName`. Names must match the current EN/IT UI, not emails or provider-ID fallbacks.
-Use a fresh pending candidate for each destructive review run. For grouped-game coverage, supply
+Use a fresh pending candidate with an unread proposal notice for each destructive review run.
+Web and native read it from the Table bell and verify that the pending review remains available.
+For grouped-game coverage, supply
 `proposerNames` with every displayed username in source order (at least two); `proposerName` still
 identifies the representative. One Accept/Reject resolves all pending requests for that game/Table,
 not only the representative. Browser readback checks every pending receipt/version; native checks the

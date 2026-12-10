@@ -9,6 +9,25 @@ import { notificationItemId, notificationItemIdSchema } from "../notificationIte
 const scope = "11111111-1111-4111-8111-111111111111",
   option = "22222222-2222-4222-8222-222222222222";
 describe("precise notification item identity", () => {
+  it("separates grouped pending targets from the options that subsequently enter a ballot", () => {
+    const eventProposal = notificationItemId(scope, "proposal", "a".repeat(64));
+    const gameProposal = notificationItemId(scope, "proposal", 12, "table");
+    expect(notificationItemIdSchema.parse(eventProposal)).toBe(eventProposal);
+    expect(notificationItemIdSchema.parse(gameProposal)).toBe(gameProposal);
+    expect(gameProposal).not.toBe(notificationItemId(scope, "game", 12));
+    expect(
+      notificationItemIdSchema.safeParse(notificationItemId(scope, "proposal", option)).success,
+    ).toBe(false);
+    expect(
+      notificationItemIdSchema.safeParse(notificationItemId(scope, "proposal", 12, "group"))
+        .success,
+    ).toBe(false);
+    expect(
+      notificationItemIdSchema.safeParse(
+        notificationItemId(scope, "proposal", "a".repeat(64), "table"),
+      ).success,
+    ).toBe(false);
+  });
   it.each(["date", "location", "table"] as const)("requires a canonical %s option", (field) => {
     expect(
       notificationItemIdSchema.safeParse(notificationItemId(scope, field, option)).success,

@@ -2,6 +2,7 @@ import {
   COMMUNITY_NOTIFICATION_KINDS,
   EVENT_NAVIGATION_NOTIFICATION_KINDS,
   type Notification,
+  TABLE_PROPOSAL_NOTIFICATION_KINDS,
 } from "@board-game-organizer/schemas";
 import { describe, expect, it } from "vitest";
 import { localizedNotificationText, notificationCopy } from "../notification-copy";
@@ -22,6 +23,7 @@ describe("notification language", () => {
     "group_review_approved",
     "group_review_rejected",
     ...EVENT_NAVIGATION_NOTIFICATION_KINDS,
+    ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
   ]);
   it.each(COMMUNITY_NOTIFICATION_KINDS)(
     "keeps both translations and frozen resource identity for %s",
@@ -63,6 +65,40 @@ describe("notification language", () => {
       description: "Actor ha iniziato a seguirti.",
       href: "/contacts",
     });
+  });
+  it("uses the reviewed choice and original event name in both device locales", () => {
+    const table = {
+      ...base,
+      kind: "table_game_proposal_accepted" as const,
+      copy: {
+        ...base.copy,
+        resourceName: "Serata $&",
+        tableNumber: 2,
+        proposal: { label: "Hegemony" },
+      },
+    };
+    expect(localizedNotificationText(table, "it")).toEqual({
+      title: "Proposta di gioco accettata",
+      description:
+        "È stata accettata la proposta del gioco “Hegemony” per il tavolo #2 relativo all'evento “Serata $&”.",
+    });
+    expect(localizedNotificationText(table, "en").description).toBe(
+      "The proposal to play “Hegemony” at table #2 of the event “Serata $&” was accepted.",
+    );
+    expect(
+      notificationCopy("event_location_proposal_rejected", "it", "Actor", "Serata", undefined, {
+        label: "Ludoteca",
+      }).description,
+    ).toBe("È stata rifiutata la proposta del luogo “Ludoteca” per l'evento “Serata”.");
+    const date = { day: "2027-01-05", startTime: "16:00" };
+    expect(
+      notificationCopy("event_date_proposal_rejected", "it", "Actor", "Serata", undefined, date)
+        .description,
+    ).toContain("5 gen 2027 e ora 16:00");
+    expect(
+      notificationCopy("event_date_proposal_accepted", "en", "Actor", "Serata", undefined, date)
+        .description,
+    ).toContain("Jan 5, 2027 at 4:00 PM");
   });
   it("handles absent resources and rejects unsupported kinds", () => {
     expect(notificationCopy("table_invitation", "it", "Actor").description).toBe("Actor: ");

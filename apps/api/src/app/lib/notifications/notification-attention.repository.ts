@@ -9,8 +9,10 @@ import type {
 } from "@board-game-organizer/schemas";
 import {
   EVENT_NAVIGATION_NOTIFICATION_KINDS,
+  PROPOSAL_NOTIFICATION_KINDS,
   TABLE_ACTIVITY_NOTIFICATION_KINDS,
   TABLE_EDIT_NOTIFICATION_KINDS,
+  TABLE_PROPOSAL_NOTIFICATION_KINDS,
 } from "@board-game-organizer/schemas";
 import {
   attentionKey,
@@ -707,6 +709,7 @@ export class NotificationAttentionRepository {
       },
       {
         $set: {
+          _proposalNotice: { $in: ["$kind", [...PROPOSAL_NOTIFICATION_KINDS]] },
           _tableNotice: {
             $and: [
               { $eq: ["$_kind", "table"] },
@@ -717,6 +720,7 @@ export class NotificationAttentionRepository {
                       "$kind",
                       [
                         ...TABLE_EDIT_NOTIFICATION_KINDS,
+                        ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
                         "table_invitation",
                         "table_invitation_accepted",
                         "table_invitation_declined",
@@ -769,7 +773,23 @@ export class NotificationAttentionRepository {
           },
         },
       },
-      { $set: { _lists: ownerListTargets("$_ownerEvents", "$_ownerGroups") } },
+      {
+        $set: {
+          _lists: ownerListTargets("$_ownerEvents", "$_ownerGroups"),
+          _historyTableIds: {
+            $cond: [
+              "$_proposalNotice",
+              [],
+              {
+                $setIntersection: [
+                  "$_tableIds",
+                  { $ifNull: [{ $arrayElemAt: ["$_event.personalTableIds", 0] }, []] },
+                ],
+              },
+            ],
+          },
+        },
+      },
     ];
   }
   /** Shared recipient/current-source authorization for bounded notification-domain projections. */
@@ -831,19 +851,7 @@ export class NotificationAttentionRepository {
           $group: {
             _id: null,
             inbox: { $sum: 1 },
-            tables: sum({
-              $gt: [
-                {
-                  $size: {
-                    $setIntersection: [
-                      "$_tableIds",
-                      { $ifNull: [{ $arrayElemAt: ["$_event.personalTableIds", 0] }, []] },
-                    ],
-                  },
-                },
-                0,
-              ],
-            }),
+            tables: sum({ $gt: [{ $size: "$_historyTableIds" }, 0] }),
             events: sum({
               $or: [
                 { $gt: [{ $size: mainEventLists("$_lists") }, 0] },
@@ -881,12 +889,7 @@ export class NotificationAttentionRepository {
                 groupId: "$_groupId",
                 section: "$_section",
                 tableIds: "$_tableIds",
-                historyTableIds: {
-                  $setIntersection: [
-                    "$_tableIds",
-                    { $ifNull: [{ $arrayElemAt: ["$_event.personalTableIds", 0] }, []] },
-                  ],
-                },
+                historyTableIds: "$_historyTableIds",
                 itemIds: {
                   $setDifference: [{ $setUnion: ["$_items.id", "$_items.sectionId"] }, [null]],
                 },
@@ -937,6 +940,7 @@ export class NotificationAttentionRepository {
                                 "group_review_requested",
                                 "event_agreement_ready",
                                 "event_proposal_created",
+                                ...PROPOSAL_NOTIFICATION_KINDS,
                               ],
                             ],
                           },
@@ -1105,6 +1109,7 @@ export class NotificationAttentionRepository {
                     "group_review_requested",
                     "event_agreement_ready",
                     "event_proposal_created",
+                    ...PROPOSAL_NOTIFICATION_KINDS,
                   ],
                 },
               },

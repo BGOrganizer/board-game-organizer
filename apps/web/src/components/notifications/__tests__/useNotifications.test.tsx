@@ -63,6 +63,24 @@ describe("useNotifications", () => {
     );
   });
 
+  it("keeps the inbox available when the updated client reaches the previous API", async () => {
+    const fetcher = vi
+      .fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(Response.json({ error: "Invalid query" }, { status: 400 }))
+      .mockResolvedValueOnce(
+        Response.json({ notifications: [item("legacy")], unreadCount: 1, nextCursor: null }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    const view = renderHook(() => useNotifications(options, 3), { wrapper: wrapper() });
+    await waitFor(() =>
+      expect(view.result.current.notifications.map(({ id }) => id)).toEqual(["legacy"]),
+    );
+    expect(
+      fetcher.mock.calls.map(([url]) => new URL(String(url)).searchParams.get("kinds")),
+    ).toEqual(["3", "2"]);
+    expect(options.getToken).toHaveBeenCalledTimes(2);
+  });
+
   it("reveals retained inbox pages progressively without rescanning hidden notifications", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const owner = { ...options, enabled: false };
@@ -298,7 +316,7 @@ describe("useNotifications", () => {
     const { result } = renderHook(() => useNotifications(options, 1), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.notifications).toHaveLength(1));
     expect(fetch).toHaveBeenCalledWith(
-      "https://api.example.com/api/notifications?limit=1&kinds=2&navigation=history&x-vercel-protection-bypass=bypass",
+      "https://api.example.com/api/notifications?limit=1&kinds=3&navigation=history&x-vercel-protection-bypass=bypass",
       { headers: { Authorization: "Bearer fresh-token" }, signal: expect.any(AbortSignal) },
     );
     await act(() => result.current.list.fetchNextPage());
@@ -344,7 +362,7 @@ describe("useNotifications", () => {
       client.getQueryData(["notifications", options.apiUrl, options.userId, 3, "en"]),
     ).toMatchObject({ pages: [{ notifications: [{ title: "New friend request" }] }] });
     expect(vi.mocked(fetch).mock.calls.at(-1)).toEqual([
-      "https://api.example.com/api/notifications?limit=3&kinds=2&navigation=history&locale=it&x-vercel-protection-bypass=bypass",
+      "https://api.example.com/api/notifications?limit=3&kinds=3&navigation=history&locale=it&x-vercel-protection-bypass=bypass",
       { headers: { Authorization: "Bearer rotated" }, signal: expect.any(AbortSignal) },
     ]);
   });

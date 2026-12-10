@@ -268,6 +268,8 @@ Report unavailable kernel limits separately from the application limits actually
 - Notification reads and pending decisions remain separate. Only actual invitation responses grant
   consent. Group and Table invitations remain available to accept or decline after an explicit
   notification read. Use the same source item when a Table edit appears in both resource bells.
+  Game proposal notices also share one source across both bells. Use stable pending-choice
+  identities and the canonical ballot item after acceptance.
   Navigation, container entry, time, focus, scrolling and votes never read the scoped notices.
   Source acknowledgments reconcile related indicators immediately, preserving later/unshown information.
   Apply retired-kind visibility before paging and counting, and preserve the underlying records.

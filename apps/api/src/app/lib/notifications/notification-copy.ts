@@ -7,8 +7,16 @@ export function notificationCopy(
   actorName: string,
   matchName?: string,
   tableNumber?: number,
+  proposal?: NonNullable<Notification["copy"]>["proposal"],
 ): { title: string; description: string; href: string } {
-  const community = communityNotificationCopy(kind, locale, actorName, matchName, tableNumber);
+  const community = communityNotificationCopy(
+    kind,
+    locale,
+    actorName,
+    matchName,
+    tableNumber,
+    proposal,
+  );
   if (community) return community;
   if (locale === "it") {
     switch (kind) {
@@ -194,6 +202,7 @@ export function localizedNotificationText(
     notification.copy.actorName,
     notification.copy.resourceName,
     notification.copy.tableNumber,
+    notification.copy.proposal,
   );
   return { title, description };
 }

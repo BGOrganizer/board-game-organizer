@@ -25,6 +25,32 @@ export const EVENT_EDIT_NOTIFICATION_KINDS = [
   "event_table_removed",
 ] as const;
 
+export const EVENT_PROPOSAL_NOTIFICATION_KINDS = [
+  "event_date_proposal_created",
+  "event_date_proposal_accepted",
+  "event_date_proposal_rejected",
+  "event_location_proposal_created",
+  "event_location_proposal_accepted",
+  "event_location_proposal_rejected",
+] as const;
+
+export const TABLE_PROPOSAL_NOTIFICATION_KINDS = [
+  "table_game_proposal_created",
+  "table_game_proposal_accepted",
+  "table_game_proposal_rejected",
+] as const;
+
+export const NEW_PROPOSAL_NOTIFICATION_KINDS = [
+  "event_date_proposal_created",
+  "event_location_proposal_created",
+  "table_game_proposal_created",
+] as const;
+
+export const PROPOSAL_NOTIFICATION_KINDS = [
+  ...EVENT_PROPOSAL_NOTIFICATION_KINDS,
+  ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
+] as const;
+
 export const EVENT_NAVIGATION_NOTIFICATION_KINDS = [
   "event_agreement_ready",
   "event_agreement_blocked",
@@ -32,6 +58,7 @@ export const EVENT_NAVIGATION_NOTIFICATION_KINDS = [
   "event_replanning",
   "event_terminated",
   ...EVENT_EDIT_NOTIFICATION_KINDS,
+  ...EVENT_PROPOSAL_NOTIFICATION_KINDS,
 ] as const;
 
 export const TABLE_EDIT_NOTIFICATION_KINDS = [
@@ -65,6 +92,7 @@ export const COMMUNITY_NOTIFICATION_KINDS = [
   "group_banned",
   ...TABLE_ACTIVITY_NOTIFICATION_KINDS,
   ...TABLE_EDIT_NOTIFICATION_KINDS,
+  ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
   "event_agreement_ready",
   "event_agreement_blocked",
   "event_confirmed",
@@ -77,6 +105,7 @@ export const COMMUNITY_NOTIFICATION_KINDS = [
   "organization_reviewed",
   "event_published",
   ...EVENT_EDIT_NOTIFICATION_KINDS,
+  ...EVENT_PROPOSAL_NOTIFICATION_KINDS,
   "event_proposal_created",
   "event_proposal_accepted",
   "event_proposal_rejected",
@@ -122,6 +151,7 @@ export interface Notification {
     tableNumber?: number;
     formatVersion?: 2;
     banUntil?: string;
+    proposal?: { label: string } | { day: string; startTime: string };
   };
   href: string;
   readAt?: Date;

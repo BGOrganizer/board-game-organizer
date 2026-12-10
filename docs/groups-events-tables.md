@@ -902,6 +902,9 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
   kind, resource UUID, field and option: equal Group/Event/Table UUIDs cannot collide. Table edits
   persist their own kinds and exact game points. Table invitation acceptance and booking share a
   participant point. Retired generic Event updates remain stored and are excluded from readers.
+  Proposal notifications distinguish games, dates and places and preserve the source identity across
+  grouped pending rows. An accepted proposal uses the canonical ballot point and replaces the
+  option-added notice for its authors. See the [proposal notice matrix](notifications.md#proposals).
 - Group membership requests identify the requester and the Members section. Members-tab and member-row
   dots are passive and independent of request-review controls. A membership approval links to Details.
   A membership rejection stays in the global inbox. Moderation queue notices use their own header

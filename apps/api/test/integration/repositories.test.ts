@@ -295,6 +295,116 @@ describe("source-paged entity notification attention", () => {
     ).toMatchObject({ status: "PENDING" });
   });
 
+  it("keeps precise proposal dots readable from either bell and the global inbox, including older clients", async () => {
+    await seedAttentionResources();
+    await db.collection(COLLECTIONS.TABLE_REGISTRATIONS).insertOne({
+      eventId,
+      tableId,
+      userId: ACTOR,
+      kind: "SELF",
+      status: "ACCEPTED",
+    });
+    const inbox = new NotificationsRepository(db);
+    const notices = new NotificationChangesRepository(db);
+    const attention = new NotificationAttentionRepository(db);
+    const proposedGame = notificationItemId(tableId, "proposal", 8, "table");
+    const games = notificationItemId(tableId, "games");
+    const game = notificationItemId(tableId, "game", 8);
+    const date = notificationItemId(eventId, "date", groupId);
+    const point = (id: string, sectionId?: string) => ({
+      id,
+      sectionId,
+      revision: 1,
+      eventId,
+      groupId,
+    });
+    const [submission, acceptedGame, acceptedDate, rejectedPlace] = await inbox.notifyMany(
+      (
+        [
+          ["table_game_proposal_created", point(proposedGame, games)],
+          ["table_game_proposal_accepted", point(game)],
+          ["event_date_proposal_accepted", point(date)],
+          ["event_location_proposal_rejected", undefined],
+        ] as const
+      ).map(([kind, item]) => ({
+        kind,
+        recipientUserId: ACTOR,
+        actorUserId: TARGET,
+        resourceName: "Proposal event",
+        resourceHref: kind.startsWith("table_")
+          ? `/events/${eventId}/tables/${tableId}`
+          : `/events/${eventId}`,
+        ...(item ? { attentionItems: [item] } : {}),
+      })),
+    );
+    const eventScope = { kind: "event", id: eventId, tab: "all" } as const;
+    const tableScope = { kind: "table", id: tableId, tab: "details" } as const;
+    const watch = [
+      ...targets.slice(0, 3),
+      { kind: "event-list" as const, id: "mine" },
+      ...[proposedGame, game, date].map((id) => ({ kind: "item" as const, id })),
+    ];
+    const counts = async () => (await attention.snapshot(ACTOR, watch)).snapshot;
+    expect((await counts()).targets.map(({ count }) => count)).toEqual([2, 4, 0, 4, 1, 1, 1]);
+    expect((await counts()).summary).toMatchObject({ events: 4, tables: 0 });
+    const eventBell = await notices.list(ACTOR, { ...eventScope, limit: 1, tableLinks: "3" });
+    expect(eventBell.tabCounts).toMatchObject({ tables: 2, details: 2 });
+    const tableBell = await notices.list(ACTOR, { ...tableScope, limit: 8, tableLinks: "3" });
+    expect(tableBell.changes.map(({ itemId }) => itemId)).toEqual(
+      expect.arrayContaining([proposedGame, game]),
+    );
+    const oldBell = await notices.list(ACTOR, { ...eventScope, limit: 8, tableLinks: "2" });
+    const legacy = oldBell.changes.find(
+      ({ notificationId }) => notificationId === submission.toHexString(),
+    );
+    expect(legacy?.itemId).toBe(games);
+    const legacyInbox = await inbox.list(ACTOR, 8, undefined, "en", "2");
+    expect(
+      legacyInbox.notifications.find(({ id }) => id === submission.toHexString()),
+    ).toMatchObject({ kind: "event_proposal_created", attentionItems: [{ id: games }] });
+    const modernInbox = await inbox.list(ACTOR, 8, undefined, "en", "3");
+    expect(
+      modernInbox.notifications.find(({ id }) => id === submission.toHexString()),
+    ).toMatchObject({
+      kind: "table_game_proposal_created",
+      attentionItems: [{ id: proposedGame }],
+    });
+    expect(legacy).toBeDefined();
+    if (!legacy) throw new Error("Missing legacy proposal reference");
+    expect(
+      (
+        await notices.read(ACTOR, {
+          scope: eventScope,
+          through: oldBell.asOf,
+          references: [legacy.readReference],
+        })
+      ).updated,
+    ).toBe(1);
+    expect((await counts()).targets.map(({ count }) => count)).toEqual([1, 3, 0, 3, 0, 1, 1]);
+    const accepted = tableBell.changes.find(
+      ({ notificationId }) => notificationId === acceptedGame.toHexString(),
+    );
+    if (!accepted) throw new Error("Missing game decision");
+    expect(
+      (
+        await notices.read(ACTOR, {
+          scope: tableScope,
+          through: tableBell.asOf,
+          references: [accepted.readReference],
+        })
+      ).updated,
+    ).toBe(1);
+    await inbox.markRead(ACTOR, acceptedDate.toHexString());
+    expect((await counts()).targets.map(({ count }) => count)).toEqual([0, 1, 0, 1, 0, 0, 0]);
+    await inbox.markAllRead(ACTOR);
+    expect((await counts()).unreadCount).toBe(0);
+    expect(
+      (await inbox.list(ACTOR, 8)).notifications.find(
+        ({ id }) => id === rejectedPlace.toHexString(),
+      )?.readAt,
+    ).toBeTruthy();
+  });
+
   it("identifies a legacy invitation sender only within the exact pending Table invitation", async () => {
     const href = `/events/${eventId}/tables/${tableId}`;
     const floor = "2021-01-01T00:00:00.000Z";

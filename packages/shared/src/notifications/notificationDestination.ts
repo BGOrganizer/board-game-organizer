@@ -4,6 +4,7 @@ import {
   notificationItemIdSchema,
   TABLE_ACTIVITY_NOTIFICATION_KINDS,
   TABLE_EDIT_NOTIFICATION_KINDS,
+  TABLE_PROPOSAL_NOTIFICATION_KINDS,
 } from "@board-game-organizer/schemas";
 import { attentionReference } from "./notificationAttention";
 import { notificationChangeTab } from "./notificationChanges";
@@ -22,6 +23,7 @@ const explicitlyRead = new Set<NotificationDto["kind"]>([
   "group_banned",
   ...EVENT_NAVIGATION_NOTIFICATION_KINDS,
   ...TABLE_EDIT_NOTIFICATION_KINDS,
+  ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
   ...TABLE_ACTIVITY_NOTIFICATION_KINDS,
 ]);
 
@@ -64,6 +66,9 @@ export function notificationDestination(
         : notification.kind === "event_table_added" || notification.kind === "event_table_removed"
           ? ("tables" as const)
           : (TABLE_EDIT_NOTIFICATION_KINDS as readonly string[]).includes(notification.kind) ||
+              (TABLE_PROPOSAL_NOTIFICATION_KINDS as readonly string[]).includes(
+                notification.kind,
+              ) ||
               (!isTableLink &&
                 (EVENT_NAVIGATION_NOTIFICATION_KINDS as readonly string[]).includes(
                   notification.kind,

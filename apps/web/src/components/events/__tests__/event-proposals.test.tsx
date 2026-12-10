@@ -1,11 +1,17 @@
-import type { EventProposalResponse, EventProposalsResponse } from "@board-game-organizer/schemas";
+import {
+  type EventProposalResponse,
+  type EventProposalsResponse,
+  notificationItemId,
+} from "@board-game-organizer/schemas";
 import {
   clearSessionQueryCache,
+  emptyAttentionSummary,
   eventProposalKeys,
   eventRecordKeys,
   eventRecordQuery,
   groupRecordDetailQuery,
   groupRecordKeys,
+  notificationAttentionQuery,
   useEventProposalActions,
   useEventProposalEditor,
   useEventProposalIntents,
@@ -315,6 +321,50 @@ it("renders date/time icons without zone shifts, verified place labels and the r
   fireEvent.error(date.querySelector("img")!);
   expect(date.querySelector("img")).toBeNull();
   expect(date.querySelector("svg")).toBeTruthy();
+});
+it("shows the unread dot on the pending proposal and leaves the rejected row unmarked", () => {
+  const { client, wrapper: Wrapper } = setup();
+  const pendingId = notificationItemId(event.id, "proposal", "a".repeat(64));
+  const rejectedId = notificationItemId(event.id, "proposal", "b".repeat(64));
+  const target = { kind: "item" as const, id: pendingId };
+  const rejectedRow = {
+    ...row(table.id),
+    status: "REJECTED" as const,
+    attentionItemId: rejectedId,
+  };
+  client.setQueryData(
+    eventProposalKeys.page(o, scope),
+    page([{ ...row(), attentionItemId: pendingId }, rejectedRow]),
+  );
+  client.setQueryData(notificationAttentionQuery(o, [target]).queryKey, {
+    asOf: event.updatedAt,
+    unreadCount: 1,
+    summary: emptyAttentionSummary(),
+    targets: [
+      {
+        target,
+        count: 1,
+        direct: 0,
+        events: 0,
+        sections: { connections: 0, requests: 0, search: 0 },
+      },
+    ],
+  });
+  renderWithI18n(
+    <Wrapper>
+      <EventProposalSection event={event} kind="date" />
+    </Wrapper>,
+  );
+  expect(
+    within(screen.getByTestId(`event-proposal-${optionId}`)).getByRole("img", {
+      name: "Unread updates",
+    }),
+  ).toBeVisible();
+  expect(
+    within(screen.getByTestId(`event-proposal-${table.id}`)).queryByRole("img", {
+      name: "Unread updates",
+    }),
+  ).toBeNull();
 });
 it("lets a seated non-manager submit a date with the shared inline chooser, without an intermediate route or invented consent", async () => {
   const f = setup(true),

@@ -139,6 +139,43 @@ describe("NotificationChangesRepository using actual attention and response prot
     });
   });
 
+  it("uses the same source proposal in versioned and installed-client bell receipts", async () => {
+    const itemId = notificationItemId(id, "proposal", "a".repeat(64));
+    const legacyId = notificationItemId(id, "dates");
+    const proposed = {
+      ...note,
+      kind: "event_date_proposal_created",
+      _item: { id: itemId, revision: 1, sectionId: legacyId },
+      _legacyItemId: legacyId,
+      attentionItems: [{ id: itemId, revision: 1, sectionId: legacyId }],
+    };
+    const fixture = setup([
+      [{ rows: [proposed] }],
+      [{ rows: [proposed] }],
+      [proposed],
+      [],
+      [],
+      [],
+      [],
+    ]);
+    const query = { ...scope, limit: 8 };
+    const modern = await fixture.repo.list("user_owner", { ...query, tableLinks: "3" });
+    const legacy = await fixture.repo.list("user_owner", { ...query, tableLinks: "2" });
+    expect(modern.changes[0]).toMatchObject({ itemId, messageCode: "proposal" });
+    expect(legacy.changes[0]).toMatchObject({ itemId: legacyId, messageCode: "proposal" });
+    const result = await fixture.repo.read("user_owner", {
+      scope,
+      through: now,
+      references: [legacy.changes[0].readReference],
+    });
+    expect(result.updated).toBe(1);
+    expect(fixture.aggregate.mock.calls[2][0].at(-2)?.$match.$or).toEqual([
+      { _itemId: legacyId },
+      { _legacyItemId: legacyId },
+    ]);
+    expect(JSON.stringify(fixture.updateOne.mock.calls[0][1])).toContain(JSON.stringify(itemId));
+  });
+
   it("acknowledges only reauthorized generic references and reports the selected union delta", async () => {
     const session = {} as ClientSession;
     const before = {

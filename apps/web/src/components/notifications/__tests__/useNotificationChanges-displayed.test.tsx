@@ -187,7 +187,7 @@ function transport(
       ...scope,
       limit: "8",
       locale: "en",
-      tableLinks: "2",
+      tableLinks: "3",
       "x-vercel-protection-bypass": "preview",
     });
     return read();

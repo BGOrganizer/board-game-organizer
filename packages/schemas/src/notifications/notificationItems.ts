@@ -15,6 +15,7 @@ export const notificationItemFields = [
   "member",
   "members",
   "participant",
+  "proposal",
 ] as const;
 export type NotificationItemField = (typeof notificationItemFields)[number];
 const parts = z.tuple([
@@ -46,7 +47,9 @@ export const notificationItemIdSchema = z
       if (field === "invitation" && resource === "event") return false;
       if (field === "date" || field === "location" || field === "table")
         return z.uuid().safeParse(option).success;
-      if (field === "game")
+      if (field === "proposal" && resource === "event")
+        return option !== null && /^[a-f0-9]{64}$/.test(option);
+      if (field === "game" || field === "proposal")
         return option !== null && /^[1-9]\d*$/.test(option) && Number.isSafeInteger(Number(option));
       return option === null;
     } catch {

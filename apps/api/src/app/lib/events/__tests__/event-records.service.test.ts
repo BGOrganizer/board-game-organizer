@@ -3832,6 +3832,7 @@ describe("standalone flexible Event proposals", () => {
       });
       expect(page.groupId).toBeNull();
       expect(page.items.map((p) => p.id)).toEqual([row.id]);
+      expect(page.items[0].attentionItemId).toEqual(expect.any(String));
     }
     await f.submit({ kind: "date", day: "2027-01-06", startTime: "17:00" });
     const first = await f.service.proposals(guest, f.e.id, {
@@ -3864,14 +3865,40 @@ describe("standalone flexible Event proposals", () => {
     expect(f.tables.get(id)!.games.map((g) => g.gameId)).toEqual([1, 2]);
     expect(f.groups.lock).not.toHaveBeenCalled();
     expect(f.groups.managerIds).not.toHaveBeenCalled();
-    const notices = f.notifications.notifyMany.mock.calls.flatMap(
-      ([rows]) => rows as { kind: string; recipientUserId: string }[],
+    const notices = f.notifications.notifyMany.mock.calls.flatMap(([rows]) => rows);
+    const proposalNotices = notices.filter((n) => n.kind.includes("_proposal_"));
+    expect(proposalNotices.map((n) => [n.kind, n.recipientUserId])).toEqual([
+      ["event_date_proposal_created", owner],
+      ["event_location_proposal_created", owner],
+      ["table_game_proposal_created", owner],
+      ["event_date_proposal_created", owner],
+      ["event_date_proposal_accepted", guest],
+      ["event_location_proposal_accepted", guest],
+      ["table_game_proposal_accepted", guest],
+    ]);
+    expect(proposalNotices[6]).toMatchObject({
+      resourceHref: `/events/${f.e.id}/tables/${id}`,
+      tableNumber: 1,
+      proposal: { label: game.label },
+      attentionItems: [{ id: notificationItemId(id, "game", 2) }],
+    });
+    expect(notices).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "table_game_added", recipientUserId: guest }),
+      ]),
     );
-    expect(
-      notices
-        .filter((n) => n.kind === "event_proposal_created")
-        .every((n) => n.recipientUserId === owner),
-    ).toBe(true);
+    for (const [created, accepted] of [
+      ["event_date_proposal_created", "event_date_proposal_accepted"],
+      ["event_location_proposal_created", "event_location_proposal_accepted"],
+      ["table_game_proposal_created", "table_game_proposal_accepted"],
+    ]) {
+      expect(proposalNotices.find((row) => row.kind === created)).toMatchObject({
+        attentionItems: [{ id: expect.stringContaining('"proposal"') }],
+      });
+      expect(proposalNotices.find((row) => row.kind === accepted)).not.toMatchObject({
+        attentionItems: [{ id: expect.stringContaining('"proposal"') }],
+      });
+    }
     expect(JSON.stringify(notices)).not.toContain('"groupId"');
     await expect(f.service.register(guest, f.e.id, id, waiter)).rejects.toMatchObject({
       code: "EVENT_ADMIN_REQUIRED",
@@ -3882,6 +3909,40 @@ describe("standalone flexible Event proposals", () => {
     });
     await f.service.remove(f.e.adminUserId, f.e.id, { version: f.version() });
     expect(f.events.has(f.e.id)).toBe(false);
+  });
+  it("sends a category-specific rejection only to each proposer and leaves the ballot unchanged", async () => {
+    const f = await prepared();
+    await f.enroll(guest);
+    const proposals = [
+      await f.submit({ kind: "date", day: "2027-01-05", startTime: "16:00" }),
+      await f.submit({
+        kind: "location",
+        location: { ...location, id: randomUUID(), address: "Via Roma 2", latitude: 41.91 },
+      }),
+      await f.submit({ kind: "game", tableId: id, gameId: 2 }),
+    ];
+    const version = f.version();
+    for (const row of proposals)
+      expect(
+        (
+          await f.service.reviewProposal(owner, f.e.id, row.id, {
+            action: "reject",
+            eventVersion: version,
+            version: 1,
+          })
+        ).proposal.status,
+      ).toBe("REJECTED");
+    const rejected = f.notifications.notifyMany.mock.calls
+      .flatMap(([rows]) => rows)
+      .filter((row) => row.kind.endsWith("_proposal_rejected"));
+    expect(rejected.map((row) => [row.kind, row.recipientUserId])).toEqual([
+      ["event_date_proposal_rejected", guest],
+      ["event_location_proposal_rejected", guest],
+      ["table_game_proposal_rejected", guest],
+    ]);
+    expect(rejected.every((row) => !("attentionItems" in row))).toBe(true);
+    expect(f.version()).toBe(version);
+    expect(f.tables.get(id)?.games.map((game) => game.gameId)).toEqual([1]);
   });
   it("never grants proposals to pending/queue/admin-only users and freshly rechecks blocks and seats on approval", async () => {
     const f = await prepared();

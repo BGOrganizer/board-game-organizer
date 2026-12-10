@@ -1,4 +1,8 @@
-import type { CommunityNotificationKind, NotificationKind } from "@board-game-organizer/schemas";
+import type {
+  CommunityNotificationKind,
+  Notification,
+  NotificationKind,
+} from "@board-game-organizer/schemas";
 
 const titles: Record<CommunityNotificationKind, readonly [string, string]> = {
   group_membership_accepted: ["Group membership accepted", "Iscrizione al gruppo accettata"],
@@ -82,6 +86,21 @@ const titles: Record<CommunityNotificationKind, readonly [string, string]> = {
   event_proposal_created: ["New participant proposal", "Nuova proposta di un partecipante"],
   event_proposal_accepted: ["Participant proposal accepted", "Proposta del partecipante accettata"],
   event_proposal_rejected: ["Participant proposal rejected", "Proposta del partecipante rifiutata"],
+  event_date_proposal_created: ["New date and time proposed", "Nuova data e ora proposta"],
+  event_date_proposal_accepted: [
+    "Date and time proposal accepted",
+    "Proposta di data e ora accettata",
+  ],
+  event_date_proposal_rejected: [
+    "Date and time proposal rejected",
+    "Proposta di data e ora rifiutata",
+  ],
+  event_location_proposal_created: ["New place proposed", "Nuovo luogo proposto"],
+  event_location_proposal_accepted: ["Place proposal accepted", "Proposta di luogo accettata"],
+  event_location_proposal_rejected: ["Place proposal rejected", "Proposta di luogo rifiutata"],
+  table_game_proposal_created: ["New game proposed", "Nuovo gioco proposto"],
+  table_game_proposal_accepted: ["Game proposal accepted", "Proposta di gioco accettata"],
+  table_game_proposal_rejected: ["Game proposal rejected", "Proposta di gioco rifiutata"],
   event_cancelled: ["Event cancelled", "Evento annullato"],
   event_booking_requested: ["Table booking requested", "Richiesta di prenotazione del tavolo"],
   event_booking_confirmed: ["Table booked", "Prenotazione effettuata per un tavolo"],
@@ -195,9 +214,45 @@ const descriptions: Partial<Record<CommunityNotificationKind, readonly [string, 
     "A table was removed from the event “{resource}”.",
     "È stato rimosso un tavolo per l'evento “{resource}”.",
   ],
+  event_date_proposal_created: [
+    "A new date and time was proposed for the event “{resource}”.",
+    "È stata proposta una nuova data e ora per l'evento “{resource}”.",
+  ],
+  event_date_proposal_accepted: [
+    "The proposal for {day} at {time} was accepted for the event “{resource}”.",
+    "È stata accettata la proposta di data {day} e ora {time} per l'evento “{resource}”.",
+  ],
+  event_date_proposal_rejected: [
+    "The proposal for {day} at {time} was rejected for the event “{resource}”.",
+    "È stata rifiutata la proposta di data {day} e ora {time} per l'evento “{resource}”.",
+  ],
+  event_location_proposal_created: [
+    "A new place was proposed for the event “{resource}”.",
+    "È stato proposto un nuovo luogo per l'evento “{resource}”.",
+  ],
+  event_location_proposal_accepted: [
+    "The proposal for “{label}” was accepted for the event “{resource}”.",
+    "È stata accettata la proposta del luogo “{label}” per l'evento “{resource}”.",
+  ],
+  event_location_proposal_rejected: [
+    "The proposal for “{label}” was rejected for the event “{resource}”.",
+    "È stata rifiutata la proposta del luogo “{label}” per l'evento “{resource}”.",
+  ],
 };
 
 const tableDescriptions: Partial<Record<CommunityNotificationKind, readonly [string, string]>> = {
+  table_game_proposal_created: [
+    "A new game was proposed for table {table} of the event “{resource}”.",
+    "È stato proposto un nuovo gioco per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_game_proposal_accepted: [
+    "The proposal to play “{label}” at table {table} of the event “{resource}” was accepted.",
+    "È stata accettata la proposta del gioco “{label}” per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
+  table_game_proposal_rejected: [
+    "The proposal to play “{label}” at table {table} of the event “{resource}” was rejected.",
+    "È stata rifiutata la proposta del gioco “{label}” per il tavolo {table} relativo all'evento “{resource}”.",
+  ],
   table_game_added: [
     "A game was added to table {table} for the event “{resource}”.",
     "È stato aggiunto un gioco per il tavolo {table} relativo all'evento “{resource}”.",
@@ -258,21 +313,41 @@ export function communityNotificationCopy(
   actor: string,
   resource?: string,
   tableNumber?: number,
+  proposal?: NonNullable<Notification["copy"]>["proposal"],
 ) {
   if (!Object.hasOwn(titles, kind)) return undefined;
   const communityKind = kind as CommunityNotificationKind;
   const language = locale === "it" ? 1 : 0;
   const description =
-    (tableNumber === undefined ? undefined : tableDescriptions[communityKind]?.[language]) ??
-    descriptions[communityKind]?.[language];
+    (tableNumber === undefined && !kind.startsWith("table_game_proposal_")
+      ? undefined
+      : tableDescriptions[communityKind]?.[language]) ?? descriptions[communityKind]?.[language];
+  const wallTime =
+    proposal && "day" in proposal ? Date.parse(`${proposal.day}T${proposal.startTime}:00Z`) : NaN;
+  const values = {
+    actor,
+    resource: resource ?? "",
+    table:
+      tableNumber === undefined
+        ? locale === "it"
+          ? "indicato"
+          : "in question"
+        : `#${tableNumber}`,
+    label: proposal && "label" in proposal ? proposal.label : "",
+    day: Number.isFinite(wallTime)
+      ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(wallTime)
+      : "",
+    time: Number.isFinite(wallTime)
+      ? new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "UTC" }).format(wallTime)
+      : "",
+  };
   return {
     title: titles[communityKind][language],
     description: description
-      ? description.replace(/\{(actor|resource|table)\}/g, (_placeholder, key) => {
-          if (key === "actor") return actor;
-          if (key === "table") return `#${tableNumber}`;
-          return resource ?? "";
-        })
+      ? description.replace(
+          /\{(actor|resource|table|label|day|time)\}/g,
+          (_placeholder, key) => values[key as keyof typeof values],
+        )
       : `${actor}: ${resource ?? ""}`,
     href: kind.startsWith("organization_") || kind.startsWith("group_") ? "/groups" : "/events",
   };

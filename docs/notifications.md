@@ -88,20 +88,37 @@ marks the upper-right corner of its cover. Invitations and booking activity appe
 and mark Participants. Each applicable bell can read the same source notification as the global
 inbox. Reading an invitation leaves it available to accept or decline.
 
-## Proposals and other notices
+## Proposals
 
 | Kind | Title in English / Italian | Icon | Link from the inbox |
 | --- | --- | --- | --- |
-| `event_proposal_created` | New participant proposal / Nuova proposta di un partecipante | `CalendarPlus` | Event detail for dates and places, Table detail for games. |
-| `event_proposal_accepted` | Participant proposal accepted / Proposta del partecipante accettata | `CalendarCheck` | Event detail for dates and places, Table detail for games. |
-| `event_proposal_rejected` | Participant proposal rejected / Proposta del partecipante rifiutata | `CalendarX` | Event detail for dates and places, Table detail for games. |
+| `event_date_proposal_created` | New date and time proposed / Nuova data e ora proposta | `CalendarPlus` | Event → Details |
+| `event_date_proposal_accepted` | Date and time proposal accepted / Proposta di data e ora accettata | `CalendarCheck` | Event → Details |
+| `event_date_proposal_rejected` | Date and time proposal rejected / Proposta di data e ora rifiutata | `CalendarX` | Event → Details |
+| `event_location_proposal_created` | New place proposed / Nuovo luogo proposto | `MapPin` | Event → Details |
+| `event_location_proposal_accepted` | Place proposal accepted / Proposta di luogo accettata | `MapPin` | Event → Details |
+| `event_location_proposal_rejected` | Place proposal rejected / Proposta di luogo rifiutata | `MapPin` | Event → Details |
+| `table_game_proposal_created` | New game proposed / Nuovo gioco proposto | `Dice5` | Table → Details |
+| `table_game_proposal_accepted` | Game proposal accepted / Proposta di gioco accettata | `Dice5` | Table → Details |
+| `table_game_proposal_rejected` | Game proposal rejected / Proposta di gioco rifiutata | `Dice5` | Table → Details |
 
-The inbox retains active proposal and Table notices. It hides retired Group notices and the
+New proposals notify the current Event managers. Review outcomes notify the proposers and name
+the game, place or proposed local date and time. Game notices identify the Event and Table number.
+They appear in both resource bells and mark Events, Scheduled, the Event card, its Tables tab, the
+Table card and Table Details. Date and place notices appear in the Event bell and mark Events,
+Scheduled, the Event card and Event Details. The pending proposal and accepted ballot option get
+their own exact dot. The game dot sits at the upper-right of its cover. Rejections mark the enclosing
+views. Any applicable bell, the global inbox or its read-all action can read the same notice.
+Other participants still receive the ordinary option-added notice on acceptance.
+
+The inbox retains historical generic proposal notices. It hides retired Group notices and the
 generic `event_updated` kind before paging and counting. The original records remain stored. Source
 supersession marks older duplicates as read and keeps the latest relevant notice in the resource
 bell. Reading a notice with several items can clear one item while the others remain unread.
 Current clients request the detailed notice kinds and Table anchors. Older clients receive
 compatible inbox kinds with the same localized copy and retain global access to Table additions.
+During rollout, an updated client retries reads using the previous notification format if the API
+rejects the new format.
 
 See the [attention contract](groups-events-tables.md#notification-attention) and the shared
 [destination resolver](../packages/shared/src/notifications/notificationDestination.ts).

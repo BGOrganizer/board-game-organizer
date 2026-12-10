@@ -2,7 +2,7 @@ appId: com.bgo.boardgameorganizer.dev
 name: Private own-Table game proposal or versioned manager decision
 # MANUAL: authenticated owned disposable Development fixture/current Preview APK.
 # submit-game requires an ordinary accepted seated actor and empty own queue.
-# accept/reject require a fresh PENDING own-Table proposal at declared offset0-24.
+# accept/reject require a fresh PENDING own-Table proposal and unread notice at the declared offset.
 # Real writes may survive failure. No provisioning, reset, mocked acceptance or optional required steps.
 tags: [manual, events, proposals]
 ---
@@ -86,6 +86,21 @@ tags: [manual, events, proposals]
           element: ${output.eventProposal.review}
           direction: DOWN
           timeout: 120000
+      - assertVisible:
+          text: ${output.eventProposal.unread}
+          childOf:
+            id: ${output.eventProposal.rowId}
+      - tapOn: ${output.eventProposal.updates}
+      - assertVisible: ${output.eventProposal.newGameNotice}
+      - tapOn:
+          id: notification-changes-read
+      - assertNotVisible: ${output.eventProposal.newGameNotice}
+      - back
+      - assertNotVisible:
+          text: ${output.eventProposal.unread}
+          childOf:
+            id: ${output.eventProposal.rowId}
+      - assertVisible: ${output.eventProposal.review}
       - tapOn: ${output.eventProposal.review}
       - assertVisible: ${output.eventProposal.title}
       - tapOn:

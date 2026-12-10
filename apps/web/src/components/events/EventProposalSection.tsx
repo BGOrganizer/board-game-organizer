@@ -17,6 +17,7 @@ import { GroupedList } from "@/components/common/ui/GroupedList";
 import { GroupedRow } from "@/components/common/ui/GroupedRow";
 import { GameListRow } from "@/components/games/GameListRow";
 import { LocationListRow } from "@/components/locations/LocationListRow";
+import { NotificationAttentionScope } from "@/components/notifications/NotificationAttentionScope";
 import { useCommunityApi } from "@/lib/useCommunityApi";
 import { EventProposalItem } from "./EventProposalItem";
 import { EventProposalReviewDialog } from "./EventProposalReviewDialog";
@@ -35,6 +36,14 @@ export function EventProposalSection({
     o = useCommunityApi(),
     router = useRouter(),
     s = useEventProposalSection(o, event, kind, table, disabled);
+  const targets =
+    s.manager && !disabled
+      ? s.q.items.flatMap((row) =>
+          row.status === "PENDING" && row.attentionItemId
+            ? [{ kind: "item" as const, id: row.attentionItemId }]
+            : [],
+        )
+      : [];
   const openEditor = (draftId?: string) =>
     router.push(
       `/events/${encodeURIComponent(event.id)}/proposals/new?${new URLSearchParams({ kind, ...(table ? { tableId: table.id } : {}), ...(draftId ? { draftId } : {}) })}`,
@@ -116,55 +125,57 @@ export function EventProposalSection({
       {!s.q.isPending && !s.q.isError && !s.q.items.length ? (
         <EmptyList icon={<ClipboardCheck className="size-7" />}>{t`No proposals`}</EmptyList>
       ) : null}
-      <GroupedList>
-        {s.q.items.map((row) => {
-          const label = eventProposalLabel(row.payload, row.label, i18n.locale);
-          const ReviewIcon =
-            row.status === "PENDING"
-              ? ClipboardCheck
-              : row.status === "ACCEPTED"
-                ? CircleCheck
-                : CircleX;
-          return (
-            <EventProposalItem
-              key={row.id}
-              row={row}
-              actions={
-                s.manager ? (
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="primary"
-                    className="shrink-0 rounded-full"
-                    aria-label={`${row.status === "PENDING" ? t`Review proposal` : t`Proposal details`}: ${label}`}
-                    isDisabled={
-                      disabled ||
-                      !s.q.hasVerifiedBase ||
-                      s.actions.busy ||
-                      Boolean(row.clientAction)
-                    }
-                    onPress={() => s.open(row)}
-                  >
-                    <ReviewIcon className="size-4" aria-hidden />
-                  </Button>
-                ) : null
-              }
-            >
-              {row.clientAction || row.status !== "PENDING" ? (
-                <p role="status" className="text-sm text-muted">
-                  {row.clientAction
-                    ? row.clientAction === "accept"
-                      ? t`Accepting proposal`
-                      : t`Rejecting proposal`
-                    : row.status === "ACCEPTED"
-                      ? t`Accepted`
-                      : t`Rejected`}
-                </p>
-              ) : null}
-            </EventProposalItem>
-          );
-        })}
-      </GroupedList>
+      <NotificationAttentionScope options={o} targets={targets}>
+        <GroupedList>
+          {s.q.items.map((row) => {
+            const label = eventProposalLabel(row.payload, row.label, i18n.locale);
+            const ReviewIcon =
+              row.status === "PENDING"
+                ? ClipboardCheck
+                : row.status === "ACCEPTED"
+                  ? CircleCheck
+                  : CircleX;
+            return (
+              <EventProposalItem
+                key={row.id}
+                row={row}
+                actions={
+                  s.manager ? (
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="primary"
+                      className="shrink-0 rounded-full"
+                      aria-label={`${row.status === "PENDING" ? t`Review proposal` : t`Proposal details`}: ${label}`}
+                      isDisabled={
+                        disabled ||
+                        !s.q.hasVerifiedBase ||
+                        s.actions.busy ||
+                        Boolean(row.clientAction)
+                      }
+                      onPress={() => s.open(row)}
+                    >
+                      <ReviewIcon className="size-4" aria-hidden />
+                    </Button>
+                  ) : null
+                }
+              >
+                {row.clientAction || row.status !== "PENDING" ? (
+                  <p role="status" className="text-sm text-muted">
+                    {row.clientAction
+                      ? row.clientAction === "accept"
+                        ? t`Accepting proposal`
+                        : t`Rejecting proposal`
+                      : row.status === "ACCEPTED"
+                        ? t`Accepted`
+                        : t`Rejected`}
+                  </p>
+                ) : null}
+              </EventProposalItem>
+            );
+          })}
+        </GroupedList>
+      </NotificationAttentionScope>
       {s.q.canPrevious || s.q.data?.nextCursor ? (
         <div className="flex items-center gap-3">
           <Button
