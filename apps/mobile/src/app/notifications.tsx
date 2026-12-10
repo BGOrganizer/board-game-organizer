@@ -123,7 +123,7 @@ export default function NotificationsScreen() {
                   <Typography>{t("Event reminders")}</Typography>
                 </View>
                 {reminder.update.isError && (
-                  <Typography accessibilityRole="alert">
+                  <Typography accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
                     {t("Could not update event reminders")}
                   </Typography>
                 )}

@@ -102,6 +102,33 @@ describe("NotificationBell", () => {
     expect(mocks.routerPush).toHaveBeenCalledWith("/contacts?tab=requests");
   });
 
+  it("shows a single cover beside the game notice and opens its Table Details", async () => {
+    const url = "https://example.test/cover.png";
+    const href =
+      "/events/11111111-1111-4111-8111-111111111111/tables/22222222-2222-4222-8222-222222222222";
+    setState({
+      notifications: [
+        {
+          ...notification,
+          kind: "table_game_added",
+          title: "Game added",
+          description: "A game was added to the table.",
+          href,
+          image: { type: "game", url },
+          readAt: "2026-01-01T10:01:00.000Z",
+        },
+      ],
+    });
+    renderWithI18n(<NotificationBell />);
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    const title = await screen.findByText("Game added");
+    const row = title.closest('[role="menuitem"]');
+    expect(row?.querySelectorAll("img")).toHaveLength(1);
+    expect(row?.querySelector("img")).toHaveAttribute("src", url);
+    fireEvent.click(title);
+    expect(mocks.routerPush).toHaveBeenCalledWith(`${href}?tab=details`);
+  });
+
   it("shows at most three notifications even with extra cached rows", async () => {
     setState({
       notifications: [0, 1, 2, 3].map((index) => ({

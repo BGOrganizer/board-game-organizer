@@ -59,6 +59,9 @@ let nextStatus: number;
 let writeStatus: number;
 let pendingRead: Promise<Response> | undefined;
 let pendingWrite: Promise<Response> | undefined;
+let remindersEnabled: boolean | undefined;
+let updateReminders: Promise<Response> | undefined;
+const reminderUpdates: boolean[] = [];
 const reads: URL[] = [];
 const writes: { method: string; path: string }[] = [];
 function list(url: URL, actor: string): NotificationListResponse {
@@ -80,7 +83,8 @@ beforeEach(() => {
   nextCursor = null;
   readStatus = nextStatus = writeStatus = 200;
   pendingRead = pendingWrite = undefined;
-  reads.length = writes.length = 0;
+  remindersEnabled = updateReminders = undefined;
+  reminderUpdates.length = reads.length = writes.length = 0;
   visibility = installBrowserIntersections();
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
@@ -95,6 +99,18 @@ beforeEach(() => {
       expect(authorization).toMatch(/^Bearer token-for-(owner|replacement)$/);
       const actor = authorization?.slice("Bearer token-for-".length) ?? "";
       const method = init?.method ?? "GET";
+      if (url.pathname === "/api/notifications/preferences") {
+        if (method === "GET" && remindersEnabled !== undefined)
+          return Response.json({ eventReminders: remindersEnabled });
+        if (method === "PATCH") {
+          const { eventReminders } = JSON.parse(String(init?.body)) as { eventReminders: boolean };
+          reminderUpdates.push(eventReminders);
+          if (updateReminders) return updateReminders;
+          remindersEnabled = eventReminders;
+          return Response.json({ eventReminders });
+        }
+        return new Response(null, { status: 404 });
+      }
       if (method === "GET" && url.pathname === "/api/notifications") {
         reads.push(url);
         if (pendingRead) return pendingRead;
@@ -153,6 +169,31 @@ function article(title: string) {
   if (!row) throw new Error(`Expected actual notification article: ${title}`);
   return row;
 }
+
+it("keeps the saved reminder preference after failure and reflects a successful retry", async () => {
+  remindersEnabled = true;
+  let finish: (response: Response) => void = () => {
+    throw new Error("Expected a pending reminder change");
+  };
+  updateReminders = new Promise((resolve) => {
+    finish = resolve;
+  });
+  mount();
+  const toggle = await screen.findByRole("switch", { name: "Event reminders" });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toBeDisabled());
+  expect(reminderUpdates).toEqual([false]);
+  await act(() => finish(Response.json({ error: "Unavailable" }, { status: 503 })));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not update event reminders");
+  expect(toggle).toBeChecked();
+  expect(toggle).toBeEnabled();
+  updateReminders = undefined;
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).not.toBeChecked());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(reminderUpdates).toEqual([false, false]);
+});
 
 it("distinguishes a pending inbox from empty, exposes the real read error and retries explicitly", async () => {
   let finish: (response: Response) => void = () => {

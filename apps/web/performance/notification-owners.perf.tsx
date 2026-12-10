@@ -1,5 +1,5 @@
 import type { NotificationDto, NotificationListResponse } from "@board-game-organizer/schemas";
-import { notificationListKey } from "@board-game-organizer/shared";
+import { notificationListKey, notificationPreferencesKey } from "@board-game-organizer/shared";
 import { configure, measureRenders } from "@callstack/reassure-measure";
 import { type InfiniteData, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -120,6 +120,9 @@ function renderOwner(element: ReactElement) {
     kind === "inbox"
       ? [...original.slice(0, 21), invitation]
       : [original[0], original[1], invitation];
+  const reminderKey = notificationPreferencesKey({ apiUrl: sdk.apiUrl, userId: "owner" });
+  client.setQueryDefaults(reminderKey, { staleTime: Infinity });
+  client.setQueryData(reminderKey, { eventReminders: false });
   client.setQueryData(key(20), cachedPages(20));
   client.setQueryData(key(3), cachedPages(3));
   client.setQueryData(key(20, "other"), foreignData);

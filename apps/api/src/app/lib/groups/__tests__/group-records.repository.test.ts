@@ -176,10 +176,22 @@ describe("GroupRecordsRepository actual lifecycle and Mongo transaction boundary
       await expect(fixture.repo.remove(id)).resolves.toEqual({
         id,
         eventIds: events.map((row) => row.id),
+        futureEvents: false,
       });
       expect(fixture.collection(COLLECTIONS.EVENTS).find).toHaveBeenCalledExactlyOnceWith(
         { groupId: id, status: { $in: ["PLANNING", "CONFIRMED", "TERMINATED"] } },
-        { session, projection: { _id: 0, id: 1 } },
+        {
+          session,
+          projection: {
+            _id: 0,
+            id: 1,
+            status: 1,
+            dates: 1,
+            confirmed: 1,
+            startTime: 1,
+            timeZone: 1,
+          },
+        },
       );
       const expected = [
         ...events.flatMap(({ id: eventId }) => [
@@ -237,6 +249,44 @@ describe("GroupRecordsRepository actual lifecycle and Mongo transaction boundary
       expect(fixture.operations).toEqual(expected);
     },
   );
+
+  const sameDayDates = [
+    { id, day: "2026-11-18" },
+    { id: otherId, day: "2026-11-18", startTime: "14:00" },
+  ];
+  const scheduled = {
+    id: otherId,
+    dates: sameDayDates,
+    startTime: "12:30",
+    timeZone: "Europe/Rome",
+  };
+  it.each([
+    { label: "a future option in planning", event: { status: "PLANNING" }, futureEvents: true },
+    {
+      label: "the selected future date",
+      event: { status: "CONFIRMED", confirmed: { dateId: otherId } },
+      futureEvents: true,
+    },
+    {
+      label: "a future option that was not selected",
+      event: { status: "CONFIRMED", confirmed: { dateId: id } },
+      futureEvents: false,
+    },
+    { label: "a finished event", event: { status: "TERMINATED" }, futureEvents: false },
+    {
+      label: "a legacy time zone that cannot be resolved",
+      event: { status: "PLANNING", timeZone: "Legacy/Unavailable" },
+      futureEvents: false,
+    },
+  ])("reports upcoming group events for $label", async ({ event, futureEvents }) => {
+    const fixture = setup();
+    fixture.collection(COLLECTIONS.EVENTS).rows.push([{ ...scheduled, ...event }]);
+    await expect(fixture.repo.remove(id)).resolves.toEqual({
+      id,
+      eventIds: [otherId],
+      futureEvents,
+    });
+  });
 
   it("stops a cascade on the first failed dependent write before deleting the parent", async () => {
     const fixture = setup({} as ClientSession);

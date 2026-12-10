@@ -140,6 +140,34 @@ describe("confirmed event reminders", () => {
     expect(mocks.dispatch).not.toHaveBeenCalled();
   });
 
+  it("uses the venue address when a name is missing and records only created notices", async () => {
+    const { eventRemindersSent: _ledger, ...remaining } = event;
+    mocks.lock.mockResolvedValue({
+      ...remaining,
+      locations: [{ id: "venue", address: "Via Roma 1" }],
+    });
+    mocks.notify.mockResolvedValueOnce(null);
+    mocks.audience.mockResolvedValue([{ clerkId: "player" }, { clerkId: "demo" }]);
+    await run();
+    expect(mocks.notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: { schedule: { at, timeZone: "Europe/Rome", venue: "Via Roma 1" } },
+      }),
+    );
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ eventRemindersSent: ["demo"] }),
+    );
+  });
+
+  it("does not commit or dispatch when the users in the candidate range lost access", async () => {
+    mocks.audience.mockResolvedValue([{ clerkId: "player" }]);
+    mocks.access.mockRejectedValueOnce(new CommunityError(404, "EVENT_NOT_FOUND"));
+    await expect(run()).resolves.toEqual({ checked: 1 });
+    expect(mocks.notify).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.dispatch).not.toHaveBeenCalled();
+  });
+
   it("propagates unexpected authorization errors without committing delivery", async () => {
     mocks.access.mockRejectedValue(new Error("Service error"));
     await expect(run()).rejects.toThrow("Service error");

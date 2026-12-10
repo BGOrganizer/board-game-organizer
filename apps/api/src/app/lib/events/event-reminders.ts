@@ -33,6 +33,7 @@ async function remindEvent(eventId: string, from: string, through: string) {
     const records = new EventRecordsRepository(db, session);
     const event = await records.lock(eventId);
     if (event?.status !== "CONFIRMED" || !event.confirmed) return [];
+    const { confirmed } = event;
     const starts = firstConfirmedTables(await records.allTables(eventId));
     const delivered = new Set(event.eventRemindersSent);
     const eligible = [...starts.keys()].filter((id) => {
@@ -50,7 +51,7 @@ async function remindEvent(eventId: string, from: string, through: string) {
     const { events } = recordServices(db, session);
     const notifications = new NotificationsRepository(db, session);
     const inserted: ObjectId[] = [];
-    const venue = event.locations.find(({ id }) => id === event.confirmed?.locationId);
+    const venue = event.locations.find(({ id }) => id === confirmed.locationId);
     for (const { clerkId } of optingIn) {
       try {
         await events.activityResource(clerkId, eventId);
@@ -71,8 +72,10 @@ async function remindEvent(eventId: string, from: string, through: string) {
           schedule: { at, timeZone: event.timeZone, venue: venue?.name || venue?.address },
         },
       });
-      if (notification) inserted.push(notification);
-      delivered.add(clerkId);
+      if (notification) {
+        inserted.push(notification);
+        delivered.add(clerkId);
+      }
     }
     if (delivered.size > (event.eventRemindersSent?.length ?? 0))
       await records.save({ ...event, eventRemindersSent: [...delivered] });

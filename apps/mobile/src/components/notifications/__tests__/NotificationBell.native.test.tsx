@@ -324,6 +324,27 @@ it("shows only the newest three preview items and preserves their exact accented
   expect(writes).toHaveLength(0);
 });
 
+it("shows the supplied game cover in the native bell preview without reading the notice", async () => {
+  const uri = "https://img.test/board-game.png";
+  const item = notice(1, {
+    kind: "table_game_added",
+    title: "Game added to the table",
+    href: `/events/${EVENT}/tables/${TABLE}`,
+    image: { type: "game", url: uri },
+  });
+  records.set("owner", [item]);
+  await render(<Fixture />);
+  await openBell();
+  const action = await screen.findByRole("button", { name: `${item.title}. ${item.description}` });
+  const images = action.queryAll((node) => node.type === "RCTImageView");
+  expect(images).toHaveLength(1);
+  expect(images[0]).toHaveProp(
+    "source",
+    expect.arrayContaining([expect.objectContaining({ uri })]),
+  );
+  expect(writes).toEqual([]);
+});
+
 it.each([
   {
     protected: false,

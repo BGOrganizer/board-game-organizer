@@ -649,6 +649,7 @@ it.each([
   },
   { actor: "guest", action: "cancel", status: "PENDING", code: "MEMBERSHIP_ACTION_FORBIDDEN" },
   { actor: "other", action: "cancel", status: "ACCEPTED", code: "MEMBERSHIP_ACTION_FORBIDDEN" },
+  { actor: "other", action: "remove", status: "ACCEPTED", code: "GROUP_ADMIN_REQUIRED" },
   { actor: "other", action: "remove", status: "ACCEPTED", code: "GROUP_MANAGER_PROTECTED" },
   { actor: "owner", action: "remove", status: "LEFT", code: "MEMBERSHIP_CHANGED" },
 ] as const)("rejects invalid membership $action by $actor with $code", async (testCase) => {
@@ -672,6 +673,15 @@ it.each([
   expect(f.notifications.notifyMany).not.toHaveBeenCalled();
   expect(f.notifications.acknowledgeItems).not.toHaveBeenCalled();
   expect(f.departure).not.toHaveBeenCalled();
+});
+
+it("does not notify anyone when a manager tries to remove an unknown membership", async () => {
+  const f = setup();
+  await expect(
+    f.service.membershipAction("owner", id, "guest", { action: "remove", version: 1 }),
+  ).rejects.toMatchObject({ status: 404, code: "MEMBERSHIP_NOT_FOUND" });
+  expect(f.groups.saveMembership).not.toHaveBeenCalled();
+  expect(f.notifications.notifyMany).not.toHaveBeenCalled();
 });
 
 it("lets the requester withdraw a pending public request and leaves invitation attention untouched", async () => {
@@ -747,6 +757,23 @@ it.each([
       );
   },
 );
+
+it("reports a removed public join request as rejected and preserves invitation attention", async () => {
+  const f = setup("PUBLIC");
+  f.memberships.set("guest", member("guest", { kind: "REQUEST", status: "PENDING" }));
+  await expect(
+    f.service.membershipAction("owner", id, "guest", { action: "remove", version: 1 }),
+  ).resolves.toMatchObject({ status: "LEFT", version: 2 });
+  expect(f.notifications.notifyMany).toHaveBeenCalledExactlyOnceWith([
+    expect.objectContaining({
+      kind: "group_membership_rejected",
+      actorUserId: "owner",
+      recipientUserId: "guest",
+      groupAttentionType: "PUBLIC",
+    }),
+  ]);
+  expect(f.notifications.acknowledgeItems).not.toHaveBeenCalled();
+});
 
 it("blocks enrollment while a public group awaits its first approval", async () => {
   const f = setup("PUBLIC");

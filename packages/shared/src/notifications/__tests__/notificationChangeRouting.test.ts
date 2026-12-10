@@ -186,6 +186,40 @@ it.each([
   const href = `/events/${eventId}`;
   expect(notificationWebHref({ kind, href })).toBe(`${href}?tab=tables`);
 });
+it.each([
+  ["event_reminder", `/events/${eventId}`, "details"],
+  ["event_group_published", `/events/${eventId}`, "tables"],
+  ["event_results_available", `/events/${eventId}`, "tables"],
+  ["event_results_available", href, "results"],
+] as const)("opens %s at the destination tab %s", (kind, destination, section) => {
+  const notice = { kind, href: destination };
+  expect(notificationDestination(notice)).toEqual({
+    href: destination,
+    itemId: undefined,
+    section,
+  });
+  expect(notificationWebHref(notice)).toBe(`${destination}?tab=${section}`);
+  expect(shouldReadOnNotificationOpen(notice)).toBe(false);
+});
+it.each(["event_cancelled", "event_booking_access_lost"] as const)(
+  "routes %s away from stale event and table links",
+  (kind) => {
+    for (const link of [`/events/${eventId}`, href]) {
+      expect(notificationWebHref({ kind, href: link })).toBe("/events?section=mine");
+    }
+  },
+);
+it("recovers a legacy member anchor from the saved attention metadata", () => {
+  const href = `/groups/${eventId}`;
+  const itemId = notificationItemId(eventId, "member", "user_player");
+  const note = {
+    kind: "group_membership_updated" as const,
+    href,
+    attention: { target: { kind: "group" as const, id: eventId }, itemIds: ["invalid", itemId] },
+  };
+  expect(notificationDestination(note)).toEqual({ href, section: "members", itemId });
+  expect(shouldReadOnNotificationOpen(note)).toBe(false);
+});
 it("routes a table addition to the Event Tables tab and its exact card", () => {
   const href = `/events/${eventId}`;
   const itemId = notificationItemId(eventId, "table", tableId);

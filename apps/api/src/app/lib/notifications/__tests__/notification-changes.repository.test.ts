@@ -3,6 +3,7 @@ import { type ClientSession, type Db, type Document, ObjectId } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COLLECTIONS } from "../../db";
 import { NotificationChangesRepository } from "../notification-changes.repository";
+import { NotificationImages } from "../notification-images";
 
 const now = "2026-11-18T12:00:00.000Z";
 const effectiveAt = "2026-11-18T11:00:00.000Z";
@@ -123,6 +124,29 @@ describe("NotificationChangesRepository using actual attention and response prot
       { $limit: 2 },
     ]);
   });
+
+  it.each(["2", "3", "4"] as const)(
+    "returns imagery and result counts only for compatible detail client %s",
+    async (tableLinks) => {
+      const image = { type: "artwork", variant: "events", seed: id } as const;
+      const readImage = vi.spyOn(NotificationImages.prototype, "read").mockResolvedValue(image);
+      try {
+        const fixture = setup([[{ rows: [note], counts: [{ _id: "results", count: 2 }] }]]);
+        const page = await fixture.repo.list("user_owner", { ...scope, limit: 5, tableLinks });
+        if (tableLinks === "4") {
+          expect(page.changes[0]).toHaveProperty("image", image);
+          expect(page.tabCounts).toHaveProperty("results", 2);
+          expect(readImage).toHaveBeenCalledWith(note);
+        } else {
+          expect(page.changes[0]).not.toHaveProperty("image");
+          expect(page.tabCounts).not.toHaveProperty("results");
+          expect(readImage).not.toHaveBeenCalled();
+        }
+      } finally {
+        readImage.mockRestore();
+      }
+    },
+  );
 
   it("returns a genuinely empty page with no next cursor and clamps future snapshot times", async () => {
     const fixture = setup([[]]);

@@ -57,6 +57,18 @@ const table: TableRecord = {
   createdAt: event.createdAt,
   updatedAt: event.updatedAt,
 };
+it("places a changed booking deadline in Details and groups it separately from unchanged options", () => {
+  expect(
+    eventEditNotifications(
+      event,
+      { ...event, bookingClosesAt: "2027-01-02T18:00:00.000Z" },
+      [table],
+      [table],
+    ),
+  ).toMatchObject([
+    { kind: "event_booking_deadline_changed", items: [{ id: notificationItemId(id, "overview") }] },
+  ]);
+});
 it("preserves routing ancestry but never attributes event points to child Tables or parents", () => {
   const point = notificationItemId(id, "date", other),
     section = notificationItemId(id, "dates");

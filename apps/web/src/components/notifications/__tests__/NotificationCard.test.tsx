@@ -30,6 +30,25 @@ it("keeps a read-only notification fully navigable without rendering unavailable
   expect(card.queryByRole("button")).toBeNull();
 });
 
+it("presents a game cover with its notification icon and leaves the text accessible", () => {
+  const url = "https://example.test/cover.png";
+  renderWithI18n(
+    <NotificationCard
+      notification={{ ...unread, kind: "table_game_added", image: { type: "game", url } }}
+      renderDestination={(content, className) => (
+        <a href="/events/friday/table" className={className}>
+          {content}
+        </a>
+      )}
+    />,
+  );
+  const card = screen.getByRole("article");
+  expect(card.querySelector("img")).toHaveAttribute("src", url);
+  expect(card.querySelector(".lucide-dice-5")).toBeTruthy();
+  expect(within(card).getByRole("link", { name: /Game night confirmed/ })).toBeVisible();
+  expect(within(card).queryByRole("img")).toBeNull();
+});
+
 it("keeps only the action authorized by the host and removes it after the read receipt", () => {
   const markRead = vi.fn();
   const page = (readAt: string | null) => (

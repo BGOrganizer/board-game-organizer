@@ -60,6 +60,15 @@ function snapshot(): NotificationAttentionSnapshot {
   };
 }
 
+it("adds the Scheduled dot for an event notice with legacy attention and no item list", () => {
+  expect(
+    attentionReference({
+      kind: "event_confirmed",
+      href: `/events/${eventId}`,
+      attention: { target: target("event", eventId) },
+    }),
+  ).toEqual({ target: target("event", eventId), eventNavigation: true });
+});
 it("subtracts navigation dots only from their actual source lists, retaining unknown legacy totals", () => {
   const summary = { ...emptyAttentionSummary(), events: 5, tables: 5 };
   const reference = {

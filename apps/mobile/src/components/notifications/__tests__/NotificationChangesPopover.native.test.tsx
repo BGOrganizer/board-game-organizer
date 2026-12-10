@@ -105,6 +105,26 @@ it("shows exact current change text and only marks changes read through the expl
   expect(state.markDisplayedAsRead).not.toHaveBeenCalled();
 });
 
+it("shows the authorized proposal cover in the native detail bell and preserves unread state", async () => {
+  const uri = "https://img.test/proposed-game.png";
+  const state = model({
+    changes: [{ ...change(), title: "New game proposed", image: { type: "game", url: uri } }],
+  });
+  await render(<Fixture state={state} />);
+  await open();
+  expect(screen.getByText("New game proposed")).toBeVisible();
+  const images = screen
+    .getByTestId("notification-changes-list")
+    .queryAll((node) => node.type === "RCTImageView");
+  expect(images).toHaveLength(1);
+  expect(images[0]).toHaveProp(
+    "source",
+    expect.arrayContaining([expect.objectContaining({ uri })]),
+  );
+  expect(state.markAllAsRead).not.toHaveBeenCalled();
+  expect(state.markDisplayedAsRead).not.toHaveBeenCalled();
+});
+
 it("uses content-sized scrolling only when the real measured content exceeds the available viewport", async () => {
   await render(<Fixture state={model()} />);
   await open();

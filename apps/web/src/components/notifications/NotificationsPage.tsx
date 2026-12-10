@@ -8,7 +8,7 @@ import {
   useNotifications,
 } from "@board-game-organizer/shared";
 import { useAuth } from "@clerk/nextjs";
-import { Button, Label, Skeleton, Switch } from "@heroui/react";
+import { Button, Skeleton, Switch } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowLeft, Bell, CheckCheck, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -117,10 +117,12 @@ export function NotificationsPage() {
             isDisabled={reminder.update.isPending}
             onChange={(value) => reminder.update.mutate(value)}
           >
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-            <Label>{t`Event reminders`}</Label>
+            <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
+              {t`Event reminders`}
+            </Switch.Content>
           </Switch>
           {reminder.update.isError && <p role="alert">{t`Could not update event reminders`}</p>}
         </div>

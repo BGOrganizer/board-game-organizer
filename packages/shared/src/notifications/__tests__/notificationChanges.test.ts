@@ -107,6 +107,17 @@ describe("notificationChanges canonical classification", () => {
     expect(notificationChangeTab(scope("group"), "group_reviewed")).toBe("details");
     expect(notificationChangeTab(scope("table"), "event_updated")).toBe("details");
   });
+  it("shows result publication under Results even when it uses a Table overview anchor", () => {
+    expect(notificationChangeTab(scope("table"), "event_results_available")).toBe("results");
+    expect(
+      notificationChangeTab(
+        scope("table"),
+        "event_results_available",
+        notificationItemId(id, "overview", undefined, "table"),
+      ),
+    ).toBe("results");
+    expect(notificationChangeTab(scope("event"), "event_results_available")).toBe("details");
+  });
   it("uses only truthful persisted categories, not translated descriptions or invented old/new labels", () => {
     expect(
       notificationChangeMessage(

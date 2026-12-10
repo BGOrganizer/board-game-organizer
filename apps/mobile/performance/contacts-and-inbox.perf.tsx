@@ -7,6 +7,7 @@ import {
 import {
   type ContactUser,
   contactSuggestionsKey,
+  notificationPreferencesKey,
   notificationsPageQuery,
   type RelationshipRow,
   relationshipListKey,
@@ -248,7 +249,12 @@ it.each(["contacts", "inbox"] as const)(
             vi.clearAllMocks();
             writes.length = searches.length = unexpectedReads.length = 0;
             if (kind === "contacts") seedContacts(client);
-            else client.setQueryData(inboxKey, inboxPage(inbox));
+            else {
+              client.setQueryData(inboxKey, inboxPage(inbox));
+              client.setQueryData(notificationPreferencesKey({ apiUrl: API, userId: "owner" }), {
+                eventReminders: false,
+              });
+            }
           },
           scenario: async () => {
             if (kind === "contacts") {

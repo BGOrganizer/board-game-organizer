@@ -100,6 +100,19 @@ describe("notification artwork sources", () => {
     expect(await images.read(note("group_invitation", "/groups"))).toBeUndefined();
   });
 
+  it("ignores oversized avatar sources and refuses artwork on non-resource URLs", async () => {
+    mocks.person.mockResolvedValueOnce({
+      name: "Ada",
+      avatarUrl: `https://img.test/${"a".repeat(2050)}`,
+    });
+    const images = new NotificationImages(db);
+    await expect(images.read(note("follow", "/contacts"))).resolves.toEqual({
+      type: "person",
+      name: "Ada",
+    });
+    await expect(images.read(note("group_deleted", "/notifications"))).resolves.toBeUndefined();
+  });
+
   it("seeds event and table artwork with the underlying authorized entity", async () => {
     const images = new NotificationImages(db);
     expect(await images.read(note("event_confirmed", `/events/${entity}`))).toEqual({

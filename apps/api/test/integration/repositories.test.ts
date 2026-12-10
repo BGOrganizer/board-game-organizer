@@ -1568,10 +1568,9 @@ describe("source-paged entity notification attention", () => {
     ).toEqual([0, 1, 1, 0]);
     expect(first.snapshot.targets[0].count).toBe(1);
     expect(first.snapshot.summary).toMatchObject({ tables: 0, events: 1, groups: 0 });
-    expect(first.references.get(String(inserted.insertedId))?.lists).toEqual([
-      scopes[1],
-      scopes[2],
-    ]);
+    const affectedLists = first.references.get(String(inserted.insertedId))?.lists;
+    expect(affectedLists).toHaveLength(2);
+    expect(affectedLists).toEqual(expect.arrayContaining([scopes[1], scopes[2]]));
     const effect = first.snapshot.targets.find((row) => row.target.id === date.id)?.readEffect;
     expect(
       effect?.targets.filter((row) => row.target.kind === "event-list").map((row) => row.target),

@@ -1,9 +1,16 @@
 import { createResourceArtwork } from "@board-game-organizer/shared/artwork";
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { renderWithI18n } from "@/test-utils";
 import { NotificationArtwork } from "../NotificationArtwork";
 
 const seed = "11111111-1111-4111-8111-111111111111";
+
+it("uses the profile initials when the contact notification has no profile picture", () => {
+  renderWithI18n(<NotificationArtwork image={{ type: "person", name: "@Robin" }} />);
+  const initials = screen.getByText("Ro");
+  expect(initials.closest('[aria-hidden="true"]')).toBeTruthy();
+});
 
 it("renders only the cover for a game notice and falls back when loading fails", () => {
   const { container } = render(

@@ -34,9 +34,9 @@ function worker() {
     },
     { filename },
   );
-  const click = (href?: string, attentionItemId?: unknown) =>
+  const click = (href?: string, attentionItemId?: unknown, tab?: string) =>
     handlers.get("notificationclick")?.({
-      notification: { close, data: { href, attentionItemId } },
+      notification: { close, data: { href, attentionItemId, tab } },
       waitUntil,
     });
   const push = (payload?: unknown) =>
@@ -106,6 +106,25 @@ it("accepts a direct provider payload and supplies the inbox destination when om
     icon: "/branding/notification-icon.png",
     badge: "/branding/notification-badge.png",
   });
+});
+
+it.each([
+  ["/contacts", "requests", "/contacts?tab=requests"],
+  ["/groups", "public", "/groups?tab=public"],
+  ["/events", "mine", "/events?section=mine"],
+  [`/events/${id}`, "tables", `/events/${id}?tab=tables`],
+  [`/events/${id}/tables/${id}`, "results", `/events/${id}/tables/${id}?tab=results`],
+  ["/contacts", "mine", "/contacts"],
+  ["/events", "unexpected", "/events"],
+])("routes the browser notification's %s tab %s", (href, tab, destination) => {
+  const { push, click, openWindow, showNotification } = worker();
+  push({ data: { title: "Game night", href, tab } });
+  expect(showNotification).toHaveBeenCalledWith(
+    "Game night",
+    expect.objectContaining({ data: { href, attentionItemId: undefined, tab } }),
+  );
+  click(href, undefined, tab);
+  expect(openWindow).toHaveBeenCalledExactlyOnceWith(`https://web.test${destination}`);
 });
 
 it("routes member hints to Members, preserving the exact point and same-origin guard", () => {

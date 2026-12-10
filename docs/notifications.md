@@ -5,7 +5,7 @@ Push delivery follows the device or browser settings. The catalog covers the typ
 current features. Message placeholders stand for the actor, resource or option displayed in the
 app. A link can open the first unread item within the destination tab when the item is still visible.
 Actions through MCP use the same domain writes and produce the same inbox notices as Web and
-Mobile. Each recipient gets the applicable message and destination.
+Mobile. MCP can also read and update the signed-in user’s Event reminder preference. Each recipient gets the applicable message and destination.
 
 ## Contacts
 

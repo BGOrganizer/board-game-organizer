@@ -302,6 +302,22 @@ describe("push delivery", () => {
     expect(JSON.stringify(error.mock.calls)).not.toContain("device-token");
   });
 
+  it("routes cancellation to Scheduled, uses text without an accessible image, and shares the APNs token", async () => {
+    setApnsCredentials();
+    mocks.targets = [subscription("apns", "ios")];
+    mocks.notifications = [
+      { ...notification, href: "/events", kind: "event_cancelled" },
+      { ...notification, _id: new ObjectId(), href: "/events", kind: "event_cancelled" },
+    ];
+    await dispatchNotifications(mocks.notifications.map(({ _id }) => _id));
+    expect(mocks.requestBodies).toHaveLength(2);
+    const [first, second] = mocks.requestBodies.map((payload) => JSON.parse(payload));
+    expect(first).toMatchObject({ href: "/events", tab: "mine" });
+    expect(first).not.toHaveProperty("image");
+    expect(second.aps).not.toHaveProperty("mutable-content");
+    expect(mocks.requestHeaders[0].authorization).toBe(mocks.requestHeaders[1].authorization);
+  });
+
   it("sends APNs payload and selects production host configuration", async () => {
     setApnsCredentials();
     process.env.APNS_PRODUCTION = "true";

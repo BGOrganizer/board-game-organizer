@@ -3,14 +3,8 @@ import { z } from "zod";
 const remoteImageUrl = z
   .url({ protocol: /^https$/ })
   .max(2048)
-  .refine((value) => {
-    try {
-      const url = new URL(value);
-      return !url.username && !url.password;
-    } catch {
-      return false;
-    }
-  });
+  // Require a canonical HTTPS authority without a userinfo segment.
+  .regex(/^https:\/\/[^/@\\\s?#]+(?:[/?#]|$)/i);
 
 export const notificationImageSchema = z.discriminatedUnion("type", [
   z.object({
