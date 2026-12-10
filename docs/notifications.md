@@ -90,7 +90,7 @@ new time and previous time when available. `event_participation_removed` and
 user and link to an accessible Event or Scheduled. Confirmation includes the recipient's
 confirmed Table names or demonstration assignments. `event_reminder` appears in the global
 inbox for opted-in users about 24 hours before the first confirmed assignment and opens
-Event → Details.
+Event → Details. Open **Event reminders** in the Notifications toolbar to opt in or out.
 
 ## Tables
 

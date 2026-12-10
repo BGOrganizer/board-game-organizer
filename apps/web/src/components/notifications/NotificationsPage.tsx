@@ -10,7 +10,7 @@ import {
 import { useAuth } from "@clerk/nextjs";
 import { Button, Skeleton, Switch } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { ArrowLeft, Bell, CheckCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, Bell, BellRing, CheckCheck, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -28,6 +28,8 @@ export function NotificationsPage() {
   const feedback = useMutationFeedback();
   const apiUrl = resolveApiUrl(process.env.NEXT_PUBLIC_API_URL);
   const owner = JSON.stringify([apiUrl, userId, sessionId]);
+  const [reminderOwner, setReminderOwner] = useState<string>();
+  const remindersOpen = reminderOwner === owner;
   const [deletion, setDeletion] = useState<{ owner: string; id?: string } | null>(null);
   const deleting = isLoaded && isSignedIn && deletion?.owner === owner ? deletion : null;
   useEffect(() => {
@@ -52,7 +54,7 @@ export function NotificationsPage() {
     apiUrl,
     getToken,
     userId,
-    enabled: isLoaded && Boolean(isSignedIn),
+    enabled: remindersOpen && isLoaded && Boolean(isSignedIn),
     protectionBypass: process.env.NEXT_PUBLIC_VERCEL_PROTECTION_BYPASS,
   });
 
@@ -93,6 +95,16 @@ export function NotificationsPage() {
       >
         <Button
           {...headerButtonProps}
+          variant="ghost"
+          aria-label={t`Event reminders`}
+          aria-expanded={remindersOpen}
+          isDisabled={!isLoaded || !isSignedIn}
+          onPress={() => setReminderOwner(remindersOpen ? undefined : owner)}
+        >
+          <BellRing className="size-5" aria-hidden="true" />
+        </Button>
+        <Button
+          {...headerButtonProps}
           variant="danger-soft"
           aria-label={t`Delete all notifications`}
           isDisabled={
@@ -110,20 +122,28 @@ export function NotificationsPage() {
           <Trash2 className="size-5" aria-hidden="true" />
         </Button>
       </HeaderActions>
-      {reminder.preference.data && (
-        <div className="flex flex-col gap-1">
-          <Switch
-            isSelected={reminder.preference.data.eventReminders}
-            isDisabled={reminder.update.isPending}
-            onChange={(value) => reminder.update.mutate(value)}
-          >
-            <Switch.Content>
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
-              {t`Event reminders`}
-            </Switch.Content>
-          </Switch>
+      {remindersOpen && (
+        <div className="flex flex-col items-start gap-1">
+          {reminder.preference.data ? (
+            <Switch
+              isSelected={reminder.preference.data.eventReminders}
+              isDisabled={reminder.update.isPending}
+              onChange={(value) => reminder.update.mutate(value)}
+            >
+              <Switch.Content>
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
+                {t`Event reminders`}
+              </Switch.Content>
+            </Switch>
+          ) : reminder.preference.isError ? (
+            <Button size="sm" variant="outline" onPress={() => void reminder.preference.refetch()}>
+              {t`Try again`}
+            </Button>
+          ) : (
+            <Skeleton className="h-6 w-40 rounded-md" />
+          )}
           {reminder.update.isError && <p role="alert">{t`Could not update event reminders`}</p>}
         </div>
       )}

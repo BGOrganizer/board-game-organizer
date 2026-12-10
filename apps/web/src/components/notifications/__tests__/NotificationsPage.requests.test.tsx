@@ -179,6 +179,8 @@ it("keeps the saved reminder preference after failure and reflects a successful 
     finish = resolve;
   });
   mount();
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Event reminders" }));
   const toggle = await screen.findByRole("switch", { name: "Event reminders" });
   expect(toggle).toBeChecked();
   fireEvent.click(toggle);
@@ -193,6 +195,20 @@ it("keeps the saved reminder preference after failure and reflects a successful 
   await waitFor(() => expect(toggle).not.toBeChecked());
   expect(screen.queryByRole("alert")).toBeNull();
   expect(reminderUpdates).toEqual([false, false]);
+});
+
+it("keeps the inbox available when reminder settings fail to load and can be reopened", async () => {
+  mount();
+  const settings = screen.getByRole("button", { name: "Event reminders" });
+  fireEvent.click(settings);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByText(first.title)).toBeVisible();
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+  remindersEnabled = false;
+  fireEvent.click(retry);
+  expect(await screen.findByRole("switch", { name: "Event reminders" })).not.toBeChecked();
+  fireEvent.click(settings);
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
 });
 
 it("distinguishes a pending inbox from empty, exposes the real read error and retries explicitly", async () => {

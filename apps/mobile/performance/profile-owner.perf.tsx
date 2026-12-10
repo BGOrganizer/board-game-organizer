@@ -15,7 +15,12 @@ import {
 } from "@board-game-organizer/shared";
 import { useAppStore } from "@board-game-organizer/store";
 import { measureRenders } from "@callstack/reassure-measure";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  defaultScheduler,
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { type EffectCallback, useEffect } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -207,6 +212,8 @@ function resetRun() {
   seedCollection("snapshot-one");
 }
 beforeEach(() => {
+  // Deliver cached Query observer updates in the same act turn as each gesture.
+  notifyManager.setScheduler(queueMicrotask);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -234,6 +241,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  notifyManager.setScheduler(defaultScheduler);
   client?.clear();
   useAppStore.getState().clearProfileViews();
   vi.restoreAllMocks();

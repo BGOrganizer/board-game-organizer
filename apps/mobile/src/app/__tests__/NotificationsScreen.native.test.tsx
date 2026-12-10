@@ -196,6 +196,8 @@ it("keeps the saved reminder setting after a refused change and reflects a succe
     finish = resolve;
   });
   await render(<Fixture />);
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Event reminders" }));
   const toggle = () => screen.getByRole("switch", { name: "Event reminders" });
   expect(await screen.findByRole("switch", { name: "Event reminders" })).toBeChecked();
   const user = userEvent.setup();
@@ -211,6 +213,21 @@ it("keeps the saved reminder setting after a refused change and reflects a succe
   await waitFor(() => expect(toggle()).not.toBeChecked());
   expect(screen.queryByRole("alert")).toBeNull();
   expect(reminderUpdates).toEqual([false, false]);
+});
+
+it("keeps the inbox usable when reminder settings need a retry", async () => {
+  await render(<Fixture />);
+  const user = userEvent.setup();
+  const settings = () => screen.getByRole("button", { name: "Event reminders" });
+  await user.press(settings());
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByText("No notifications yet")).toBeOnTheScreen();
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+  remindersEnabled = false;
+  await user.press(retry);
+  expect(await screen.findByRole("switch", { name: "Event reminders" })).not.toBeChecked();
+  await user.press(settings());
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
 });
 
 it("keeps initial pending data distinct from a successful empty inbox", async () => {

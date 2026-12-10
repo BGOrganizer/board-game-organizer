@@ -13,7 +13,7 @@ import { useThemeColor } from "heroui-native/hooks";
 import { Skeleton } from "heroui-native/skeleton";
 import { Switch } from "heroui-native/switch";
 import { Typography } from "heroui-native/text";
-import { Bell, CheckCheck, Trash2 } from "lucide-react-native";
+import { Bell, BellRing, CheckCheck, Trash2 } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { HEADER_ICON_SIZE, headerButtonProps } from "@/components/common/layout/headerStyles";
@@ -41,6 +41,8 @@ export default function NotificationsScreen() {
   const [danger, foreground, muted] = useThemeColor(["danger", "foreground", "muted"]);
   const apiUrl = resolveApiUrl(Constants.expoConfig?.extra?.apiUrl as string | undefined);
   const owner = JSON.stringify([apiUrl, userId, sessionId]);
+  const [reminderOwner, setReminderOwner] = useState<string>();
+  const remindersOpen = reminderOwner === owner;
   const [deletion, setDeletion] = useState<{ owner: string; id?: string } | null>(null);
   const deleting = isLoaded && isSignedIn && deletion?.owner === owner ? deletion : null;
   useEffect(() => {
@@ -61,7 +63,7 @@ export default function NotificationsScreen() {
     apiUrl,
     getToken,
     userId,
-    enabled: isLoaded && Boolean(isSignedIn),
+    enabled: remindersOpen && isLoaded && Boolean(isSignedIn),
   });
 
   if (isLoaded && !isSignedIn) return <Redirect href="/" />;
@@ -71,25 +73,37 @@ export default function NotificationsScreen() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Button
-              {...headerButtonProps}
-              variant="danger-soft"
-              accessibilityLabel={t("Delete all notifications")}
-              testID="delete-all-notifications"
-              isDisabled={
-                !isLoaded ||
-                !isSignedIn ||
-                notifications.busy ||
-                !(
-                  notifications.notifications.length ||
-                  notifications.hasMore ||
-                  notifications.unreadCount
-                )
-              }
-              onPress={() => setDeletion({ owner })}
-            >
-              <Trash2 size={HEADER_ICON_SIZE} color={danger} accessible={false} />
-            </Button>
+            <View className="flex-row gap-2">
+              <Button
+                {...headerButtonProps}
+                variant="ghost"
+                accessibilityLabel={t("Event reminders")}
+                accessibilityState={{ expanded: remindersOpen }}
+                isDisabled={!isLoaded || !isSignedIn}
+                onPress={() => setReminderOwner(remindersOpen ? undefined : owner)}
+              >
+                <BellRing size={HEADER_ICON_SIZE} color={foreground} accessible={false} />
+              </Button>
+              <Button
+                {...headerButtonProps}
+                variant="danger-soft"
+                accessibilityLabel={t("Delete all notifications")}
+                testID="delete-all-notifications"
+                isDisabled={
+                  !isLoaded ||
+                  !isSignedIn ||
+                  notifications.busy ||
+                  !(
+                    notifications.notifications.length ||
+                    notifications.hasMore ||
+                    notifications.unreadCount
+                  )
+                }
+                onPress={() => setDeletion({ owner })}
+              >
+                <Trash2 size={HEADER_ICON_SIZE} color={danger} accessible={false} />
+              </Button>
+            </View>
           ),
         }}
       />
@@ -111,17 +125,29 @@ export default function NotificationsScreen() {
         onEndReachedThreshold={0.5}
         ListHeaderComponent={
           <>
-            {reminder.preference.data && (
+            {remindersOpen && (
               <View style={{ gap: 6 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Switch
-                    accessibilityLabel={t("Event reminders")}
-                    isSelected={reminder.preference.data.eventReminders}
-                    isDisabled={reminder.update.isPending}
-                    onSelectedChange={(value) => reminder.update.mutate(value)}
-                  />
-                  <Typography>{t("Event reminders")}</Typography>
-                </View>
+                {reminder.preference.data ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Switch
+                      accessibilityLabel={t("Event reminders")}
+                      isSelected={reminder.preference.data.eventReminders}
+                      isDisabled={reminder.update.isPending}
+                      onSelectedChange={(value) => reminder.update.mutate(value)}
+                    />
+                    <Typography>{t("Event reminders")}</Typography>
+                  </View>
+                ) : reminder.preference.isError ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onPress={() => void reminder.preference.refetch()}
+                  >
+                    <Button.Label>{t("Try again")}</Button.Label>
+                  </Button>
+                ) : (
+                  <Skeleton className="h-6 w-40 rounded-md" />
+                )}
                 {reminder.update.isError && (
                   <Typography accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
                     {t("Could not update event reminders")}

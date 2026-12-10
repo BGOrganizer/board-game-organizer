@@ -4,15 +4,9 @@ import type { NotificationPreferences } from "@board-game-organizer/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CommunityApiOptions, communityRequest } from "../../community/communityApi";
 
-export function notificationPreferencesKey(
-  options: Pick<CommunityApiOptions, "apiUrl" | "userId">,
-) {
-  return ["notification-preferences", options.apiUrl, options.userId] as const;
-}
-
 export function useEventReminderPreference(options: CommunityApiOptions) {
   const client = useQueryClient();
-  const key = notificationPreferencesKey(options);
+  const key = ["notification-preferences", options.apiUrl, options.userId] as const;
   const preference = useQuery({
     queryKey: key,
     enabled: Boolean(options.userId) && options.enabled !== false,
