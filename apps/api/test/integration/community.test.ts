@@ -1680,7 +1680,12 @@ describe("unified groups/events on the real MongoDB replica set", () => {
       await db.collection(COLLECTIONS.PLAYER_RATINGS).find({ scope: "GLOBAL" }).toArray(),
     ).toEqual(globals);
     expect(
-      (await db.collection(COLLECTIONS.NOTIFICATIONS).find().toArray())
+      (
+        await db
+          .collection(COLLECTIONS.NOTIFICATIONS)
+          .find({ kind: { $ne: "group_deleted" } })
+          .toArray()
+      )
         .map((row) => row.href)
         .sort(),
     ).toEqual(
@@ -1690,6 +1695,28 @@ describe("unified groups/events on the real MongoDB replica set", () => {
         `/groups/${group.id}-unrelated`,
       ].sort(),
     );
+    const deletionNotices = await db
+      .collection(COLLECTIONS.NOTIFICATIONS)
+      .find({ kind: "group_deleted" })
+      .sort({ recipientUserId: 1 })
+      .toArray();
+    expect(deletionNotices).toEqual(
+      [GUEST, OTHER].map((recipientUserId) =>
+        expect.objectContaining({
+          recipientUserId,
+          actorUserId: OWNER,
+          href: `/groups/${group.id}`,
+          groupAttentionType: "PRIVATE",
+          copy: expect.objectContaining({ details: { futureEvents: true } }),
+        }),
+      ),
+    );
+    const attention = await new NotificationAttentionRepository(db).snapshot(GUEST, [
+      { kind: "group-list", id: "PRIVATE" },
+      { kind: "group", id: group.id },
+    ]);
+    expect(attention.snapshot.summary.groups).toBe(1);
+    expect(attention.snapshot.targets.map(({ count }) => count)).toEqual([1, 0]);
     for (const collection of preserved)
       expect(await db.collection(collection).find().toArray()).toEqual(snapshots.get(collection));
   });
@@ -3923,6 +3950,25 @@ describe("unified groups/events on the real MongoDB replica set", () => {
     expect(proposed.locationVoteRequired).toBeUndefined();
     expect((await services().eventRecords.table(tableId))?.gameVoteRequired).toBe(true);
     expect(proposed.agreement?.agreed).toBe(false);
+    const inbox = db.collection(COLLECTIONS.NOTIFICATIONS);
+    expect(
+      await inbox.findOne({
+        kind: "event_date_updated",
+        recipientUserId: GUEST,
+        href: `/events/${event.id}`,
+      }),
+    ).toMatchObject({
+      copy: { details: { current: [`${previous.dates[0].day}T20:00`], voteRequired: true } },
+    });
+    expect(
+      await inbox.findOne({
+        kind: "table_game_updated",
+        recipientUserId: GUEST,
+        href: `/events/${event.id}/tables/${tableId}`,
+      }),
+    ).toMatchObject({
+      copy: { details: { current: ["Replacement game"], voteRequired: true } },
+    });
     for (const user of [OWNER, GUEST])
       await transaction((s) =>
         s.plannedEventService.vote(user, event.id, {
@@ -4579,6 +4625,19 @@ describe("unified groups/events on the real MongoDB replica set", () => {
       s.plannedEventService.finalize(GUEST, event.id, { version: saved.event.version }),
     );
     expect(done.status).toBe("TERMINATED");
+    const resultsNotices = await db
+      .collection(COLLECTIONS.NOTIFICATIONS)
+      .find({
+        kind: "event_results_available",
+        href: `/events/${event.id}/tables/${tableId}`,
+      })
+      .toArray();
+    expect(resultsNotices.map(({ recipientUserId }) => recipientUserId).sort()).toEqual(
+      [OWNER, OTHER].sort(),
+    );
+    expect(resultsNotices[0]).toMatchObject({
+      attentionItems: [{ eventId: event.id, tableIds: [tableId] }],
+    });
     expect(await db.collection(COLLECTIONS.RATING_EVENTS).countDocuments({ userId: GUEST })).toBe(
       0,
     );

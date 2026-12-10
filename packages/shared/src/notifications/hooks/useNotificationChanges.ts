@@ -43,26 +43,34 @@ async function fetchChangesPage(
   cursor: string | undefined,
   signal: AbortSignal,
 ) {
-  const params = new URLSearchParams({ ...scope, limit: String(limit), tableLinks: "3" });
+  const params = new URLSearchParams({ ...scope, limit: String(limit) });
   params.set("locale", options.locale ?? "en");
   if (cursor) params.set("cursor", cursor);
-  const request = () =>
-    communityRequest(options, `notifications/changes?${params}`, "GET", undefined, signal);
-  let page: unknown;
-  try {
-    page = await request();
-  } catch (error) {
-    if (
-      !(error instanceof CommunityApiError) ||
-      error.status !== 400 ||
-      error.code !== "Invalid query" ||
-      signal.aborted
-    )
-      throw error;
-    params.set("tableLinks", "2");
-    page = await request();
+  const request = async (version: string) => {
+    params.set("tableLinks", version);
+    const page = await communityRequest(
+      options,
+      `notifications/changes?${params}`,
+      "GET",
+      undefined,
+      signal,
+    );
+    return notificationChangesPageSchema.parse(page);
+  };
+  for (const version of ["4", "3"]) {
+    try {
+      return await request(version);
+    } catch (error) {
+      if (
+        !(error instanceof CommunityApiError) ||
+        error.status !== 400 ||
+        error.code !== "Invalid query" ||
+        signal.aborted
+      )
+        throw error;
+    }
   }
-  return notificationChangesPageSchema.parse(page);
+  return request("2");
 }
 
 export function notificationChangesQuery(

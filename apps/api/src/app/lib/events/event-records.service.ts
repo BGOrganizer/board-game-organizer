@@ -48,6 +48,7 @@ import type {
 import {
   isGuestParticipantId,
   MAX_EVENT_OPTIONS,
+  notificationImageSchema,
   notificationItemId,
 } from "@board-game-organizer/schemas";
 import {
@@ -96,11 +97,15 @@ import type { BoardGamesRepository } from "../games/boardGames.repository";
 import type { GroupRecordsRepository } from "../groups/group-records.repository";
 import { verifyCommunityLocation } from "../locations/community-location";
 import { locationTimeZone } from "../locations/location-time-zone";
-import type { NotificationsRepository } from "../notifications/notifications.repository";
+import type {
+  NotificationEvent,
+  NotificationsRepository,
+} from "../notifications/notifications.repository";
 import type { RatingsRepository } from "../ratings/ratings.repository";
 import { publicUserName } from "../users/public-user-name";
 import type { UsersRepository } from "../users/users.repository";
 import { eventCardSummary, tableCardSummary } from "./event-card-summary";
+import { eventNotificationDetails, tableNotificationDetails } from "./event-notification-details";
 import { personalEventProjection, personalTableProjection } from "./event-personal-projection";
 import {
   type EventRecordPage,
@@ -111,6 +116,29 @@ import {
 } from "./event-records.repository";
 import { sharedEventResults, sharedTableResults } from "./event-results-projection";
 import { confirmedTableGameId, tableTitleProjection } from "./table-title";
+
+type NoticeCopy = Pick<NonNullable<Notification["copy"]>, "proposal" | "details"> & {
+  gameId?: number;
+  resourceHref?: string;
+};
+
+function optionsWereReplaced<T extends string | number>(previous: T[], current: T[]) {
+  return (
+    previous.some((id) => !current.includes(id)) && current.some((id) => !previous.includes(id))
+  );
+}
+
+function ballotNeedsVote(
+  options: readonly { id: string }[],
+  votes: Readonly<Record<string, EventVote>>,
+  requireSingle: boolean | undefined,
+) {
+  return !eventOptionVotesAreComplete(
+    options,
+    eventVotingChoices(options, votes, requireSingle),
+    requireSingle,
+  );
+}
 
 function voterRole(
   userId: string,
@@ -335,7 +363,7 @@ export class EventRecordsService {
     if (enforceCutoff && publicBookingIsClosed(event, group?.type ?? null, Date.now()))
       throw new CommunityError(409, "EVENT_BOOKING_CLOSED");
   }
-  private async notify(
+  private notificationEvents(
     kind: CommunityNotificationKind,
     event: EventRecord,
     actor: string,
@@ -343,18 +371,20 @@ export class EventRecordsService {
     tableId?: string,
     attentionItems?: NotificationItem[],
     tableNumber?: number,
-    proposal?: NonNullable<Notification["copy"]>["proposal"],
-  ) {
-    await this.notifications.notifyMany(
-      [...new Set(recipients.filter((id) => !isGuestParticipantId(id)))].map((recipientUserId) => ({
+    copy?: NoticeCopy,
+  ): NotificationEvent[] {
+    return [...new Set(recipients.filter((id) => !isGuestParticipantId(id)))].map(
+      (recipientUserId) => ({
         kind,
         formatVersion: 2,
         actorUserId: actor,
         recipientUserId,
         resourceName: event.name,
         ...(tableNumber === undefined ? {} : { tableNumber }),
-        ...(proposal ? { proposal } : {}),
-        resourceHref: tableId ? `/events/${event.id}/tables/${tableId}` : `/events/${event.id}`,
+        ...copy,
+        resourceHref:
+          copy?.resourceHref ??
+          (tableId ? `/events/${event.id}/tables/${tableId}` : `/events/${event.id}`),
         ...(attentionItems?.length
           ? { attentionItems }
           : kind === "table_invitation" && tableId
@@ -370,8 +400,12 @@ export class EventRecordsService {
                 ],
               }
             : {}),
-      })),
+      }),
     );
+  }
+  private async notify(...params: Parameters<EventRecordsService["notificationEvents"]>) {
+    const notices = this.notificationEvents(...params);
+    if (notices.length) await this.notifications.notifyMany(notices);
   }
   private notifyTable(
     kind: CommunityNotificationKind,
@@ -380,8 +414,9 @@ export class EventRecordsService {
     actor: string,
     recipients: string[],
     items?: NotificationItem[],
+    copy?: NoticeCopy,
   ) {
-    return this.notify(kind, event, actor, recipients, table.id, items, table.order + 1);
+    return this.notify(kind, event, actor, recipients, table.id, items, table.order + 1, copy);
   }
   private async notificationAudience(
     event: EventRecord,
@@ -389,6 +424,7 @@ export class EventRecordsService {
     actor: string,
     tables?: readonly TableRecord[],
     registrations?: readonly TableRegistration[],
+    includeInvitations = false,
   ) {
     const managers = group ? await this.groups.managerIds(group) : [event.adminUserId];
     const roster = registrations ?? (await this.events.allRegistrations(event.id));
@@ -396,7 +432,13 @@ export class EventRecordsService {
     return [
       ...new Set([
         ...managers,
-        ...roster.filter((row) => row.status === "ACCEPTED").map((row) => row.userId),
+        ...roster
+          .filter(
+            (row) =>
+              row.status === "ACCEPTED" ||
+              (includeInvitations && row.kind === "INVITATION" && row.status === "PENDING"),
+          )
+          .map((row) => row.userId),
         ...eventTables.flatMap((table) =>
           table.demonstratorUserId ? [table.demonstratorUserId] : [],
         ),
@@ -410,15 +452,7 @@ export class EventRecordsService {
     userId: string,
     inviters: string[],
   ) {
-    const items: NotificationItem[] = [
-      {
-        id: notificationItemId(table.id, "participant", userId, "table"),
-        revision: event.version,
-        eventId: event.id,
-        ...(event.groupId ? { groupId: event.groupId } : {}),
-        tableIds: [table.id],
-      },
-    ];
+    const items = [this.participantNoticeItem(event, table, userId)];
     await this.notifyTable(
       "event_booking_confirmed",
       event,
@@ -429,6 +463,19 @@ export class EventRecordsService {
     );
     if (inviters.length)
       await this.notifyTable("table_invitation_accepted", event, table, userId, inviters, items);
+  }
+  private participantNoticeItem(
+    event: EventRecord,
+    table: TableRecord,
+    userId: string,
+  ): NotificationItem {
+    return {
+      id: notificationItemId(table.id, "participant", userId, "table"),
+      revision: event.version,
+      eventId: event.id,
+      ...(event.groupId ? { groupId: event.groupId } : {}),
+      tableIds: [table.id],
+    };
   }
   private async notifyBookingWithdrawal(
     event: EventRecord,
@@ -461,6 +508,71 @@ export class EventRecordsService {
       ]),
     ].filter((id) => id !== actor && !isGuestParticipantId(id));
   }
+  private seatSnapshot(rows: readonly TableRegistration[]) {
+    return new Map(
+      rows
+        .filter((row) => row.status === "ACCEPTED" && row.kind !== "GUEST")
+        .map((row) => [row.userId, typeof row.seatIndex === "number"]),
+    );
+  }
+  private async notifySeatChanges(
+    event: EventRecord,
+    table: TableRecord,
+    actor: string,
+    before: ReadonlyMap<string, boolean>,
+    after: readonly TableRegistration[],
+  ) {
+    for (const [userId, seated] of this.seatSnapshot(after)) {
+      if (userId === actor || !before.has(userId) || before.get(userId) === seated) continue;
+      await this.notifyTable(
+        seated ? "table_seat_assigned" : "table_seat_waitlisted",
+        event,
+        table,
+        actor,
+        [userId],
+        [this.participantNoticeItem(event, table, userId)],
+      );
+    }
+  }
+  private async notifyDemonstratorChange(
+    event: EventRecord,
+    table: TableRecord,
+    actor: string,
+    previous?: string,
+  ) {
+    if (previous === table.demonstratorUserId) return;
+    if (previous && previous !== actor)
+      await this.notifyTable(
+        "table_demonstrator_removed",
+        event,
+        table,
+        actor,
+        [previous],
+        undefined,
+        {
+          resourceHref: await this.eventRemovalNoticeHref(previous, event.id, table.id),
+        },
+      );
+    if (table.demonstratorUserId && table.demonstratorUserId !== actor)
+      await this.notifyTable("table_demonstrator_assigned", event, table, actor, [
+        table.demonstratorUserId,
+      ]);
+  }
+  private async eventRemovalNoticeHref(
+    userId: string,
+    eventId: string,
+    tableId?: string,
+  ): Promise<string> {
+    try {
+      return (await this.activityResource(userId, eventId, tableId)).href;
+    } catch (error) {
+      if (!(error instanceof CommunityError) || (error.status !== 403 && error.status !== 404))
+        throw error;
+      if (tableId && error.code === "TABLE_NOT_FOUND")
+        return this.eventRemovalNoticeHref(userId, eventId);
+      return "/events";
+    }
+  }
   private async notifyEdits(
     before: EventRecord,
     after: EventRecord,
@@ -484,32 +596,195 @@ export class EventRecordsService {
         [...previous, ...tables],
         registrations,
       );
-      for (const change of changes)
+      const activeVoters = new Set(
+        registrations
+          .filter((row) => row.status === "ACCEPTED" && tables.some(({ id }) => id === row.tableId))
+          .map(({ userId }) => userId),
+      );
+      const dateReplaced =
+        group?.type !== "PUBLIC" &&
+        optionsWereReplaced(
+          before.dates.map(({ id }) => id),
+          after.dates.map(({ id }) => id),
+        );
+      const locationReplaced =
+        group?.type !== "PUBLIC" &&
+        optionsWereReplaced(
+          before.locations.map(({ id }) => id),
+          after.locations.map(({ id }) => id),
+        );
+      const ballots = new Map(
+        dateReplaced || locationReplaced
+          ? (await this.events.allVotes(after.id)).map((row) => [row.userId, row])
+          : [],
+      );
+      for (const { kind, items } of changes) {
+        const details = eventNotificationDetails(kind, before, after, previous, tables);
+        const audience = editAudience(items, recipients);
+        if (kind === "event_table_removed") {
+          const removed = previous.filter(({ id }) => !tables.some((table) => table.id === id));
+          const invitees = new Map<string, number[]>();
+          for (const row of registrations) {
+            if (row.kind !== "INVITATION" || row.status !== "PENDING") continue;
+            const table = removed.find(({ id }) => id === row.tableId);
+            if (!table) continue;
+            await this.notifications.acknowledgeItems(
+              row.userId,
+              [notificationItemId(table.id, "invitation", undefined, "table")],
+              after.updatedAt,
+              true,
+            );
+            if (row.userId === actor) continue;
+            const orders = invitees.get(row.userId) ?? [];
+            orders.push(table.order + 1);
+            invitees.set(row.userId, orders);
+          }
+          const notices: NotificationEvent[] = [];
+          for (const userId of new Set([...audience, ...invitees.keys()])) {
+            const resourceHref = await this.eventRemovalNoticeHref(userId, after.id);
+            const orders = invitees.get(userId);
+            const copy = orders
+              ? { previous: orders.map((order) => `#${order}`), inviteRevoked: true }
+              : details;
+            notices.push(
+              ...this.notificationEvents(
+                kind,
+                after,
+                actor,
+                [userId],
+                undefined,
+                resourceHref === "/events" ? undefined : items,
+                undefined,
+                { details: copy, resourceHref },
+              ),
+            );
+          }
+          if (notices.length) await this.notifications.notifyMany(notices);
+          continue;
+        }
+        const requiresDates =
+          dateReplaced && (kind === "event_date_updated" || kind === "event_date_added");
+        const requiresLocations =
+          locationReplaced &&
+          (kind === "event_location_updated" || kind === "event_location_added");
+        const voteRequired = new Set(
+          audience.filter((id) => {
+            if (!activeVoters.has(id)) return false;
+            const ballot = ballots.get(id);
+            return (
+              (requiresDates &&
+                ballotNeedsVote(after.dates, ballot?.dateVotes ?? {}, after.dateVoteRequired)) ||
+              (requiresLocations &&
+                ballotNeedsVote(
+                  after.locations,
+                  ballot?.locationVotes ?? {},
+                  after.locationVoteRequired,
+                ))
+            );
+          }),
+        );
+        const invitees =
+          kind === "event_booking_deadline_changed"
+            ? registrations.filter((row) => row.status === "PENDING").map(({ userId }) => userId)
+            : [];
         await this.notify(
-          change.kind,
+          kind,
           after,
           actor,
-          editAudience(change.items, recipients),
+          [
+            ...audience.filter((id) => !voteRequired.has(id)),
+            ...invitees.filter((id) => id !== actor),
+          ],
           undefined,
-          change.items,
+          items,
+          undefined,
+          { details },
         );
+        if (voteRequired.size)
+          await this.notify(kind, after, actor, [...voteRequired], undefined, items, undefined, {
+            details: { ...details, voteRequired: true },
+          });
+      }
     }
+    const tableChanges = tableEditNotifications(after, previous, tables);
+    const oldTables = new Map(previous.map((table) => [table.id, table]));
+    const gameIds = new Set<number>();
+    for (const { table, kind } of tableChanges) {
+      if (
+        kind !== "table_game_added" &&
+        kind !== "table_game_removed" &&
+        kind !== "table_game_updated"
+      )
+        continue;
+      for (const { gameId } of [...table.games, ...oldTables.get(table.id)!.games])
+        gameIds.add(gameId);
+    }
+    const gameNames = gameIds.size
+      ? await this.games.namesByIds([...gameIds], { includeImage: true })
+      : [];
+    const gameNameById = new Map(gameNames.map(({ id, name }) => [id, name]));
+    const gamesWithCover = new Set(
+      gameNames
+        .filter(
+          ({ image }) => notificationImageSchema.safeParse({ type: "game", url: image }).success,
+        )
+        .map(({ id }) => id),
+    );
     const tableRecipients = new Map<string, string[]>();
-    for (const { table, kind, items } of tableEditNotifications(after, previous, tables)) {
+    for (const { table, kind, items } of tableChanges) {
+      const old = oldTables.get(table.id)!;
       let recipients = tableRecipients.get(table.id);
+      const voters = new Map(
+        registrations
+          .filter((row) => row.tableId === table.id && row.status === "ACCEPTED")
+          .map((row) => [row.userId, row.gameVotes]),
+      );
       if (!recipients) {
-        recipients = await this.tableNotificationAudience(
-          after,
-          group,
-          table,
-          actor,
-          registrations
-            .filter((row) => row.tableId === table.id && row.status === "ACCEPTED")
-            .map((row) => row.userId),
-        );
+        recipients = await this.tableNotificationAudience(after, group, table, actor, [
+          ...voters.keys(),
+        ]);
         tableRecipients.set(table.id, recipients);
       }
-      await this.notifyTable(kind, after, table, actor, editAudience(items, recipients), items);
+      const details = tableNotificationDetails(kind, old, table, gameNameById, after.timeZone);
+      const audience = editAudience(items, recipients);
+      const replacedGames =
+        (kind === "table_game_updated" || kind === "table_game_added") &&
+        optionsWereReplaced(
+          old.games.map(({ gameId }) => gameId),
+          table.games.map(({ gameId }) => gameId),
+        );
+      const options = table.games.map(({ gameId }) => ({ id: String(gameId) }));
+      const voteRequired = new Set(
+        replacedGames
+          ? audience.filter((id) => {
+              const votes = voters.get(id);
+              return votes && ballotNeedsVote(options, votes, table.gameVoteRequired);
+            })
+          : [],
+      );
+      let gameId: number | undefined;
+      if (kind === "table_game_added") {
+        const addedGames = table.games.filter(
+          ({ gameId }) => !old.games.some((game) => game.gameId === gameId),
+        );
+        gameId =
+          addedGames.find(({ gameId }) => gamesWithCover.has(gameId))?.gameId ??
+          addedGames[0]?.gameId;
+      }
+      await this.notifyTable(
+        kind,
+        after,
+        table,
+        actor,
+        audience.filter((id) => !voteRequired.has(id)),
+        items,
+        { details, ...(gameId === undefined ? {} : { gameId }) },
+      );
+      if (voteRequired.size)
+        await this.notifyTable(kind, after, table, actor, [...voteRequired], items, {
+          details: { ...details, voteRequired: true },
+          ...(gameId === undefined ? {} : { gameId }),
+        });
     }
   }
   private async agreementInput(
@@ -1046,11 +1321,13 @@ export class EventRecordsService {
       tableId,
       items,
       table ? table.order + 1 : undefined,
-      outcome === "created"
-        ? undefined
-        : payload.kind === "date"
-          ? { day: payload.day, startTime: payload.startTime }
-          : { label: row.label },
+      {
+        proposal:
+          payload.kind === "date"
+            ? { day: payload.day, startTime: payload.startTime }
+            : { label: row.label },
+        ...(payload.kind === "game" ? { gameId: payload.gameId } : {}),
+      },
     );
   }
   private async groupedProposal(
@@ -1528,14 +1805,32 @@ export class EventRecordsService {
     );
     if (isGuestParticipantId(target) || !bookedTables.length)
       throw new CommunityError(404, "EVENT_PARTICIPANT_NOT_FOUND");
+    const before = new Map<string, ReadonlyMap<string, boolean>>();
+    for (const table of bookedTables)
+      before.set(table.id, this.seatSnapshot((await this.seatOrder(event, group, table)).rows));
     const next = { ...event, version: event.version + 1, updatedAt: new Date().toISOString() };
     await this.events.cancelUser(id, target, next.updatedAt);
     await this.events.save(next);
     if (userId === target) {
       for (const table of bookedTables)
         await this.notifyBookingWithdrawal(next, group, table, userId);
-    } else await this.notify("event_booking_removed", next, userId, [target]);
-    await this.saveSituation(next, group, userId);
+    } else {
+      await this.notify(
+        "event_participation_removed",
+        next,
+        userId,
+        [target],
+        undefined,
+        undefined,
+        undefined,
+        { resourceHref: await this.eventRemovalNoticeHref(target, next.id) },
+      );
+    }
+    const plan = await this.saveSituation(next, group, userId);
+    for (const table of bookedTables) {
+      const { rows } = await this.seatOrder(next, group, table, plan);
+      await this.notifySeatChanges(next, table, userId, before.get(table.id)!, rows);
+    }
     return this.response(
       next,
       group,
@@ -1794,7 +2089,21 @@ export class EventRecordsService {
     const tables = await this.prepareTables(event, group, input.tables, []);
     this.validateOverlaps(event, group, tables, []);
     await this.events.create(event);
-    for (const table of tables) await this.events.saveTable(table);
+    for (const table of tables) {
+      await this.events.saveTable(table);
+      await this.notifyDemonstratorChange(event, table, userId);
+    }
+    if (group)
+      await this.notify(
+        "event_group_published",
+        event,
+        userId,
+        await this.groups.memberIds(group),
+        undefined,
+        undefined,
+        undefined,
+        { details: { groupName: group.approved?.name } },
+      );
     return this.response(event, group, userId, [], true);
   }
   async remove(
@@ -1805,7 +2114,16 @@ export class EventRecordsService {
     const { event, group } = await this.context(userId, id, true, true);
     this.open(event, group);
     if (event.version !== input.version) throw new CommunityError(409, "EVENT_CHANGED");
+    const recipients = await this.notificationAudience(
+      event,
+      group,
+      userId,
+      undefined,
+      undefined,
+      true,
+    );
     await this.events.remove(id);
+    await this.notify("event_cancelled", event, userId, recipients);
     return { id, groupId: event.groupId };
   }
   async removeTable(userId: string, id: string, tableId: string, input: DeletePlannedRecordInput) {
@@ -1860,6 +2178,7 @@ export class EventRecordsService {
     if (event.version !== input.version) throw new CommunityError(409, "EVENT_CHANGED");
     const currentTables = await this.events.allTables(id),
       registrations = await this.events.allRegistrations(id);
+    const oldSeatSnapshots = new Map<string, ReadonlyMap<string, boolean>>();
     for (const removed of input.removedTableIds)
       if (!currentTables.some((table) => table.id === removed))
         throw new CommunityError(400, "TABLE_NOT_FOUND");
@@ -1868,6 +2187,7 @@ export class EventRecordsService {
       const visiblePlan = await this.agreement(event, group, currentTables, registrations);
       for (const table of currentTables) {
         const { rows: ordered } = await this.seatOrder(event, group, table, visiblePlan);
+        oldSeatSnapshots.set(table.id, this.seatSnapshot(ordered));
         delete table.seatedCapacity;
         await this.events.saveTable(table);
         for (const [index, row] of ordered.entries()) {
@@ -1933,6 +2253,17 @@ export class EventRecordsService {
     ].sort((a, b) => a.order - b.order);
     for (const table of merged) {
       const old = currentTables.find((row) => row.id === table.id);
+      if (
+        old &&
+        !oldSeatSnapshots.has(table.id) &&
+        (old.maxPlayers !== table.maxPlayers ||
+          old.minPlayers !== table.minPlayers ||
+          event.planningMode !== next.planningMode)
+      )
+        oldSeatSnapshots.set(
+          table.id,
+          this.seatSnapshot((await this.seatOrder(event, group, old)).rows),
+        );
       if (old && table.maxPlayers < old.maxPlayers) {
         const { rows } = await this.seatOrder(event, group, old);
         const raw = allocateReservedPlaces(
@@ -2051,7 +2382,20 @@ export class EventRecordsService {
       registrations,
       acceptedProposal,
     );
-    await this.saveSituation(next, group, userId);
+    const plan = await this.saveSituation(next, group, userId);
+    for (const table of edits)
+      await this.notifyDemonstratorChange(
+        next,
+        table,
+        userId,
+        currentTables.find(({ id }) => id === table.id)?.demonstratorUserId,
+      );
+    for (const table of merged) {
+      const before = oldSeatSnapshots.get(table.id);
+      if (!before?.size) continue;
+      const { rows } = await this.seatOrder(next, group, table, plan);
+      await this.notifySeatChanges(next, table, userId, before, rows);
+    }
     return this.response(
       next,
       group,
@@ -2908,6 +3252,7 @@ export class EventRecordsService {
     const table = await this.events.table(row.tableId);
     if (!table) throw new CommunityError(404, "TABLE_NOT_FOUND");
     const indexed = await this.materializeSeatOrder(event, group, table);
+    const before = status === "CANCELLED" ? this.seatSnapshot(indexed) : undefined;
     const next = {
       ...row,
       seatIndex: indexed.find((entry) => entry.id === row.id)!.seatIndex,
@@ -2925,9 +3270,11 @@ export class EventRecordsService {
         remaining.some((entry) => entry.status === "ACCEPTED") ? row.tableId : undefined,
       );
     }
-    if (own && (input.action === "accept" || input.action === "decline"))
+    const revoked =
+      !own && row.kind === "INVITATION" && row.status === "PENDING" && status === "CANCELLED";
+    if (revoked || (own && (input.action === "accept" || input.action === "decline")))
       await this.notifications.acknowledgeItems(
-        userId,
+        row.userId,
         [notificationItemId(row.tableId, "invitation", undefined, "table")],
         input.attentionThrough ?? new Date().toISOString(),
         true,
@@ -2968,11 +3315,20 @@ export class EventRecordsService {
       }
     } else if (own && row.status === "ACCEPTED") {
       await this.notifyBookingWithdrawal(event, group, table, userId);
-    } else {
-      await this.notify("event_booking_removed", event, userId, [row.userId], table.id);
+    } else if (revoked || row.status === "ACCEPTED") {
+      await this.notifyTable(
+        revoked ? "table_invitation_revoked" : "table_booking_removed",
+        event,
+        table,
+        userId,
+        [row.userId],
+        undefined,
+        { resourceHref: await this.eventRemovalNoticeHref(row.userId, event.id, table.id) },
+      );
     }
     const plan = await this.saveSituation(event, group, userId);
     const allocated = await this.seatOrder(event, group, table, plan);
+    if (before) await this.notifySeatChanges(event, table, userId, before, allocated.rows);
     return {
       ...visibleTableRegistration(next),
       seatIndex: allocated.rows.find((entry) => entry.id === next.id)?.seatIndex ?? null,
@@ -3122,7 +3478,7 @@ export class EventRecordsService {
         }
       }
       await this.events.save(next);
-      if (removed.length) await this.notify("event_booking_removed", next, userId, removed);
+      if (removed.length) await this.notify("event_booking_access_lost", next, userId, removed);
       await this.notify(
         "event_replanning",
         next,
@@ -3201,12 +3557,49 @@ export class EventRecordsService {
       updatedAt: at,
     };
     await this.events.save(next);
-    await this.notify(
-      "event_confirmed",
-      next,
-      userId,
-      await this.notificationAudience(next, group, userId, tables, registrations),
+    const names = await this.games.namesByIds([
+      ...new Set(plan.includedTables.map((row) => row.gameId)),
+    ]);
+    const byGame = new Map(names.map(({ id, name }) => [id, name]));
+    const accepted = new Set(
+      registrations.filter((row) => row.status === "ACCEPTED").map(({ userId }) => userId),
     );
+    const date = event.dates.find((row) => row.id === plan.dateId)!;
+    const audience = await this.notificationAudience(next, group, userId, tables, registrations);
+    const notices = audience.flatMap((recipient) => {
+      const seatedTables: string[] = [];
+      const demonstratedTables: string[] = [];
+      for (const table of tables) {
+        const included = plan.includedTables.find((row) => row.tableId === table.id);
+        if (!included) continue;
+        const name = byGame.get(included.gameId) ?? `#${table.order + 1}`;
+        if (included.participantIds.includes(recipient)) seatedTables.push(name);
+        if (table.demonstratorUserId === recipient) demonstratedTables.push(name);
+      }
+      return this.notificationEvents(
+        "event_confirmed",
+        next,
+        userId,
+        [recipient],
+        undefined,
+        undefined,
+        undefined,
+        {
+          details: {
+            seatedTables,
+            demonstratedTables,
+            lacksSeat:
+              accepted.has(recipient) && !seatedTables.length && !demonstratedTables.length,
+            schedule: {
+              at: eventLocalToIso(eventDateWall(next, date), next.timeZone),
+              timeZone: next.timeZone,
+              venue: location.name || location.address,
+            },
+          },
+        },
+      );
+    });
+    await this.notifications.notifyMany(notices);
     return this.response(next, group, userId, own, true);
   }
   private preserveSeatOrder(event: EventRecord, table: TableRecord) {
@@ -3330,6 +3723,7 @@ export class EventRecordsService {
       group,
       table,
     );
+    const snapshot = this.seatSnapshot(before);
     if (input.allocationKey !== this.seatOrderKey(before, previousSeatedCount))
       throw new CommunityError(409, "EVENT_CHANGED");
     const explicit = input.registrations.every((row) => row.seatIndex !== undefined);
@@ -3387,7 +3781,9 @@ export class EventRecordsService {
     event.version++;
     event.updatedAt = at;
     await this.events.save(event);
-    await this.saveSituation(event, group, userId);
+    const plan = await this.saveSituation(event, group, userId);
+    const { rows } = await this.seatOrder(event, group, table, plan);
+    await this.notifySeatChanges(event, table, userId, snapshot, rows);
     return this.seatOrderResponse(event, group, table);
   }
   async seats(
@@ -3485,7 +3881,12 @@ export class EventRecordsService {
         : rows;
       if (!removed.length && !tables.some((table) => table.demonstratorUserId === target)) continue;
       const at = new Date().toISOString();
-      for (const table of tables) await this.materializeSeatOrder(event, group, table);
+      const before = new Map<string, ReadonlyMap<string, boolean>>();
+      for (const table of tables)
+        before.set(
+          table.id,
+          this.seatSnapshot(await this.materializeSeatOrder(event, group, table)),
+        );
       if (independentPublicParticipation) {
         for (const row of removed)
           await this.events.saveRegistration({
@@ -3508,9 +3909,26 @@ export class EventRecordsService {
         updatedAt: at,
       };
       await this.events.save(next);
-      if (!independentPublicParticipation || !rows.some((row) => row.status === "ACCEPTED"))
-        await this.notify("event_booking_removed", next, group.adminUserId, [target]);
-      await this.saveSituation(next, group, group.adminUserId);
+      if (
+        removed.length &&
+        (!independentPublicParticipation || !rows.some((row) => row.status === "ACCEPTED"))
+      )
+        await this.notify("event_booking_access_lost", next, group.adminUserId, [target]);
+      const plan = await this.saveSituation(next, group, group.adminUserId);
+      for (const table of tables) {
+        const updated =
+          table.demonstratorUserId === target ? await this.events.table(table.id) : table;
+        if (!updated) continue;
+        if (!removed.length)
+          await this.notifyDemonstratorChange(
+            next,
+            updated,
+            group.adminUserId,
+            table.demonstratorUserId,
+          );
+        const { rows } = await this.seatOrder(next, group, updated, plan);
+        await this.notifySeatChanges(next, table, target, before.get(table.id)!, rows);
+      }
     }
   }
   private validateResult(table: TableRecord, result: Omit<TableResultsInput, "tableId">) {
@@ -3564,6 +3982,56 @@ export class EventRecordsService {
       event: await this.response(next, group, userId, own, true),
       table: await this.tableResponse(next, group, saved, userId, undefined, true),
     };
+  }
+  private async notifyResults(
+    event: EventRecord,
+    actor: string,
+    recipients: string[],
+    tables: readonly TableRecord[],
+  ) {
+    const names = await this.confirmedGameNames(event, tables);
+    const involved = new Set([
+      ...recipients,
+      ...tables.flatMap((table) => table.confirmed?.playerIds ?? []),
+    ]);
+    const notices = [...involved].flatMap((recipient) => {
+      if (recipient === actor || isGuestParticipantId(recipient)) return [];
+      const played = tables.filter((table) => table.confirmed?.playerIds.includes(recipient));
+      if (!played.length)
+        return this.notificationEvents("event_terminated", event, actor, [recipient]);
+      const items = played.map(
+        (table): NotificationItem => ({
+          id: notificationItemId(table.id, "overview", undefined, "table"),
+          revision: event.version,
+          eventId: event.id,
+          ...(event.groupId ? { groupId: event.groupId } : {}),
+          tableIds: [table.id],
+        }),
+      );
+      if (played.length === 1) {
+        const table = played[0];
+        const name = table.confirmed ? names.get(table.confirmed.gameId) : undefined;
+        return this.notificationEvents(
+          "event_results_available",
+          event,
+          actor,
+          [recipient],
+          table.id,
+          items,
+          table.order + 1,
+          { details: { tableName: name ?? `#${table.order + 1}` } },
+        );
+      }
+      return this.notificationEvents(
+        "event_results_available",
+        event,
+        actor,
+        [recipient],
+        undefined,
+        items,
+      );
+    });
+    await this.notifications.notifyMany(notices);
   }
   async finalize(userId: string, id: string, input: FinalizeEventInput | FinalizeSavedEventInput) {
     const { event, group } = await this.context(userId, id, true, true);
@@ -3623,11 +4091,11 @@ export class EventRecordsService {
     };
     await this.events.cancelPending(id, at);
     await this.events.save(next);
-    await this.notify(
-      "event_terminated",
+    await this.notifyResults(
       next,
       userId,
       await this.notificationAudience(next, group, userId, eventTables),
+      tables,
     );
     return this.response(
       next,

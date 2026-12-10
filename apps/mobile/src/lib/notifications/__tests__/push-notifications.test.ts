@@ -199,7 +199,6 @@ describe("mobile push notifications", () => {
     "event_confirmed",
     "event_replanning",
     "event_terminated",
-    "event_cancelled",
     "event_date_added",
     "event_date_removed",
     "event_date_updated",
@@ -221,6 +220,34 @@ describe("mobile push notifications", () => {
     expect(notificationItemHref({ kind, href: `/events/${id}` })).toBe(`/event/${id}?tab=${tab}`);
     expect(notificationHref({ kind, href: `/events/${id}`, tab })).toBe(`/event/${id}?tab=${tab}`);
     expect(notificationHref({ href: `/events/${id}?tab=${tab}` })).toBe(`/event/${id}?tab=${tab}`);
+  });
+
+  it("uses the saved Groups top tab when the affected group is no longer accessible", () => {
+    const href = "/groups/11111111-1111-4111-8111-111111111111";
+    expect(
+      notificationItemHref({ kind: "group_member_removed", href, groupAttentionType: "PUBLIC" }),
+    ).toBe("/groups?tab=public");
+    expect(
+      notificationItemHref({
+        kind: "group_invitation_revoked",
+        href,
+        groupAttentionType: "PRIVATE",
+      }),
+    ).toBe("/groups?tab=private");
+    expect(notificationHref({ href: "/events", tab: "mine" })).toBe("/events?section=mine");
+    expect(notificationItemHref({ href, kind: "event_cancelled" })).toBe("/events?section=mine");
+    expect(notificationHref({ href: "/groups", tab: "public" })).toBe("/groups?tab=public");
+    expect(notificationHref({ href: "/groups?tab=private" })).toBe("/groups?tab=private");
+    expect(notificationHref({ href: "/groups?tab=connections" })).toBe("/groups");
+  });
+
+  it("opens a newly accepted social link in Connections", () => {
+    expect(
+      notificationItemHref({
+        kind: "friend_invitation_accepted",
+        href: "/contacts?tab=connections",
+      }),
+    ).toBe("/contacts?tab=connections");
   });
 
   it("retains the Event-owned new Table point without retargeting its alert to the Table", () => {

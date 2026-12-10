@@ -44,7 +44,9 @@ export function EventTable({
   const [tab, setTab] = useState(() =>
     params?.get("tab") === "participants" || params?.get("attention") === invitationItem
       ? "participants"
-      : "overview",
+      : params?.get("tab") === "results"
+        ? "results"
+        : "overview",
   );
   const table =
     communityAccessDenied(q.error) || communityAccessDenied(event.error) ? undefined : q.data;
@@ -162,6 +164,12 @@ export function EventTable({
             <NotificationTabBadge
               target={{ kind: "item", id: invitationItem }}
               count={changes.tabCounts.participants}
+            />
+          }
+          resultsBadge={
+            <NotificationTabBadge
+              target={{ kind: "table", id: tableId }}
+              count={changes.tabCounts.results ?? 0}
             />
           }
           details={<EventTableOverview eventId={eventId} tableId={tableId} context={context} />}

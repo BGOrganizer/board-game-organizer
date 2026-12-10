@@ -12,6 +12,7 @@ import {
   attentionKey,
   attentionMatches,
   attentionReference,
+  GROUP_ACCESS_LOSS_NOTICE_KINDS,
   projectAttentionSnapshot,
   subtractAttention,
 } from "./notificationAttention";
@@ -65,6 +66,7 @@ function genericInformation(notification: NotificationListResponse["notification
       "group_review_requested",
       "event_agreement_ready",
       "event_proposal_created",
+      ...GROUP_ACCESS_LOSS_NOTICE_KINDS,
       ...PROPOSAL_NOTIFICATION_KINDS,
     ].includes(notification.kind)
   );

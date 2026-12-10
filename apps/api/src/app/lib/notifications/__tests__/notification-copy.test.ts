@@ -6,6 +6,7 @@ import {
 } from "@board-game-organizer/schemas";
 import { describe, expect, it } from "vitest";
 import { localizedNotificationText, notificationCopy } from "../notification-copy";
+import { detailedTitles } from "../notification-details-copy";
 
 const base = {
   kind: "friend_request",
@@ -24,6 +25,8 @@ describe("notification language", () => {
     "group_review_rejected",
     ...EVENT_NAVIGATION_NOTIFICATION_KINDS,
     ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
+    ...(Object.keys(detailedTitles) as (keyof typeof detailedTitles)[]),
+    "event_cancelled",
   ]);
   it.each(COMMUNITY_NOTIFICATION_KINDS)(
     "keeps both translations and frozen resource identity for %s",
@@ -31,6 +34,11 @@ describe("notification language", () => {
       for (const locale of ["en", "it"] as const) {
         const copy = notificationCopy(kind, locale, "Actor", "Original event");
         expect(copy.title.length).toBeGreaterThan(0);
+        if (kind === "friend_invitation_accepted") {
+          expect(copy.description).toContain("Actor");
+          expect(copy.href).toBe("/contacts");
+          continue;
+        }
         if (typed.has(kind)) {
           expect(copy.description).toContain("Original event");
           expect(copy.description).not.toBe("Actor: Original event");
@@ -41,6 +49,70 @@ describe("notification language", () => {
       }
     },
   );
+  it("uses immutable details for locale, grouping, and personalized delivery", () => {
+    const make = (
+      kind: Notification["kind"],
+      locale: "en" | "it",
+      details: NonNullable<Notification["copy"]>["details"],
+    ) => notificationCopy(kind, locale, "@sara", "Serata", 2, undefined, details).description;
+    for (const locale of ["it", "en"] as const) {
+      expect(
+        make("event_date_added", locale, {
+          current: ["2030-07-12T18:00", "2030-07-13T19:00"],
+          voteRequired: true,
+        }),
+      ).toContain(locale === "it" ? "Aggiorna il tuo voto." : "Update your vote.");
+      expect(
+        make("event_planning_mode_changed", locale, {
+          previous: ["ASSISTED"],
+          current: ["MANUAL"],
+        }),
+      ).toContain(locale === "it" ? "Assistita a Manuale" : "Assisted to Manual");
+      expect(
+        make("event_player_preference_changed", locale, {
+          previous: ["BEST"],
+          current: ["MORE_PLAYERS"],
+        }),
+      ).toContain(locale === "it" ? "Best BGG a Più giocatori" : "BGG Best to More players");
+      expect(make("event_group_published", locale, { groupName: "Gruppo" })).toContain("Gruppo");
+      expect(
+        notificationCopy("event_group_published", locale, "@sara", "Serata", undefined, undefined, {
+          groupName: "Gruppo",
+        }).title,
+      ).toBe(locale === "it" ? "Nuovo evento in Gruppo" : "New event in Gruppo");
+      expect(make("event_results_available", locale, { tableName: "Hegemony" })).toContain(
+        "Hegemony",
+      );
+      expect(
+        make("event_table_removed", locale, { previous: ["#2"], inviteRevoked: true }),
+      ).toContain(locale === "it" ? "invito non è più valido" : "invitation is no longer valid");
+      expect(
+        make("event_confirmed", locale, {
+          seatedTables: ["Azul", "Hegemony"],
+          demonstratedTables: ["#3"],
+        }),
+      ).toContain(locale === "it" ? "Tavolo #3" : "Table #3");
+      expect(make("event_confirmed", locale, { lacksSeat: true })).toContain(
+        locale === "it" ? "Non hai un posto" : "do not have a confirmed seat",
+      );
+      expect(
+        make("event_confirmed", locale, {
+          schedule: { at: "2030-07-12T17:00:00Z", timeZone: "Europe/Rome", venue: "Sede" },
+        }),
+      ).toContain("Sede");
+      expect(make("group_deleted", locale, { futureEvents: true })).toContain(
+        locale === "it" ? "eventi futuri" : "upcoming events",
+      );
+      expect(make("group_review_rejected", locale, {})).toContain(
+        locale === "it" ? "motivazione" : "see why",
+      );
+    }
+    expect(
+      notificationCopy("table_game_proposal_created", "it", "@sara", "Serata", 2, {
+        label: "Hegemony",
+      }).description,
+    ).toContain("@sara ha proposto “Hegemony”");
+  });
   it.each([
     ["event_agreement_ready", "Accordo Raggiunto", "È stato raggiunto l'accordo"],
     ["event_agreement_blocked", "Evento da verificare", "Controlla la pianificazione"],

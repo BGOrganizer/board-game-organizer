@@ -41,6 +41,7 @@ export function notificationChangeTab(
   kind: string,
   itemId?: string,
 ): Exclude<NotificationChangesScope["tab"], "none" | "all"> | null {
+  if (kind === "event_results_available" && scope.kind === "table") return "results";
   if (itemId) {
     try {
       const [owner, id, field] = JSON.parse(itemId) as string[];

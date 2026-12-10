@@ -41,6 +41,7 @@ export const eventRecordSchema = z
     nextPriority: z.number().int().nonnegative(),
     nextTableOrder: z.number().int().nonnegative(),
     lastNotifiedSituation: z.string().optional(),
+    eventRemindersSent: z.array(targetUserIdSchema).optional(),
     confirmed: z
       .object({ dateId: z.uuid(), locationId: z.uuid(), at: z.iso.datetime({ offset: true }) })
       .strict()
@@ -174,6 +175,7 @@ export const EVENT_RECORD_INDEXES = [
 ] as const;
 export const TABLE_RECORD_INDEXES = [
   { key: { id: 1 }, unique: true },
+  { key: { "confirmed.startsAt": 1 } },
   { key: { "results.entries.userId": 1, "confirmed.gameId": 1 } },
   {
     key: { eventId: 1, order: 1 },

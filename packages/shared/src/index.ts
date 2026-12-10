@@ -98,6 +98,7 @@ export * from "./matches/matchCard";
 export * from "./matches/matchContactState";
 export * from "./matches/matchParticipants";
 export * from "./matches/matchResults";
+export * from "./notifications/hooks/useEventReminderPreference";
 export * from "./notifications/hooks/useNotificationAttention";
 export * from "./notifications/hooks/useNotificationChanges";
 export * from "./notifications/hooks/useNotifications";

@@ -33,6 +33,9 @@ function subtractTabs(
     members: minus(a.members, b.members),
     tables: minus(a.tables, b.tables),
     participants: minus(a.participants, b.participants),
+    ...(a.results === undefined && b.results === undefined
+      ? {}
+      : { results: minus(a.results ?? 0, b.results ?? 0) }),
   };
 }
 /** Same-transaction, same-eligibility-time union difference, never a sum of individual point effects. */

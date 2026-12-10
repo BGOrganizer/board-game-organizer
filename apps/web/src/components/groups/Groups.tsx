@@ -4,7 +4,7 @@ import { Tabs } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowLeft, Globe, LockKeyhole, Search } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { HeaderActions } from "@/components/common/layout/HeaderActions";
 import { HEADER_ICON_CLASS, headerControlClassName } from "@/components/common/layout/headerStyles";
 import { TabBar } from "@/components/common/ui/TabBar";
@@ -44,14 +44,13 @@ function GroupTabBarVisibility({
   return <div hidden={discovery || ownedSearch}>{children}</div>;
 }
 
-export function Groups({
-  initialSection = "private",
-}: {
-  initialSection?: "private" | "public" | "search";
-}) {
+export function Groups({ initialSection }: { initialSection?: "private" | "public" | "search" }) {
   const { t } = useLingui();
   const { options, section, setSection, closeSearch } = useGroupNavigation();
   const [ownedSearch, setOwnedSearch] = useState(false);
+  useEffect(() => {
+    if (initialSection === "private" || initialSection === "public") setSection(initialSection);
+  }, [initialSection, setSection]);
   return (
     <NotificationAttentionScope
       options={options}

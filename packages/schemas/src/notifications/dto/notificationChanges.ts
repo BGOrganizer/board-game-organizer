@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { notificationImageSchema } from "../notificationImage";
 import { notificationItemIdSchema } from "../notificationItems";
 import {
   notificationAttentionCountSchema,
@@ -9,7 +10,7 @@ export const notificationChangesScopeSchema = z
   .object({
     kind: z.enum(["group", "event", "table"]),
     id: z.uuid(),
-    tab: z.enum(["details", "members", "tables", "participants", "all", "none"]),
+    tab: z.enum(["details", "members", "tables", "participants", "results", "all", "none"]),
   })
   .strict();
 export type NotificationChangesScope = z.infer<typeof notificationChangesScopeSchema>;
@@ -51,6 +52,7 @@ export const notificationChangeRowSchema = notificationChangeReferenceSchema
     messageCode: z.enum(notificationChangeMessageCodes),
     title: z.string(),
     description: z.string(),
+    image: notificationImageSchema.optional(),
     currentLabel: z.string().max(512).optional(),
     requiresResponse: z.boolean(),
     readReference: notificationChangeReferenceSchema,
@@ -69,7 +71,7 @@ export const notificationChangesQuerySchema = notificationChangesScopeSchema
   .extend({
     limit: z.coerce.number().int().min(1).max(50).default(8),
     locale: z.enum(["en", "it"]).optional(),
-    tableLinks: z.enum(["2", "3"]).optional(),
+    tableLinks: z.enum(["2", "3", "4"]).optional(),
     cursor: z
       .string()
       .max(5000)
@@ -98,6 +100,7 @@ export const notificationChangesPageSchema = z
         members: z.number().int().nonnegative(),
         tables: z.number().int().nonnegative(),
         participants: z.number().int().nonnegative(),
+        results: z.number().int().nonnegative().optional(),
       })
       .strict(),
   })

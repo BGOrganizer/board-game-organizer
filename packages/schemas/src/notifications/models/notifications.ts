@@ -23,6 +23,7 @@ export const EVENT_EDIT_NOTIFICATION_KINDS = [
   "event_location_proposals_disabled",
   "event_table_added",
   "event_table_removed",
+  "event_booking_deadline_changed",
 ] as const;
 
 export const EVENT_PROPOSAL_NOTIFICATION_KINDS = [
@@ -57,8 +58,19 @@ export const EVENT_NAVIGATION_NOTIFICATION_KINDS = [
   "event_confirmed",
   "event_replanning",
   "event_terminated",
+  "event_results_available",
+  "event_participation_removed",
   ...EVENT_EDIT_NOTIFICATION_KINDS,
   ...EVENT_PROPOSAL_NOTIFICATION_KINDS,
+] as const;
+
+export const EVENT_LIST_FALLBACK_NOTIFICATION_KINDS = [
+  "event_cancelled",
+  "event_participation_removed",
+  "event_table_removed",
+  "table_booking_removed",
+  "table_demonstrator_removed",
+  "table_invitation_revoked",
 ] as const;
 
 export const TABLE_EDIT_NOTIFICATION_KINDS = [
@@ -70,6 +82,9 @@ export const TABLE_EDIT_NOTIFICATION_KINDS = [
   "table_ranking_enabled",
   "table_ranking_disabled",
   "table_player_count_changed",
+  "table_start_time_changed",
+  "table_demonstrator_assigned",
+  "table_demonstrator_removed",
 ] as const;
 
 export const TABLE_ACTIVITY_NOTIFICATION_KINDS = [
@@ -78,6 +93,25 @@ export const TABLE_ACTIVITY_NOTIFICATION_KINDS = [
   "table_invitation_declined",
   "event_booking_confirmed",
   "event_booking_removed",
+  "table_booking_removed",
+  "table_invitation_revoked",
+  "table_seat_assigned",
+  "table_seat_waitlisted",
+] as const;
+
+export const GROUP_MEMBER_NOTIFICATION_KINDS = [
+  "group_moderator_promoted",
+  "group_member_demoted",
+  "group_member_left",
+  "group_membership_withdrawn",
+  "group_invitation_accepted",
+  "group_invitation_declined",
+] as const;
+
+export const GROUP_ACCESS_NOTIFICATION_KINDS = [
+  "group_member_removed",
+  "group_invitation_revoked",
+  "group_deleted",
 ] as const;
 
 export const COMMUNITY_NOTIFICATION_KINDS = [
@@ -89,7 +123,11 @@ export const COMMUNITY_NOTIFICATION_KINDS = [
   "group_review_requested",
   "group_review_approved",
   "group_review_rejected",
+  "group_changes_rejected",
   "group_banned",
+  ...GROUP_MEMBER_NOTIFICATION_KINDS,
+  ...GROUP_ACCESS_NOTIFICATION_KINDS,
+  "friend_invitation_accepted",
   ...TABLE_ACTIVITY_NOTIFICATION_KINDS,
   ...TABLE_EDIT_NOTIFICATION_KINDS,
   ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
@@ -98,6 +136,11 @@ export const COMMUNITY_NOTIFICATION_KINDS = [
   "event_confirmed",
   "event_replanning",
   "event_terminated",
+  "event_results_available",
+  "event_participation_removed",
+  "event_booking_access_lost",
+  "event_group_published",
+  "event_reminder",
   "organization_invitation",
   "organization_join_requested",
   "organization_membership_changed",
@@ -122,7 +165,6 @@ export const NOTIFICATION_KINDS = [
   "friend_request_accepted",
   "follow",
   "group_invitation",
-  "group_invitation_accepted",
   "match_invitation",
   "match_invitation_accepted",
   "match_invitation_declined",
@@ -135,6 +177,21 @@ export const NOTIFICATION_KINDS = [
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export type PushPlatform = "web" | "android" | "ios";
 export type PushProvider = "fcm" | "apns";
+
+export interface NotificationCopyDetails {
+  previous?: string[];
+  current?: string[];
+  groupName?: string;
+  tableName?: string;
+  seatedTables?: string[];
+  demonstratedTables?: string[];
+  lacksSeat?: boolean;
+  voteRequired?: boolean;
+  inviteRevoked?: boolean;
+  futureEvents?: boolean;
+  timeZone?: string;
+  schedule?: { at: string; timeZone?: string; venue?: string };
+}
 
 /** Persisted notification inbox item. Push delivery is best-effort transport. */
 export interface Notification {
@@ -152,7 +209,10 @@ export interface Notification {
     formatVersion?: 2;
     banUntil?: string;
     proposal?: { label: string } | { day: string; startTime: string };
+    details?: NotificationCopyDetails;
   };
+  groupAttentionType?: "PRIVATE" | "PUBLIC";
+  gameId?: number;
   href: string;
   readAt?: Date;
   /** Recipient-owned partial acknowledgements; notification is read only when all items are read. */

@@ -52,7 +52,7 @@ async function fetchNotifications(
   cursor?: string,
   signal?: AbortSignal,
 ): Promise<NotificationListResponse> {
-  const query = new URLSearchParams({ limit: String(limit), kinds: "3" });
+  const query = new URLSearchParams({ limit: String(limit), kinds: "4" });
   if (cursor) query.set("cursor", cursor);
   query.set("navigation", "history");
   if (options.locale) query.set("locale", options.locale);
@@ -69,12 +69,12 @@ async function fetchNotifications(
   };
   let response = await request();
   // An OTA can arrive before the current Production API switches to the new release.
-  if (response.status === 400 && !signal?.aborted) {
+  for (const version of ["3", "2"]) {
+    if (response.status !== 400 || signal?.aborted) break;
     const body = await response.json().catch(() => null);
-    if (body?.error === "Invalid query") {
-      query.set("kinds", "2");
-      response = await request();
-    }
+    if (body?.error !== "Invalid query") break;
+    query.set("kinds", version);
+    response = await request();
   }
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return (await response.json()) as NotificationListResponse;

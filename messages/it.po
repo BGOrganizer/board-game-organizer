@@ -7945,3 +7945,11 @@ msgstr "Anno di pubblicazione"
 
 msgid "Average BGG rating"
 msgstr "Voto BGG"
+
+#: apps/web/src/components/notifications/NotificationsPage.tsx
+msgid "Could not update event reminders"
+msgstr "Impossibile aggiornare i promemoria degli eventi"
+
+#: apps/web/src/components/notifications/NotificationsPage.tsx
+msgid "Event reminders"
+msgstr "Promemoria degli eventi"

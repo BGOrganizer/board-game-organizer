@@ -1,5 +1,7 @@
 import {
+  EVENT_LIST_FALLBACK_NOTIFICATION_KINDS,
   EVENT_NAVIGATION_NOTIFICATION_KINDS,
+  GROUP_ACCESS_NOTIFICATION_KINDS,
   type NotificationAttentionCount,
   type NotificationAttentionReference,
   type NotificationAttentionSnapshot,
@@ -14,6 +16,11 @@ import {
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const groupPath = new RegExp(`^/groups/(${uuid})$`, "i");
 const moderationPath = new RegExp(`^/moderation/(${uuid})$`, "i");
+export const GROUP_ACCESS_LOSS_NOTICE_KINDS = GROUP_ACCESS_NOTIFICATION_KINDS;
+const groupAccessLossKinds = new Set<string>(GROUP_ACCESS_LOSS_NOTICE_KINDS);
+const eventListFallbackKinds = new Set<NotificationDto["kind"]>(
+  EVENT_LIST_FALLBACK_NOTIFICATION_KINDS,
+);
 const eventNavigationKinds = new Set<NotificationDto["kind"]>(EVENT_NAVIGATION_NOTIFICATION_KINDS);
 const tableNoticeKinds = new Set<NotificationDto["kind"]>([
   ...TABLE_EDIT_NOTIFICATION_KINDS,
@@ -32,8 +39,15 @@ export function emptyAttentionSummary(): NotificationAttentionSummary {
   };
 }
 export function attentionReference(
-  notification: Pick<NotificationDto, "kind" | "href" | "attention" | "attentionItems">,
+  notification: Pick<
+    NotificationDto,
+    "kind" | "href" | "attention" | "attentionItems" | "groupAttentionType"
+  >,
 ): NotificationAttentionReference | undefined {
+  if (notification.href === "/events" && eventListFallbackKinds.has(notification.kind)) {
+    const target = { kind: "event-list" as const, id: "mine" };
+    return { target, containers: [], lists: [target], eventNavigation: true };
+  }
   if (notification.kind === "group_review_requested") {
     const id = moderationPath.exec(notification.href)?.[1];
     if (id) return { target: { kind: "moderation", id }, containers: [] };
@@ -41,6 +55,20 @@ export function attentionReference(
   if (notification.kind === "group_banned" && notification.attention === null) {
     const id = groupPath.exec(notification.href)?.[1];
     if (id) return { target: { kind: "group", id }, containers: [], groupNavigation: true };
+  }
+  if (
+    notification.attention == null &&
+    notification.groupAttentionType &&
+    groupAccessLossKinds.has(notification.kind)
+  ) {
+    const id = groupPath.exec(notification.href)?.[1];
+    if (id)
+      return {
+        target: { kind: "group", id },
+        containers: [],
+        groupNavigation: true,
+        lists: [{ kind: "group-list", id: notification.groupAttentionType }],
+      };
   }
   if (notification.attention !== undefined) {
     if (!notification.attention) return undefined;

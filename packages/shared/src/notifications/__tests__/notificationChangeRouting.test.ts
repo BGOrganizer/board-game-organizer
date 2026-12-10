@@ -5,6 +5,7 @@ import {
 } from "@board-game-organizer/schemas";
 import { QueryClient } from "@tanstack/react-query";
 import { expect, it } from "vitest";
+import { attentionReference, GROUP_ACCESS_LOSS_NOTICE_KINDS } from "../notificationAttention";
 import { notificationReadAliases } from "../notificationAttentionCache";
 import {
   notificationDestination,
@@ -96,6 +97,7 @@ it.each([
   ["follow", "/contacts", "/contacts?tab=connections"],
   ["friend_request", "/contacts", "/contacts?tab=requests"],
   ["friend_request_accepted", "/contacts", "/contacts?tab=connections"],
+  ["friend_invitation_accepted", "/contacts?tab=connections", "/contacts?tab=connections"],
   ["follow", "/profiles/user_legacy", "/contacts?tab=connections"],
   ["friend_request", "/profiles/older-contact", "/contacts?tab=requests"],
   ["friend_request_accepted", "/contacts?tab=requests", "/contacts?tab=connections"],
@@ -107,19 +109,82 @@ it.each([
   ["group_invitation", `/groups/${eventId}`, `/groups/${eventId}?tab=info`],
   ["group_membership_requested", `/groups/${eventId}`, `/groups/${eventId}?tab=members`],
   ["group_membership_accepted", `/groups/${eventId}`, `/groups/${eventId}?tab=info`],
+  ["group_invitation_accepted", `/groups/${eventId}`, `/groups/${eventId}?tab=members`],
+  ["group_invitation_declined", `/groups/${eventId}`, `/groups/${eventId}?tab=members`],
+  ["group_member_left", `/groups/${eventId}`, `/groups/${eventId}?tab=members`],
+  ["group_membership_withdrawn", `/groups/${eventId}`, `/groups/${eventId}?tab=members`],
   ["group_membership_rejected", `/groups/${eventId}`, "/groups"],
   ["group_review_approved", `/groups/${eventId}`, `/groups/${eventId}?tab=info`],
   ["group_review_rejected", `/groups/${eventId}`, `/groups/${eventId}?tab=info`],
+  ["group_changes_rejected", `/groups/${eventId}`, `/groups/${eventId}?tab=info`],
   ["group_review_requested", `/moderation/${eventId}`, `/moderation/${eventId}`],
   ["group_banned", `/groups/${eventId}`, "/groups"],
   ["group_banned", "/groups", "/groups"],
   ["group_membership_rejected", "/groups", "/groups"],
+  ["event_cancelled", "/events", "/events?section=mine"],
+  ["event_booking_access_lost", "/events", "/events?section=mine"],
   ["event_confirmed", `/events/${eventId}`, `/events/${eventId}?tab=details`],
   ["event_player_preference_changed", `/events/${eventId}`, `/events/${eventId}?tab=details`],
   ["event_table_removed", `/events/${eventId}`, `/events/${eventId}?tab=tables`],
 ] as const)("opens %s at the destination without reading it", (kind, href, destination) => {
   expect(notificationWebHref({ kind, href })).toBe(destination);
   expect(shouldReadOnNotificationOpen({ kind, href, attention: null })).toBe(false);
+});
+it.each(["group_moderator_promoted", "group_member_demoted"] as const)(
+  "opens the affected member row for %s",
+  (kind) => {
+    const href = `/groups/${eventId}`;
+    const id = notificationItemId(eventId, "member", "user_player");
+    const note = { href, kind, attentionItems: [{ id, revision: 1, readAt: null }] };
+    expect(notificationDestination(note)).toEqual({ href, section: "members", itemId: id });
+    expect(shouldReadOnNotificationOpen(note)).toBe(false);
+  },
+);
+it.each(
+  GROUP_ACCESS_LOSS_NOTICE_KINDS.flatMap((kind) =>
+    (["PRIVATE", "PUBLIC", undefined] as const).map(
+      (groupAttentionType) => [kind, groupAttentionType] as const,
+    ),
+  ),
+)(
+  "routes %s to the saved group list %s without granting Group access",
+  (kind, groupAttentionType) => {
+    const notice = { kind, href: `/groups/${eventId}`, groupAttentionType, attention: null };
+    expect(notificationWebHref(notice)).toBe(
+      groupAttentionType ? `/groups?tab=${groupAttentionType.toLowerCase()}` : "/groups",
+    );
+    expect(shouldReadOnNotificationOpen(notice)).toBe(false);
+    expect(attentionReference(notice)).toEqual(
+      groupAttentionType
+        ? {
+            target: { kind: "group", id: eventId },
+            containers: [],
+            groupNavigation: true,
+            lists: [{ kind: "group-list", id: groupAttentionType }],
+          }
+        : undefined,
+    );
+  },
+);
+it.each(["event_cancelled", "event_table_removed", "table_invitation_revoked"] as const)(
+  "keeps %s visible in Scheduled when the resource is inaccessible",
+  (kind) => {
+    const notice = { kind, href: "/events", attention: null };
+    expect(notificationWebHref(notice)).toBe("/events?section=mine");
+    expect(attentionReference(notice)).toMatchObject({
+      containers: [],
+      lists: [{ kind: "event-list", id: "mine" }],
+      eventNavigation: true,
+    });
+  },
+);
+it.each([
+  "table_booking_removed",
+  "table_demonstrator_removed",
+  "table_invitation_revoked",
+] as const)("opens the event Tables tab when %s can link only to the event", (kind) => {
+  const href = `/events/${eventId}`;
+  expect(notificationWebHref({ kind, href })).toBe(`${href}?tab=tables`);
 });
 it("routes a table addition to the Event Tables tab and its exact card", () => {
   const href = `/events/${eventId}`;

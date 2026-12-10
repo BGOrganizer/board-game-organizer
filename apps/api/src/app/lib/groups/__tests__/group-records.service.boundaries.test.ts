@@ -87,7 +87,11 @@ function setup(type: "PRIVATE" | "PUBLIC" = "PRIVATE") {
     create: vi.fn(async (value: GroupRecord) => {
       state.group = value;
     }),
-    remove: vi.fn(async (_id: string) => ({ id, eventIds: [] })),
+    remove: vi.fn(async (_id: string) => ({
+      id,
+      eventIds: [] as string[],
+      futureEvents: false,
+    })),
     saveMembership: vi.fn(async (value: GroupMembership) => {
       memberships.set(value.userId, value);
       return value;
@@ -103,6 +107,7 @@ function setup(type: "PRIVATE" | "PUBLIC" = "PRIVATE") {
     countEvents: vi.fn(async (_id: string) => 2),
     countPendingRequests: vi.fn(async (_id: string, _now: string) => 1),
     managerIds: vi.fn(async (_group: GroupRecord) => ["owner", "owner", "moderator"]),
+    memberIds: vi.fn(async (_group: GroupRecord) => ["owner"]),
     list: vi.fn(
       async (
         _user: string,
@@ -216,6 +221,30 @@ it("fails closed for absent records and pins delete authority/version before rem
   ).rejects.toMatchObject({ status: 404, code: "GROUP_NOT_FOUND" });
 });
 
+it("notifies remaining members after deletion with one group-scoped future-event summary", async () => {
+  const f = setup("PUBLIC");
+  f.groups.memberIds.mockResolvedValue(["owner", "member", "moderator"]);
+  f.groups.remove.mockResolvedValue({ id, eventIds: [logo], futureEvents: true });
+  await expect(f.service.remove("owner", id, { version: 1, deleteEvents: true })).resolves.toEqual({
+    id,
+    eventIds: [logo],
+  });
+  expect(f.groups.memberIds).toHaveBeenCalledWith(f.state.group);
+  expect(f.notifications.notifyMany).toHaveBeenCalledExactlyOnceWith(
+    ["member", "moderator"].map((recipientUserId) =>
+      expect.objectContaining({
+        kind: "group_deleted",
+        actorUserId: "owner",
+        recipientUserId,
+        resourceName: approved.name,
+        resourceHref: `/groups/${id}`,
+        groupAttentionType: "PUBLIC",
+        details: { futureEvents: true },
+      }),
+    ),
+  );
+});
+
 it("requires fresh provider moderation authority and refuses private records on moderation endpoints", async () => {
   const f = setup();
   provider.getUser.mockResolvedValueOnce({ publicMetadata: { bgoRole: "MEMBER" } });
@@ -287,17 +316,32 @@ it.each(["approve", "reject"] as const)(
     }
     expect(f.notifications.notifyMany).toHaveBeenCalledWith([
       expect.objectContaining({
-        kind: decision === "approve" ? "group_review_approved" : "group_review_rejected",
+        kind: decision === "approve" ? "group_review_approved" : "group_changes_rejected",
         recipientUserId: "owner",
         actorUserId: "reviewer",
       }),
       expect.objectContaining({
-        kind: decision === "approve" ? "group_review_approved" : "group_review_rejected",
+        kind: decision === "approve" ? "group_review_approved" : "group_changes_rejected",
         recipientUserId: "moderator",
       }),
     ]);
   },
 );
+
+it("distinguishes rejection of the first approval from rejection of later edits", async () => {
+  const f = setup("PUBLIC");
+  if (!f.state.group) throw new Error("Missing Group fixture");
+  const { approved: _approved, ...pending } = f.state.group;
+  f.state.group = pending;
+  await f.service.review("reviewer", id, {
+    decision: "reject",
+    version: 1,
+    reason: "Venue details require correction",
+  });
+  expect(f.notifications.notifyMany).toHaveBeenCalledWith(
+    expect.arrayContaining([expect.objectContaining({ kind: "group_review_rejected" })]),
+  );
+});
 
 it.each(["stale", "already-reviewed", "no-proposal"] as const)(
   "refuses %s public moderation without saving or notifying",
@@ -487,6 +531,27 @@ it.each(["accept", "decline"] as const)(
       true,
     );
     expect(f.departure).not.toHaveBeenCalled();
+    expect(f.notifications.notifyMany).toHaveBeenCalledExactlyOnceWith(
+      ["owner", "moderator"].map((recipientUserId) =>
+        expect.objectContaining({
+          kind: action === "accept" ? "group_invitation_accepted" : "group_invitation_declined",
+          actorUserId: "guest",
+          recipientUserId,
+          ...(action === "accept"
+            ? {
+                attentionItems: [
+                  {
+                    id: notificationItemId(id, "member", "guest"),
+                    sectionId: notificationItemId(id, "members"),
+                    revision: 2,
+                    groupId: id,
+                  },
+                ],
+              }
+            : {}),
+        }),
+      ),
+    );
   },
 );
 
@@ -623,7 +688,65 @@ it("lets the requester withdraw a pending public request and leaves invitation a
   });
   expect(f.departure).toHaveBeenCalledExactlyOnceWith(id, "guest", "LEFT");
   expect(f.notifications.acknowledgeItems).not.toHaveBeenCalled();
+  expect(f.notifications.notifyMany).toHaveBeenLastCalledWith(
+    ["owner", "moderator"].map((recipientUserId) =>
+      expect.objectContaining({
+        kind: "group_membership_withdrawn",
+        actorUserId: "guest",
+        recipientUserId,
+        groupAttentionType: "PUBLIC",
+      }),
+    ),
+  );
 });
+
+it.each([
+  {
+    action: "cancel",
+    actor: "guest",
+    status: "ACCEPTED",
+    notice: "group_member_left",
+    recipients: ["owner", "moderator"],
+  },
+  {
+    action: "remove",
+    actor: "owner",
+    status: "ACCEPTED",
+    notice: "group_member_removed",
+    recipients: ["guest"],
+  },
+  {
+    action: "remove",
+    actor: "owner",
+    status: "PENDING",
+    notice: "group_invitation_revoked",
+    recipients: ["guest"],
+  },
+] as const)(
+  "notifies the matching audience for $notice",
+  async ({ action, actor, status, notice, recipients }) => {
+    const f = setup();
+    f.memberships.set("guest", member("guest", { status }));
+    await f.service.membershipAction(actor, id, "guest", { action, version: 1 });
+    expect(f.notifications.notifyMany).toHaveBeenCalledExactlyOnceWith(
+      recipients.map((recipientUserId) =>
+        expect.objectContaining({
+          kind: notice,
+          actorUserId: actor,
+          recipientUserId,
+          groupAttentionType: "PRIVATE",
+        }),
+      ),
+    );
+    if (notice === "group_invitation_revoked")
+      expect(f.notifications.acknowledgeItems).toHaveBeenCalledWith(
+        "guest",
+        [notificationItemId(id, "invitation")],
+        expect.any(String),
+        true,
+      );
+  },
+);
 
 it("blocks enrollment while a public group awaits its first approval", async () => {
   const f = setup("PUBLIC");

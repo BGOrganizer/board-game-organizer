@@ -13,6 +13,7 @@ import {
   TABLE_ACTIVITY_NOTIFICATION_KINDS,
 } from "@board-game-organizer/schemas";
 import {
+  GROUP_ACCESS_LOSS_NOTICE_KINDS,
   notificationChangeFieldTabs,
   notificationChangeMessage,
   notificationChangesReadEffect,
@@ -22,6 +23,7 @@ import { type ClientSession, type Db, type Document, ObjectId } from "mongodb";
 import { COLLECTIONS } from "../db";
 import { NotificationAttentionRepository } from "./notification-attention.repository";
 import { localizedNotificationText } from "./notification-copy";
+import { NotificationImages } from "./notification-images";
 import { notificationRequiresResponse } from "./notification-response-protection";
 
 type SourceRow = Notification & {
@@ -58,7 +60,15 @@ export class NotificationChangesRepository {
       {
         $match: {
           ...attention.sourceMatches(owner),
-          kind: { $nin: ["group_invitation", "group_banned", "group_membership_rejected"] },
+          kind: {
+            $nin: [
+              "group_invitation",
+              "group_banned",
+              "group_membership_rejected",
+              "event_group_published",
+              ...GROUP_ACCESS_LOSS_NOTICE_KINDS,
+            ],
+          },
           _kind: { $ne: null },
           $or: [
             { "_items.0": { $exists: true } },
@@ -140,6 +150,17 @@ export class NotificationChangesRepository {
       },
       ...(scope.kind === "event"
         ? [{ $set: { _tab: { $cond: ["$_tableNotice", "tables", "$_tab"] } } }]
+        : []),
+      ...(scope.kind === "table"
+        ? [
+            {
+              $set: {
+                _tab: {
+                  $cond: [{ $eq: ["$kind", "event_results_available"] }, "results", "$_tab"],
+                },
+              },
+            },
+          ]
         : []),
       {
         $match: {
@@ -248,6 +269,9 @@ export class NotificationChangesRepository {
                         "event_date_proposals_disabled",
                         "event_location_proposals_enabled",
                         "event_location_proposals_disabled",
+                        "group_member_left",
+                        "group_membership_withdrawn",
+                        "group_invitation_declined",
                       ],
                     },
                   },
@@ -263,6 +287,8 @@ export class NotificationChangesRepository {
                 {
                   $project: {
                     recipientUserId: 1,
+                    actorUserId: 1,
+                    gameId: 1,
                     kind: 1,
                     href: 1,
                     title: 1,
@@ -282,8 +308,18 @@ export class NotificationChangesRepository {
       .toArray();
     const rows = (result?.rows ?? []).slice(0, query.limit);
     const changes: NotificationChangeRow[] = [];
-    for (const note of rows)
-      changes.push(await this.row(note, query, query.locale, query.tableLinks === "3"));
+    const images =
+      query.tableLinks === "4" ? new NotificationImages(this.db, this.session) : undefined;
+    for (const note of rows) {
+      const image = await images?.read(note);
+      const row = await this.row(
+        note,
+        query,
+        query.locale,
+        query.tableLinks !== "2" && !!query.tableLinks,
+      );
+      changes.push({ ...row, ...(image ? { image } : {}) });
+    }
     const last = changes.at(-1);
     return {
       asOf,
@@ -302,7 +338,11 @@ export class NotificationChangesRepository {
         members: 0,
         tables: 0,
         participants: 0,
-        ...Object.fromEntries((result?.counts ?? []).map((row) => [row._id, row.count])),
+        ...Object.fromEntries(
+          (result?.counts ?? [])
+            .filter((row) => row._id !== "results" || query.tableLinks === "4")
+            .map((row) => [row._id, row.count]),
+        ),
       },
     };
   }

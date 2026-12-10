@@ -4,10 +4,11 @@ import {
   notificationWebHref,
   resolveApiUrl,
   shouldReadOnNotificationOpen,
+  useEventReminderPreference,
   useNotifications,
 } from "@board-game-organizer/shared";
 import { useAuth } from "@clerk/nextjs";
-import { Button, Skeleton } from "@heroui/react";
+import { Button, Label, Skeleton, Switch } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowLeft, Bell, CheckCheck, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -47,6 +48,13 @@ export function NotificationsPage() {
   );
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
     notifications.list;
+  const reminder = useEventReminderPreference({
+    apiUrl,
+    getToken,
+    userId,
+    enabled: isLoaded && Boolean(isSignedIn),
+    protectionBypass: process.env.NEXT_PUBLIC_VERCEL_PROTECTION_BYPASS,
+  });
 
   useEffect(() => {
     const node = endRef.current;
@@ -102,6 +110,21 @@ export function NotificationsPage() {
           <Trash2 className="size-5" aria-hidden="true" />
         </Button>
       </HeaderActions>
+      {reminder.preference.data && (
+        <div className="flex flex-col gap-1">
+          <Switch
+            isSelected={reminder.preference.data.eventReminders}
+            isDisabled={reminder.update.isPending}
+            onChange={(value) => reminder.update.mutate(value)}
+          >
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+            <Label>{t`Event reminders`}</Label>
+          </Switch>
+          {reminder.update.isError && <p role="alert">{t`Could not update event reminders`}</p>}
+        </div>
+      )}
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{t`Notifications`}</h1>
         {notifications.unreadCount > 0 && (

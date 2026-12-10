@@ -106,6 +106,7 @@ export const renderCommitBudgets: Readonly<Record<string, number>> = {
   "MobileNumber: preserve metadata and resume the invitation only after save": 5,
   "NameInput: en generated name and manual edit preserve the configured cap": 4,
   "NameInput: it generated name and manual edit preserve the configured cap": 4,
+  "NotificationArtwork: replace a broken logo with group artwork": 2,
   "NotificationBadgeSync: reconcile authoritative unread updates with the native badge": 3,
   "NotificationBell and NotificationNavigationBadge: open a pending invitation without acknowledging it": 9,
   "NotificationChangesPopover: render unread changes and acknowledge only on explicit action": 9,

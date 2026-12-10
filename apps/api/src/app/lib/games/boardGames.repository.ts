@@ -66,11 +66,14 @@ export class BoardGamesRepository {
     return games.map((game) => game.id);
   }
 
-  namesByIds(ids: number[]) {
+  namesByIds(ids: number[], { includeImage = false } = {}) {
     return this.col
-      .find<Pick<BoardGame, "id" | "name">>(
+      .find<Pick<BoardGame, "id" | "name" | "image">>(
         { id: { $in: ids } },
-        { projection: { _id: 0, id: 1, name: 1 }, ...this.opts },
+        {
+          projection: { _id: 0, id: 1, name: 1, ...(includeImage ? { image: 1 } : {}) },
+          ...this.opts,
+        },
       )
       .toArray();
   }

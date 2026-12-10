@@ -33,7 +33,7 @@ const listBoundary = vi.hoisted(() => ({
 export { listBoundary };
 export const listApi = "https://main-list-fixtures.test";
 const getToken = async () => "fixture-list-token";
-const RouteParams = createContext<{ section?: string }>({});
+const RouteParams = createContext<{ section?: string; tab?: string }>({});
 const Api = createContext<CommunityApiOptions>({
   apiUrl: listApi,
   userId: "owner",
@@ -305,18 +305,20 @@ export function MainListFixture({
   apiUrl = listBoundary.apiUrl,
   userId = listBoundary.userId,
   section,
+  tab,
 }: {
   children: ReactNode;
   apiUrl?: string;
   userId?: string;
   section?: string;
+  tab?: string;
 }) {
   if (!listFixture.client) throw new Error("Expected the fixture Query client");
   return (
     <QueryClientProvider client={listFixture.client}>
       <NativeTestProviders>
         <Api value={{ apiUrl, userId, getToken, enabled: true }}>
-          <RouteParams value={{ section }}>{children}</RouteParams>
+          <RouteParams value={{ section, tab }}>{children}</RouteParams>
         </Api>
       </NativeTestProviders>
     </QueryClientProvider>

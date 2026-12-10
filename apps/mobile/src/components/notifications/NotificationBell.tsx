@@ -29,6 +29,7 @@ import {
   registerMobilePush,
   requestMobilePushPermission,
 } from "@/lib/notifications/push-notifications";
+import { NotificationArtwork } from "./NotificationArtwork";
 
 function apiUrl(): string {
   return resolveApiUrl(Constants.expoConfig?.extra?.apiUrl as string | undefined);
@@ -261,9 +262,16 @@ export const NotificationBell = memo(function NotificationBell() {
                 className="rounded-lg p-2 active:bg-muted/20"
                 style={{ flexDirection: "row", gap: 8, width: "100%" }}
               >
-                <NotificationKindIcon kind={notification.kind} size={18} />
+                {notification.image ? (
+                  <NotificationArtwork image={notification.image} />
+                ) : (
+                  <NotificationKindIcon kind={notification.kind} size={18} />
+                )}
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    {notification.image ? (
+                      <NotificationKindIcon kind={notification.kind} size={16} />
+                    ) : null}
                     <Typography className="text-sm font-medium" style={{ flexShrink: 1 }}>
                       {notification.title}
                     </Typography>

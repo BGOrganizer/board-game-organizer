@@ -1,5 +1,6 @@
 import {
   defaultGroupDiscoveryRadiusKm,
+  type EventRecord,
   type GroupBan,
   type GroupMembership,
   type GroupRecord,
@@ -8,6 +9,7 @@ import {
   type RecordListOrder,
   type User,
 } from "@board-game-organizer/schemas";
+import { eventDateWall, eventLocalDateTime } from "@board-game-organizer/shared";
 import type { ClientSession, Db, Filter } from "mongodb";
 import { COLLECTIONS } from "../db";
 import { EventRecordsRepository } from "../events/event-records.repository";
@@ -19,6 +21,24 @@ export interface GroupRecordPage extends Partial<RecordListOrder> {
   query?: string;
   roles?: readonly GroupRecordListRole[];
   type?: GroupRecord["type"];
+}
+
+function isUpcomingGroupEvent(
+  event: Pick<EventRecord, "status" | "dates" | "confirmed" | "startTime" | "timeZone">,
+  now: string,
+) {
+  if (event.status === "TERMINATED" || !event.dates?.length || !event.timeZone) return false;
+  try {
+    const localNow = eventLocalDateTime(now, event.timeZone);
+    return event.dates.some(
+      (date) =>
+        (event.status === "PLANNING" || date.id === event.confirmed?.dateId) &&
+        eventDateWall(event, date) > localNow,
+    );
+  } catch {
+    // Historical records may contain an unavailable time zone.
+    return false;
+  }
 }
 export interface GroupRecordListPage extends GroupRecordPage {
   friends?: true;
@@ -214,14 +234,25 @@ export class GroupRecordsRepository {
   /** Caller holds the Group lock in the same transaction as every dependent deletion. */
   async remove(groupId: string) {
     const events = await this.events
-      .find(
+      .find<Pick<EventRecord, "id" | "status" | "dates" | "confirmed" | "startTime" | "timeZone">>(
         { groupId, status: { $in: ["PLANNING", "CONFIRMED", "TERMINATED"] } },
-        { ...this.opts, projection: { _id: 0, id: 1 } },
+        {
+          ...this.opts,
+          projection: {
+            _id: 0,
+            id: 1,
+            status: 1,
+            dates: 1,
+            confirmed: 1,
+            startTime: 1,
+            timeZone: 1,
+          },
+        },
       )
       .toArray();
     // ponytail: one atomic transaction; use a separately designed deletion job if group size exceeds MongoDB transaction limits.
     const records = new EventRecordsRepository(this.db, this.opts.session);
-    for (const { id: eventId } of events) await records.remove(eventId as string);
+    for (const { id: eventId } of events) await records.remove(eventId);
     await this.db.collection(COLLECTIONS.PROFILE_ACTIVITIES).deleteMany({ groupId }, this.opts);
     await this.memberships.deleteMany({ groupId }, this.opts);
     await this.bans.deleteMany({ groupId }, this.opts);
@@ -237,10 +268,23 @@ export class GroupRecordsRepository {
       .collection(COLLECTIONS.NOTIFICATIONS)
       .deleteMany({ href: { $regex: `^/(?:groups|moderation)/${groupId}(?:[/?#]|$)` } }, this.opts);
     await this.groups.deleteOne({ id: groupId, type: { $in: ["PRIVATE", "PUBLIC"] } }, this.opts);
-    return { id: groupId, eventIds: events.map((event) => event.id as string) };
+    const now = new Date().toISOString();
+    return {
+      id: groupId,
+      eventIds: events.map((event) => event.id),
+      futureEvents: events.some((event) => isUpcomingGroupEvent(event, now)),
+    };
   }
   membership(groupId: string, userId: string) {
     return this.memberships.findOne({ groupId, userId }, { ...this.opts, projection: { _id: 0 } });
+  }
+  async memberIds(group: GroupRecord) {
+    const members = await this.memberships.distinct(
+      "userId",
+      { groupId: group.id, status: "ACCEPTED" },
+      this.opts,
+    );
+    return [...new Set([group.adminUserId, ...members])];
   }
   async managerIds(group: GroupRecord) {
     const rows = await this.memberships

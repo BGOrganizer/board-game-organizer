@@ -8,6 +8,7 @@ import type {
   ReadNotificationAttentionInput,
 } from "@board-game-organizer/schemas";
 import {
+  EVENT_LIST_FALLBACK_NOTIFICATION_KINDS,
   EVENT_NAVIGATION_NOTIFICATION_KINDS,
   PROPOSAL_NOTIFICATION_KINDS,
   TABLE_ACTIVITY_NOTIFICATION_KINDS,
@@ -17,6 +18,7 @@ import {
 import {
   attentionKey,
   emptyAttentionSummary,
+  GROUP_ACCESS_LOSS_NOTICE_KINDS,
   notificationParticipationKinds,
 } from "@board-game-organizer/shared";
 import { type ClientSession, type Db, type Document, ObjectId } from "mongodb";
@@ -39,7 +41,12 @@ import { notificationVisibilityFilter } from "./notification-visibility";
 import { NotificationsRepository } from "./notifications.repository";
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const social = ["friend_request", "friend_request_accepted", "follow"];
+const social = [
+  "friend_request",
+  "friend_request_accepted",
+  "friend_invitation_accepted",
+  "follow",
+];
 const eventKinds = { $regex: "^(event_|table_)" };
 const groupKinds = { $regex: "^group_" };
 const pathMatch = (regex: string) => ({
@@ -73,6 +80,10 @@ export class NotificationAttentionRepository {
           _kind: {
             $switch: {
               branches: [
+                {
+                  case: { $in: ["$kind", ["event_reminder", "event_booking_access_lost"]] },
+                  then: null,
+                },
                 { case: { $in: ["$kind", social] }, then: "contact" },
                 {
                   case: {
@@ -113,7 +124,12 @@ export class NotificationAttentionRepository {
               "requests",
               {
                 $cond: [
-                  { $in: ["$kind", ["follow", "friend_request_accepted"]] },
+                  {
+                    $in: [
+                      "$kind",
+                      ["follow", "friend_request_accepted", "friend_invitation_accepted"],
+                    ],
+                  },
                   "connections",
                   null,
                 ],
@@ -711,26 +727,36 @@ export class NotificationAttentionRepository {
         $set: {
           _proposalNotice: { $in: ["$kind", [...PROPOSAL_NOTIFICATION_KINDS]] },
           _tableNotice: {
-            $and: [
-              { $eq: ["$_kind", "table"] },
+            $or: [
               {
-                $or: [
+                $and: [
+                  { $eq: ["$kind", "event_results_available"] },
+                  { $gt: [{ $size: "$_tableIds" }, 0] },
+                ],
+              },
+              {
+                $and: [
+                  { $eq: ["$_kind", "table"] },
                   {
-                    $in: [
-                      "$kind",
-                      [
-                        ...TABLE_EDIT_NOTIFICATION_KINDS,
-                        ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
-                        "table_invitation",
-                        "table_invitation_accepted",
-                        "table_invitation_declined",
-                      ],
-                    ],
-                  },
-                  {
-                    $and: [
-                      { $in: ["$kind", [...TABLE_ACTIVITY_NOTIFICATION_KINDS]] },
-                      { $isNumber: "$copy.tableNumber" },
+                    $or: [
+                      {
+                        $in: [
+                          "$kind",
+                          [
+                            ...TABLE_EDIT_NOTIFICATION_KINDS,
+                            ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
+                            "table_invitation",
+                            "table_invitation_accepted",
+                            "table_invitation_declined",
+                          ],
+                        ],
+                      },
+                      {
+                        $and: [
+                          { $in: ["$kind", [...TABLE_ACTIVITY_NOTIFICATION_KINDS]] },
+                          { $isNumber: "$copy.tableNumber" },
+                        ],
+                      },
                     ],
                   },
                 ],
@@ -775,7 +801,35 @@ export class NotificationAttentionRepository {
       },
       {
         $set: {
-          _lists: ownerListTargets("$_ownerEvents", "$_ownerGroups"),
+          _lists: {
+            $setUnion: [
+              ownerListTargets("$_ownerEvents", "$_ownerGroups"),
+              {
+                $cond: [
+                  {
+                    $and: [
+                      { $in: ["$kind", [...GROUP_ACCESS_LOSS_NOTICE_KINDS]] },
+                      { $in: ["$groupAttentionType", ["PRIVATE", "PUBLIC"]] },
+                    ],
+                  },
+                  [{ kind: "group-list", id: "$groupAttentionType" }],
+                  [],
+                ],
+              },
+              {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ["$href", "/events"] },
+                      { $in: ["$kind", [...EVENT_LIST_FALLBACK_NOTIFICATION_KINDS]] },
+                    ],
+                  },
+                  [{ kind: "event-list", id: "mine" }],
+                  [],
+                ],
+              },
+            ],
+          },
           _historyTableIds: {
             $cond: [
               "$_proposalNotice",
@@ -864,7 +918,10 @@ export class NotificationAttentionRepository {
               ],
             }),
             groups: sum({
-              $or: [{ $gt: [{ $size: "$_ownerGroups" }, 0] }, { $eq: ["$kind", "group_banned"] }],
+              $or: [
+                { $gt: [{ $size: "$_ownerGroups" }, 0] },
+                { $in: ["$kind", ["group_banned", ...GROUP_ACCESS_LOSS_NOTICE_KINDS]] },
+              ],
             }),
             contacts: sum({ $eq: ["$_kind", "contact"] }),
             requests: sum({ $eq: ["$_section", "requests"] }),
@@ -1109,6 +1166,7 @@ export class NotificationAttentionRepository {
                     "group_review_requested",
                     "event_agreement_ready",
                     "event_proposal_created",
+                    ...GROUP_ACCESS_LOSS_NOTICE_KINDS,
                     ...PROPOSAL_NOTIFICATION_KINDS,
                   ],
                 },

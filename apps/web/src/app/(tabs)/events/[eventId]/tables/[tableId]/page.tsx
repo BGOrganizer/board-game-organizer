@@ -11,7 +11,7 @@ export default async function Page({
   }>;
 }) {
   const [p, search] = await Promise.all([params, searchParams]);
-  const tab = search?.tab === "participants" ? "participants" : "overview";
+  const tab = search?.tab === "participants" || search?.tab === "results" ? search.tab : "overview";
   const attention = typeof search?.attention === "string" ? search.attention : "";
   return (
     <EventTable

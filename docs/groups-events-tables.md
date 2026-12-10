@@ -866,6 +866,11 @@ explicit edit. The time-zone change never migrates or deletes historical documen
 
 See [Notifications](notifications.md) for current types, messages, icons and inbox destinations.
 
+Event confirmation and final results are personalized per recipient. Finalized tables share a
+single results notice per Event, with item-level attention for the recipient's tables. Access
+loss and deletion keep recipient-owned informational notices while links fall back to an
+authorized list. Event reminders are opt-in and use the first confirmed assignment for that user.
+
 - Bell alone retains its numerical unread count and `99+`; navigation retains accessible 8px
   numberless dots. All unread dots use stock HeroUI `danger`, never accent. Card/item dots remain
   inside their own layout, after the shrinkable title/name; precise dots stay outside voting actions.

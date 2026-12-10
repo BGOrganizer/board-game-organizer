@@ -195,6 +195,43 @@ describe("notificationCopy", () => {
     ]);
   });
 
+  it("gives a committed Table invitation priority over only the same recipient's Event publication", async () => {
+    const insertMany = vi.fn(async () => ({ insertedIds: {} }));
+    const updateMany = vi.fn(async () => ({ modifiedCount: 1 }));
+    const db = {
+      collection: vi.fn((name: string) =>
+        name === "users"
+          ? {
+              find: () => ({
+                toArray: async () => [
+                  { clerkId: "actor", name: "Alex", preferredLanguage: "en" },
+                  { clerkId: "recipient", name: "Sam", preferredLanguage: "en" },
+                ],
+              }),
+            }
+          : { insertMany, updateMany },
+      ),
+    };
+    const session = { id: "transaction" };
+    await new NotificationsRepository(db as never, session as never).notify({
+      kind: "table_invitation",
+      actorUserId: "actor",
+      recipientUserId: "recipient",
+      resourceName: "Evening",
+      resourceHref: "/events/event-id/tables/table-id",
+      tableNumber: 1,
+    });
+    expect(updateMany).toHaveBeenCalledExactlyOnceWith(
+      {
+        kind: "event_group_published",
+        readAt: { $exists: false },
+        $or: [{ recipientUserId: "recipient", href: "/events/event-id" }],
+      },
+      { $set: { readAt: expect.any(Date) } },
+      { session },
+    );
+  });
+
   it.each([undefined, { id: "transaction" }])(
     "bulk-deletes only the recipient inbox, preserving actor history and push subscriptions (%j)",
     async (session) => {

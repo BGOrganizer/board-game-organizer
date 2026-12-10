@@ -143,6 +143,7 @@ export class RelationshipRepository {
           occurredAt,
         });
     }
+    return !existing;
   }
 
   async unfriend(a: string, b: string) {

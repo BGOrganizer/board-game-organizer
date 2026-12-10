@@ -55,7 +55,9 @@ export function EventTable({
   const [tab, setTab] = useState(() =>
     initialTab === "participants" || initialAttention === invitationItem
       ? "participants"
-      : "overview",
+      : initialTab === "results"
+        ? "results"
+        : "overview",
   );
   const table =
     communityAccessDenied(q.error) || communityAccessDenied(event.error) ? undefined : q.data;
@@ -161,6 +163,10 @@ export function EventTable({
             {table.eventStatus !== "PLANNING" ? (
               <TabTrigger icon={Trophy} value="results" testID="table-results-tab">
                 <Tabs.Label>{t("Results")}</Tabs.Label>
+                <NotificationTabBadge
+                  target={{ kind: "table", id: tableId }}
+                  count={changes.tabCounts.results ?? 0}
+                />
               </TabTrigger>
             ) : null}
           </TabBar>

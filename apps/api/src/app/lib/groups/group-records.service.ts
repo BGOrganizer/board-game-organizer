@@ -70,7 +70,12 @@ export class GroupRecordsService {
     const group = await this.required(id, true);
     this.admin(group, userId);
     if (group.version !== input.version) throw new CommunityError(409, "GROUP_CHANGED");
-    return this.groups.remove(id);
+    const recipients = (await this.groups.memberIds(group)).filter((id) => id !== userId);
+    const { futureEvents, ...deleted } = await this.groups.remove(id);
+    await this.notify("group_deleted", group, userId, recipients, undefined, undefined, {
+      futureEvents,
+    });
+    return deleted;
   }
   private async noBan(groupId: string, userId: string) {
     if (groupBanIsActive(await this.groups.ban(groupId, userId), Date.now()))
@@ -83,6 +88,7 @@ export class GroupRecordsService {
     recipients: string[],
     attentionItems?: NotificationItem[],
     banUntil?: string,
+    details?: { futureEvents?: boolean },
   ) {
     await this.notifications.notifyMany(
       [...new Set(recipients)].map((recipientUserId) => ({
@@ -90,11 +96,19 @@ export class GroupRecordsService {
         formatVersion: 2,
         actorUserId: actor,
         recipientUserId,
-        resourceName: group.proposal?.name ?? group.approved?.name ?? "",
+        groupAttentionType: group.type,
+        resourceName:
+          (kind.startsWith("group_review_") || kind === "group_changes_rejected"
+            ? group.proposal?.name
+            : group.approved?.name) ??
+          group.approved?.name ??
+          group.proposal?.name ??
+          "",
         resourceHref:
           kind === "group_review_requested" ? `/moderation/${group.id}` : `/groups/${group.id}`,
         ...(attentionItems ? { attentionItems } : {}),
         ...(banUntil ? { banUntil } : {}),
+        ...(details ? { details } : {}),
       })),
     );
   }
@@ -321,7 +335,11 @@ export class GroupRecordsService {
       { kind: "group_review_requested", revision: current.version },
     );
     await this.notify(
-      input.decision === "approve" ? "group_review_approved" : "group_review_rejected",
+      input.decision === "approve"
+        ? "group_review_approved"
+        : current.approved
+          ? "group_changes_rejected"
+          : "group_review_rejected",
       next,
       userId,
       await this.groups.managerIds(next),
@@ -332,6 +350,8 @@ export class GroupRecordsService {
           groupId: id,
         },
       ],
+      undefined,
+      input.decision === "reject" && !current.approved ? {} : undefined,
     );
     return this.response(next, userId, true);
   }
@@ -460,10 +480,13 @@ export class GroupRecordsService {
         updatedAt: new Date().toISOString(),
       };
       await this.groups.saveMembership(next);
-      await this.notify("group_membership_changed", group, userId, [
-        ...(await this.groups.managerIds(group)),
-        target,
-      ]);
+      await this.notify(
+        input.action === "promote" ? "group_moderator_promoted" : "group_member_demoted",
+        group,
+        userId,
+        [target],
+        [this.memberAttention(next)],
+      );
       return next;
     }
     let status: GroupMembership["status"];
@@ -501,9 +524,11 @@ export class GroupRecordsService {
       updatedAt: new Date().toISOString(),
     };
     await this.groups.saveMembership(next);
-    if (own && (input.action === "accept" || input.action === "decline"))
+    const invitationRevoked =
+      input.action === "remove" && current.kind === "INVITATION" && current.status === "PENDING";
+    if (input.action === "accept" || input.action === "decline" || invitationRevoked)
       await this.notifications.acknowledgeItems(
-        userId,
+        target,
         [notificationItemId(group.id, "invitation")],
         input.attentionThrough ?? new Date().toISOString(),
         true,
@@ -521,25 +546,52 @@ export class GroupRecordsService {
         { kind: "group_membership_requested", revision: current.version },
       );
     await this.notify(
-      status === "ACCEPTED"
-        ? "group_membership_accepted"
-        : status === "DECLINED"
-          ? "group_membership_rejected"
-          : "group_membership_changed",
+      this.membershipNotification(input.action, current, invitationRevoked),
       group,
       userId,
       own ? await this.groups.managerIds(group) : [target],
-      status === "ACCEPTED"
-        ? [
-            {
-              id: notificationItemId(id, "overview", undefined, "group"),
-              revision: next.version,
-              groupId: id,
-            },
-          ]
-        : undefined,
+      input.action === "accept"
+        ? [this.memberAttention(next)]
+        : input.action === "approve"
+          ? [
+              {
+                id: notificationItemId(id, "overview", undefined, "group"),
+                revision: next.version,
+                groupId: id,
+              },
+            ]
+          : undefined,
     );
     return next;
+  }
+  private memberAttention(row: GroupMembership): NotificationItem {
+    return {
+      id: notificationItemId(row.groupId, "member", row.userId),
+      sectionId: notificationItemId(row.groupId, "members"),
+      revision: row.version,
+      groupId: row.groupId,
+    };
+  }
+  private membershipNotification(
+    action: Exclude<DecideGroupMembershipInput["action"], "promote" | "demote">,
+    current: GroupMembership,
+    invitationRevoked: boolean,
+  ): CommunityNotificationKind {
+    switch (action) {
+      case "accept":
+        return "group_invitation_accepted";
+      case "decline":
+        return "group_invitation_declined";
+      case "approve":
+        return "group_membership_accepted";
+      case "reject":
+        return "group_membership_rejected";
+      case "cancel":
+        return current.status === "PENDING" ? "group_membership_withdrawn" : "group_member_left";
+      case "remove":
+        if (invitationRevoked) return "group_invitation_revoked";
+        return current.status === "PENDING" ? "group_membership_rejected" : "group_member_removed";
+    }
   }
   private retargetMember(groupId: string, userId: string, revision: number) {
     return this.notifications.retargetItems([

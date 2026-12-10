@@ -65,7 +65,10 @@ These logs do not relax any consent, membership, transaction, duplicate or overl
 ## Event deadlines
 
 The API enforces registration cutoffs on each relevant request. Event confirmation requires an
-explicit manager action. `/api/inngest` verifies provider requests and registers no domain functions.
+explicit manager action. `/api/inngest` verifies provider requests and registers the opted-in
+confirmed Event reminder job. It uses the current deployment's Inngest environment and MongoDB
+database. Verify the canonical API registration and scheduler before verifying reminder delivery.
+The legacy automatic booking and confirmation workers remain retired.
 
 ## Infisical and deployment isolation
 

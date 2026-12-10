@@ -9,7 +9,9 @@ import type {
 } from "@board-game-organizer/schemas";
 import { type ClientSession, type Db, ObjectId } from "mongodb";
 import { COLLECTIONS } from "@/app/lib/db";
+import { publicUserName } from "@/app/lib/users/public-user-name";
 import { localizedNotificationText, notificationCopy } from "./notification-copy";
+import { NotificationImages } from "./notification-images";
 import { notificationRequiresResponse } from "./notification-response-protection";
 import { notificationSupersessionPipeline } from "./notification-supersession";
 import { notificationVisibilityFilter } from "./notification-visibility";
@@ -25,6 +27,9 @@ export type NotificationEvent =
       formatVersion?: 2;
       banUntil?: string;
       proposal?: NonNullable<Notification["copy"]>["proposal"];
+      details?: NonNullable<Notification["copy"]>["details"];
+      groupAttentionType?: Notification["groupAttentionType"];
+      gameId?: number;
       attentionItems?: NotificationItem[];
     }
   | {
@@ -101,19 +106,50 @@ const legacyProposalKinds: Partial<Record<NotificationKind, NotificationKind>> =
   table_game_proposal_rejected: "event_proposal_rejected",
 };
 
+const updatedKinds: Partial<Record<NotificationKind, NotificationKind>> = {
+  friend_invitation_accepted: "friend_request_accepted",
+  group_moderator_promoted: "group_membership_changed",
+  group_member_demoted: "group_membership_changed",
+  group_member_left: "group_membership_changed",
+  group_membership_withdrawn: "group_membership_changed",
+  group_member_removed: "group_membership_changed",
+  group_invitation_declined: "group_membership_rejected",
+  group_invitation_revoked: "group_membership_rejected",
+  group_deleted: "group_banned",
+  group_changes_rejected: "group_review_rejected",
+  event_group_published: "event_published",
+  event_booking_deadline_changed: "event_updated",
+  event_participation_removed: "event_booking_removed",
+  event_booking_access_lost: "event_booking_removed",
+  table_booking_removed: "event_booking_removed",
+  table_invitation_revoked: "event_booking_removed",
+  table_seat_assigned: "event_booking_confirmed",
+  table_seat_waitlisted: "event_booking_confirmed",
+  table_demonstrator_assigned: "event_demonstrator",
+  table_demonstrator_removed: "event_demonstrator",
+  table_start_time_changed: "event_updated",
+  event_results_available: "event_terminated",
+  event_reminder: "event_confirmed",
+};
+
+type NotificationKindsVersion = "2" | "3" | "4";
+
 function toDto(
   notification: Notification,
   locale?: "en" | "it",
-  kinds?: "2" | "3",
+  kinds?: NotificationKindsVersion,
 ): NotificationDto {
-  const legacyProposal = kinds === "3" ? undefined : legacyProposalKinds[notification.kind];
+  const kind =
+    kinds === "4" ? notification.kind : (updatedKinds[notification.kind] ?? notification.kind);
+  const legacyProposal = kinds === "3" || kinds === "4" ? undefined : legacyProposalKinds[kind];
   return {
     id: notification._id.toHexString(),
-    kind:
-      legacyProposal ??
-      (kinds ? notification.kind : (legacyKinds[notification.kind] ?? notification.kind)),
+    kind: legacyProposal ?? (kinds ? kind : (legacyKinds[kind] ?? kind)),
     ...localizedNotificationText(notification, locale),
     href: notification.href,
+    ...(notification.groupAttentionType
+      ? { groupAttentionType: notification.groupAttentionType }
+      : {}),
     readAt: notification.readAt?.toISOString() ?? null,
     createdAt: notification.createdAt.toISOString(),
     ...(notification.attentionItems
@@ -172,7 +208,8 @@ export class NotificationsRepository {
       const recipient = usersById.get(event.recipientUserId);
       const actor = usersById.get(event.actorUserId);
       if (!recipient || !actor) return [];
-      const actorName = "resourceName" in event ? (actor.username ?? actor.name) : actor.name;
+      const actorName =
+        "resourceName" in event ? actor.username || publicUserName(actor, "BGO") : actor.name;
       const resourceName =
         "resourceName" in event
           ? event.resourceName
@@ -197,6 +234,7 @@ export class NotificationsRepository {
               : {}),
             ...("banUntil" in event && event.banUntil ? { banUntil: event.banUntil } : {}),
             ...("proposal" in event && event.proposal ? { proposal: event.proposal } : {}),
+            ...("details" in event && event.details ? { details: event.details } : {}),
           },
           ...notificationCopy(event.kind, recipient.preferredLanguage, actorName, resourceName),
           ...("resourceHref" in event
@@ -214,6 +252,10 @@ export class NotificationsRepository {
                 })),
               }
             : {}),
+          ...("groupAttentionType" in event && event.groupAttentionType
+            ? { groupAttentionType: event.groupAttentionType }
+            : {}),
+          ...("gameId" in event && event.gameId !== undefined ? { gameId: event.gameId } : {}),
           createdAt,
         } as Notification,
       ];
@@ -224,9 +266,24 @@ export class NotificationsRepository {
       if (recipient)
         Object.assign(row, localizedNotificationText(row, recipient.preferredLanguage));
     }
-    const result = await this.db
-      .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
-      .insertMany(rows, this.opts);
+    const collection = this.db.collection<Notification>(COLLECTIONS.NOTIFICATIONS);
+    const result = await collection.insertMany(rows, this.opts);
+    const invited = rows
+      .filter(({ kind }) => kind === "table_invitation")
+      .map(({ recipientUserId, href }) => ({
+        recipientUserId,
+        href: href.split("/tables/")[0],
+      }));
+    if (invited.length)
+      await collection.updateMany(
+        {
+          kind: "event_group_published",
+          readAt: { $exists: false },
+          $or: invited,
+        },
+        { $set: { readAt: createdAt } },
+        this.opts,
+      );
     const insertedIds = Object.values(result.insertedIds);
     this.createdIds?.push(...insertedIds);
     return insertedIds;
@@ -237,7 +294,7 @@ export class NotificationsRepository {
     limit: number,
     cursor?: string,
     locale?: "en" | "it",
-    kinds?: "2" | "3",
+    kinds?: NotificationKindsVersion,
   ): Promise<NotificationListResponse> {
     const asOf = new Date().toISOString();
     let cursorFilter = {};
@@ -306,17 +363,21 @@ export class NotificationsRepository {
   private async withResponseProtection(
     rows: Notification[],
     locale?: "en" | "it",
-    kinds?: "2" | "3",
+    kinds?: NotificationKindsVersion,
   ) {
     const result: NotificationDto[] = [];
-    for (const row of rows)
+    const images = kinds === "4" ? new NotificationImages(this.db, this.session) : undefined;
+    for (const row of rows) {
+      const image = await images?.read(row);
       result.push({
         ...toDto(row, locale, kinds),
+        ...(image ? { image } : {}),
         requiresResponse:
           !row.readAt &&
           row.kind !== "table_invitation" &&
           (await notificationRequiresResponse(this.db, row, this.session)),
       });
+    }
     return result;
   }
 

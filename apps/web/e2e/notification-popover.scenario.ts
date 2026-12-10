@@ -58,6 +58,7 @@ const labels = {
   accept: it ? "Accetta invito" : "Accept invitation",
   details: it ? "Dettagli" : "Details",
   participants: it ? "Partecipanti" : "Participants",
+  results: it ? "Risultati" : "Results",
   needsAttention: it ? "Da verificare" : "Needs attention",
   unread: it ? "Novità non lette" : "Unread updates",
 };
@@ -78,7 +79,7 @@ async function read<T>(page: Page, path: string): Promise<T> {
     ),
   );
 }
-const changesPath = `notifications/changes?${new URLSearchParams({ kind: input.kind, id: input.id, tab: "all", limit: "50", locale: input.locale })}`;
+const changesPath = `notifications/changes?${new URLSearchParams({ kind: input.kind, id: input.id, tab: "all", limit: "50", locale: input.locale, tableLinks: "4" })}`;
 
 test("resource popover preserves history, pending decisions and unrelated attention", async ({
   page,
@@ -92,7 +93,7 @@ test("resource popover preserves history, pending decisions and unrelated attent
   expect(before.nextCursor, "Prepared acceptance resource must fit in50 source rows").toBeNull();
   const inboxBefore = await read<NotificationListResponse>(
     page,
-    `notifications?limit=50&locale=${input.locale}`,
+    `notifications?limit=50&locale=${input.locale}&kinds=4`,
   );
   for (const id of input.historicalIds)
     expect(inboxBefore.notifications.some((row) => row.id === id)).toBe(true);
@@ -106,6 +107,7 @@ test("resource popover preserves history, pending decisions and unrelated attent
     expect(inbox, "Prepared source rows must be within the recent owned inbox page").toBeTruthy();
     expect(change.title).toBe(inbox?.title);
     expect(change.description).toBe(inbox?.description);
+    expect(change.image).toEqual(inbox?.image);
   }
   if (input.mode === "empty") expect(before.changes).toHaveLength(0);
   else expect(before.changes.length).toBeGreaterThan(0);
@@ -136,8 +138,17 @@ test("resource popover preserves history, pending decisions and unrelated attent
         "table_invitation_declined",
         "event_booking_confirmed",
         "event_booking_removed",
+        "table_booking_removed",
+        "table_invitation_revoked",
+        "table_seat_assigned",
+        "table_seat_waitlisted",
       ].includes(tableNotice.kind));
-  const tableTab = participantsNotice ? labels.participants : labels.details;
+  const tableTab =
+    tableNotice?.kind === "event_results_available"
+      ? labels.results
+      : participantsNotice
+        ? labels.participants
+        : labels.details;
   if (input.mode === "table-notice") {
     expect(tableNotice, "Prepared unread Table notification required").toBeTruthy();
     await page.goto("/notifications");
@@ -150,7 +161,10 @@ test("resource popover preserves history, pending decisions and unrelated attent
     const anchor = new URL(page.url()).searchParams.get("attention");
     if (
       anchor &&
-      (tableNotice?.kind === "table_game_added" || tableNotice?.kind === "event_booking_confirmed")
+      (tableNotice?.kind === "table_game_added" ||
+        tableNotice?.kind === "event_booking_confirmed" ||
+        tableNotice?.kind === "table_seat_assigned" ||
+        tableNotice?.kind === "table_seat_waitlisted")
     )
       await expect(
         page.locator(`[id=${JSON.stringify(`attention-${anchor}`)}]`).getByRole("img", {
@@ -178,6 +192,18 @@ test("resource popover preserves history, pending decisions and unrelated attent
     await expect(
       popover.getByText(before.changes[0].description, { exact: true }).first(),
     ).toBeVisible();
+    if (before.changes[0].image?.type === "artwork") {
+      const illustrated = popover
+        .getByRole("option")
+        .filter({ hasText: before.changes[0].description })
+        .first();
+      await expect(illustrated.locator("img")).toBeVisible();
+      await expect
+        .poll(() =>
+          illustrated.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth),
+        )
+        .toBeGreaterThan(0);
+    }
   }
 
   const bounds = await popover.boundingBox();
@@ -222,7 +248,7 @@ test("resource popover preserves history, pending decisions and unrelated attent
     .toBe(0);
   const inboxAfter = await read<NotificationListResponse>(
     page,
-    `notifications?limit=50&locale=${input.locale}`,
+    `notifications?limit=50&locale=${input.locale}&kinds=4`,
   );
   for (const id of input.historicalIds)
     expect(inboxAfter.notifications.some((row) => row.id === id)).toBe(true);

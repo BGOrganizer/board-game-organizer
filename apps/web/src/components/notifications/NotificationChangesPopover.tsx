@@ -8,6 +8,7 @@ import { Bell, CheckCheck, RotateCcw } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { HelpPopover } from "@/components/common/ui/HelpPopover";
 import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
+import { NotificationArtwork } from "./NotificationArtwork";
 import { NotificationChangeDescription } from "./NotificationChangeDescription";
 
 type Model = ReturnType<typeof useNotificationChanges>;
@@ -134,7 +135,16 @@ export function NotificationChangesPopover({ model }: { model: Model }) {
                       textValue={label(row)}
                       className="whitespace-normal px-0 py-1.5 text-sm text-foreground [overflow-wrap:anywhere]"
                     >
-                      <NotificationChangeDescription change={row} />
+                      {row.image ? (
+                        <div className="flex items-start gap-2">
+                          <NotificationArtwork image={row.image} />
+                          <div className="min-w-0">
+                            <NotificationChangeDescription change={row} />
+                          </div>
+                        </div>
+                      ) : (
+                        <NotificationChangeDescription change={row} />
+                      )}
                     </ListBox.Item>
                   )}
                 </Collection>

@@ -8,6 +8,7 @@ export function notificationCopy(
   matchName?: string,
   tableNumber?: number,
   proposal?: NonNullable<Notification["copy"]>["proposal"],
+  details?: NonNullable<Notification["copy"]>["details"],
 ): { title: string; description: string; href: string } {
   const community = communityNotificationCopy(
     kind,
@@ -16,6 +17,7 @@ export function notificationCopy(
     matchName,
     tableNumber,
     proposal,
+    details,
   );
   if (community) return community;
   if (locale === "it") {
@@ -42,12 +44,6 @@ export function notificationCopy(
         return {
           title: "Nuovo invito a un gruppo",
           description: `${actorName} ti ha invitato al gruppo “${matchName}”.`,
-          href: "/groups",
-        };
-      case "group_invitation_accepted":
-        return {
-          title: "Invito al gruppo accettato",
-          description: `${actorName} ha accettato l'invito al gruppo “${matchName}”.`,
           href: "/groups",
         };
       case "match_invitation":
@@ -118,12 +114,6 @@ export function notificationCopy(
       return {
         title: "New group invitation",
         description: `${actorName} invited you to the group “${matchName}”.`,
-        href: "/groups",
-      };
-    case "group_invitation_accepted":
-      return {
-        title: "Group invitation accepted",
-        description: `${actorName} accepted the invitation to the group “${matchName}”.`,
         href: "/groups",
       };
     case "match_invitation":
@@ -203,6 +193,7 @@ export function localizedNotificationText(
     notification.copy.resourceName,
     notification.copy.tableNumber,
     notification.copy.proposal,
+    notification.copy.details,
   );
   return { title, description };
 }

@@ -75,6 +75,28 @@ it("ignores an empty browser push or a payload without a title", () => {
   expect(waitUntil).not.toHaveBeenCalled();
 });
 
+it("adds artwork from the notification image route to the browser-owned push", () => {
+  const { push, showNotification } = worker();
+  const image = "https://api.test/api/notifications/image/1234567890abcdefabcdefab.png?expires=123";
+  push({ data: { title: "Game proposed", image } });
+  expect(showNotification).toHaveBeenCalledWith(
+    "Game proposed",
+    expect.objectContaining({ image, icon: "/branding/notification-icon.png" }),
+  );
+});
+
+it.each([
+  "not-an-image",
+  "http://api.test/api/notifications/image/1234567890abcdefabcdefab.png",
+  "https://a:b@api.test/api/notifications/image/1234567890abcdefabcdefab.png",
+  "https://:b@api.test/api/notifications/image/1234567890abcdefabcdefab.png",
+  "https://api.test/wrong-path.png",
+])("keeps the normal browser notification when the artwork URL is %s", (image) => {
+  const { push, showNotification } = worker();
+  push({ data: { title: "Game proposed", image } });
+  expect(showNotification.mock.calls[0][1]).not.toHaveProperty("image");
+});
+
 it("accepts a direct provider payload and supplies the inbox destination when omitted", () => {
   const { push, showNotification } = worker();
   push({ title: "Direct title", description: "Direct body" });

@@ -1,15 +1,16 @@
 import { type NotificationDto, notificationItemIdSchema } from "@board-game-organizer/schemas";
-import { notificationWebHref } from "@board-game-organizer/shared";
+import { notificationDestination } from "@board-game-organizer/shared";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 export function notificationItemHref(
-  notification: Pick<NotificationDto, "href" | "kind" | "attention" | "attentionItems">,
+  notification: Pick<
+    NotificationDto,
+    "href" | "kind" | "attention" | "attentionItems" | "groupAttentionType"
+  >,
 ): ReturnType<typeof notificationHref> {
-  return notificationHref({
-    href: notificationWebHref(notification).split("#")[0],
-    kind: notification.kind,
-  });
+  const { href, itemId, section } = notificationDestination(notification);
+  return notificationHref({ href, kind: notification.kind, attentionItemId: itemId, tab: section });
 }
 
 export type MobilePushPermissionResult =
@@ -72,6 +73,8 @@ export function notificationHref(
   | "/contacts?tab=requests"
   | "/tables"
   | "/groups"
+  | "/groups?tab=private"
+  | "/groups?tab=public"
   | "/notifications"
   | `/user/${string}`
   | `/match/${string}`
@@ -80,6 +83,7 @@ export function notificationHref(
   | `/event/${string}`
   | `/event/table?eventId=${string}&tableId=${string}`
   | "/events"
+  | "/events?section=mine"
   | "/moderation"
   | `/moderation/${string}` {
   if (!data || typeof data !== "object") return "/notifications";
@@ -123,7 +127,10 @@ export function notificationHref(
   }
   const requestedTab = typeof suppliedTab === "string" ? suppliedTab : params.get("tab");
   let tab: string | undefined;
+  if (route === "/events" && requestedTab === "mine") return "/events?section=mine";
   if (route === "/contacts" && (requestedTab === "connections" || requestedTab === "requests")) {
+    tab = requestedTab;
+  } else if (route === "/groups" && (requestedTab === "private" || requestedTab === "public")) {
     tab = requestedTab;
   } else if (route.startsWith("/group/")) {
     if (requestedTab === "info" || requestedTab === "members") tab = requestedTab;
@@ -140,7 +147,8 @@ export function notificationHref(
     else if (field === "member" || field === "members") tab = "members";
   } else if (route.startsWith("/event/")) {
     if (route.startsWith("/event/table?")) {
-      if (requestedTab === "participants" || field === "invitation" || field === "participant")
+      if (requestedTab === "results") tab = requestedTab;
+      else if (requestedTab === "participants" || field === "invitation" || field === "participant")
         tab = "participants";
     } else if (requestedTab === "details" || requestedTab === "tables") tab = requestedTab;
     else if (kind === "event_table_added" || kind === "event_table_removed") tab = "tables";
@@ -178,7 +186,12 @@ function nativeNotificationPath(href: string, kind: unknown): ReturnType<typeof 
   if (new RegExp(`^/moderation/${uuid}$`, "i").test(href)) return href as `/moderation/${string}`;
   if (href === "/contacts") {
     if (kind === "friend_request") return "/contacts?tab=requests";
-    if (kind === "follow" || kind === "friend_request_accepted") return "/contacts?tab=connections";
+    if (
+      kind === "follow" ||
+      kind === "friend_request_accepted" ||
+      kind === "friend_invitation_accepted"
+    )
+      return "/contacts?tab=connections";
     return "/contacts";
   }
   return href === "/groups" ? href : "/notifications";

@@ -191,6 +191,8 @@ export function eventEditNotifications(
     add("event_planning_mode_changed", eventItem("overview"));
   if ((before.playerPreference ?? "MORE_PLAYERS") !== (after.playerPreference ?? "MORE_PLAYERS"))
     add("event_player_preference_changed", eventItem("overview"));
+  if (before.bookingClosesAt !== after.bookingClosesAt)
+    add("event_booking_deadline_changed", eventItem("overview"));
   if (Boolean(before.allowParticipantDates) !== Boolean(after.allowParticipantDates))
     add(
       after.allowParticipantDates
@@ -267,6 +269,7 @@ export function tableEditNotifications(
       add(table.rankingEnabled ? "table_ranking_enabled" : "table_ranking_disabled", "overview");
     if (old.minPlayers !== table.minPlayers || old.maxPlayers !== table.maxPlayers)
       add("table_player_count_changed", "overview");
+    if (old.startsAt !== table.startsAt) add("table_start_time_changed", "overview");
     return changes;
   });
 }

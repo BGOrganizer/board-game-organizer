@@ -7,6 +7,7 @@ export default async function Page({
   const { section } = await searchParams;
   return (
     <Events
+      key={section}
       initialSection={section === "available" || section === "terminated" ? section : "mine"}
     />
   );

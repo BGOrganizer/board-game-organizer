@@ -7,6 +7,7 @@ import type { NotificationResponse } from "expo-notifications";
 import type { ReactNode } from "react";
 import { Dimensions, StyleSheet } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { NotificationArtwork } from "@/components/notifications/NotificationArtwork";
 import { NotificationBadgeSync } from "@/components/notifications/NotificationBadgeSync";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { NotificationNavigationBadge } from "@/components/notifications/NotificationNavigationBadge";
@@ -264,5 +265,31 @@ it("PushNotificationRouter: resolve the current native response and route a fore
     },
   });
   expect(boundary.responses.mock.results[0].value.remove).toHaveBeenCalledOnce();
+  assertRenderMeasurement(measured);
+});
+
+it("NotificationArtwork: replace a broken logo with group artwork", async () => {
+  const measured = await measureRenders(
+    <NativeTestProviders>
+      <NotificationArtwork
+        image={{
+          type: "artwork",
+          variant: "groups",
+          seed: eventId,
+          logo: "data:image/webp;base64,ZWQ=",
+        }}
+      />
+    </NativeTestProviders>,
+    {
+      scenario: async () => {
+        const logos = screen.container.queryAll((node) => node.type === "RCTImageView");
+        expect(logos).toHaveLength(1);
+        await fireEvent(logos[0], "error", { nativeEvent: { error: "Cannot decode logo" } });
+        expect(
+          screen.container.queryAll((node) => typeof node.props.d === "string").length,
+        ).toBeGreaterThan(0);
+      },
+    },
+  );
   assertRenderMeasurement(measured);
 });

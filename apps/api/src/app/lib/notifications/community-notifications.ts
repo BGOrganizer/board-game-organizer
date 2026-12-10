@@ -3,8 +3,10 @@ import type {
   Notification,
   NotificationKind,
 } from "@board-game-organizer/schemas";
+import { detailedNotificationDescription, detailedTitles } from "./notification-details-copy";
 
 const titles: Record<CommunityNotificationKind, readonly [string, string]> = {
+  ...detailedTitles,
   group_membership_accepted: ["Group membership accepted", "Iscrizione al gruppo accettata"],
   group_membership_rejected: ["Group membership rejected", "Iscrizione al gruppo rifiutata"],
   group_membership_changed: ["Group membership updated", "Iscrizione al gruppo aggiornata"],
@@ -314,6 +316,7 @@ export function communityNotificationCopy(
   resource?: string,
   tableNumber?: number,
   proposal?: NonNullable<Notification["copy"]>["proposal"],
+  details?: NonNullable<Notification["copy"]>["details"],
 ) {
   if (!Object.hasOwn(titles, kind)) return undefined;
   const communityKind = kind as CommunityNotificationKind;
@@ -342,13 +345,29 @@ export function communityNotificationCopy(
       : "",
   };
   return {
-    title: titles[communityKind][language],
-    description: description
-      ? description.replace(
-          /\{(actor|resource|table|label|day|time)\}/g,
-          (_placeholder, key) => values[key as keyof typeof values],
-        )
-      : `${actor}: ${resource ?? ""}`,
-    href: kind.startsWith("organization_") || kind.startsWith("group_") ? "/groups" : "/events",
+    title:
+      kind === "group_review_rejected" && details
+        ? locale === "it"
+          ? "Approvazione del gruppo rifiutata"
+          : "Group approval rejected"
+        : kind === "event_group_published" && details?.groupName
+          ? locale === "it"
+            ? `Nuovo evento in ${details.groupName}`
+            : `New event in ${details.groupName}`
+          : titles[communityKind][language],
+    description:
+      detailedNotificationDescription(kind, locale, values, details) ??
+      (description
+        ? description.replace(
+            /\{(actor|resource|table|label|day|time)\}/g,
+            (_placeholder, key) => values[key as keyof typeof values],
+          )
+        : `${actor}: ${resource ?? ""}`),
+    href:
+      kind.startsWith("organization_") || kind.startsWith("group_")
+        ? "/groups"
+        : kind === "friend_invitation_accepted"
+          ? "/contacts"
+          : "/events",
   };
 }

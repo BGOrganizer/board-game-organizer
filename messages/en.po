@@ -7946,3 +7946,11 @@ msgstr "Publication year"
 
 msgid "Average BGG rating"
 msgstr "Average BGG rating"
+
+#: apps/web/src/components/notifications/NotificationsPage.tsx
+msgid "Could not update event reminders"
+msgstr "Could not update event reminders"
+
+#: apps/web/src/components/notifications/NotificationsPage.tsx
+msgid "Event reminders"
+msgstr "Event reminders"

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import GroupsPage from "@/app/(tabs)/groups/page";
 import { installBrowserIntersections } from "@/test-fixtures/browserIntersections";
 import { groupRecord, plannedEvent } from "@/test-fixtures/eventRecords";
 import { renderWithI18n } from "@/test-utils";
@@ -63,14 +64,29 @@ function renderGroups(initialSection?: "private" | "public" | "search", cache = 
       </GroupDiscoverySession>
     </QueryClientProvider>,
   );
-  if (initialSection === "public")
-    fireEvent.click(screen.getByRole("tab", { name: "Public groups" }));
   return view;
 }
 afterEach(() => {
   cleanup();
   for (const value of clients.splice(0)) value.clear();
   vi.unstubAllGlobals();
+});
+it.each([
+  ["public", "Public groups"],
+  ["private", "Private groups"],
+  ["unknown", "Private groups"],
+] as const)("opens the notification's Group top tab from ?tab=%s", async (tab, selected) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ items: [], nextCursor: null })),
+  );
+  const page = await GroupsPage({ searchParams: Promise.resolve({ tab }) });
+  renderWithI18n(
+    <QueryClientProvider client={client()}>
+      <GroupDiscoverySession>{page}</GroupDiscoverySession>
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole("tab", { name: selected, selected: true })).toBeVisible();
 });
 it("shows three exclusive tabs, with owned lists distinct from friend discovery", async () => {
   const fetcher = vi.fn(async (input: string) => {

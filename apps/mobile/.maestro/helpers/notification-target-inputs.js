@@ -13,6 +13,7 @@ const input = JSON.parse(NOTIFICATION_TARGET_INPUT);
 const tableTabs = {
   "table-details": "table-overview-tab",
   "table-participants": "table-participants-tab",
+  "table-results": "table-results-tab",
 };
 if (
   !/^[a-f\d]{24}$/i.test(input.id) ||

@@ -1,6 +1,7 @@
 import {
   resolveApiUrl,
   shouldReadOnNotificationOpen,
+  useEventReminderPreference,
   useNotifications,
 } from "@board-game-organizer/shared";
 import { useAuth } from "@clerk/expo";
@@ -10,6 +11,7 @@ import { Redirect, Stack, useRouter } from "expo-router";
 import { Button } from "heroui-native/button";
 import { useThemeColor } from "heroui-native/hooks";
 import { Skeleton } from "heroui-native/skeleton";
+import { Switch } from "heroui-native/switch";
 import { Typography } from "heroui-native/text";
 import { Bell, CheckCheck, Trash2 } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
@@ -18,6 +20,7 @@ import { HEADER_ICON_SIZE, headerButtonProps } from "@/components/common/layout/
 import { ConfirmDialog } from "@/components/common/ui/ConfirmDialog";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
+import { NotificationArtwork } from "@/components/notifications/NotificationArtwork";
 import { NotificationKindIcon } from "@/components/notifications/NotificationKindIcon";
 import { useT } from "@/lib/i18n";
 import { notificationItemHref } from "@/lib/notifications/push-notifications";
@@ -54,6 +57,12 @@ export default function NotificationsScreen() {
     },
     20,
   );
+  const reminder = useEventReminderPreference({
+    apiUrl,
+    getToken,
+    userId,
+    enabled: isLoaded && Boolean(isSignedIn),
+  });
 
   if (isLoaded && !isSignedIn) return <Redirect href="/" />;
 
@@ -102,6 +111,24 @@ export default function NotificationsScreen() {
         onEndReachedThreshold={0.5}
         ListHeaderComponent={
           <>
+            {reminder.preference.data && (
+              <View style={{ gap: 6 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Switch
+                    accessibilityLabel={t("Event reminders")}
+                    isSelected={reminder.preference.data.eventReminders}
+                    isDisabled={reminder.update.isPending}
+                    onSelectedChange={(value) => reminder.update.mutate(value)}
+                  />
+                  <Typography>{t("Event reminders")}</Typography>
+                </View>
+                {reminder.update.isError && (
+                  <Typography accessibilityRole="alert">
+                    {t("Could not update event reminders")}
+                  </Typography>
+                )}
+              </View>
+            )}
             {notifications.unreadCount > 0 && (
               <Button
                 variant="ghost"
@@ -186,9 +213,14 @@ export default function NotificationsScreen() {
                 router.push(notificationItemHref(item));
               }}
             >
-              <NotificationKindIcon kind={item.kind} />
+              {item.image ? (
+                <NotificationArtwork image={item.image} />
+              ) : (
+                <NotificationKindIcon kind={item.kind} />
+              )}
               <View style={{ flex: 1, gap: 4 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  {item.image ? <NotificationKindIcon kind={item.kind} size={16} /> : null}
                   <Typography className="font-medium text-foreground" style={{ flexShrink: 1 }}>
                     {item.title}
                   </Typography>

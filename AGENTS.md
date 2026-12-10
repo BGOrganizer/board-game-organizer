@@ -273,6 +273,8 @@ Report unavailable kernel limits separately from the application limits actually
   Navigation, container entry, time, focus, scrolling and votes never read the scoped notices.
   Source acknowledgments reconcile related indicators immediately, preserving later/unshown information.
   Apply retired-kind visibility before paging and counting, and preserve the underlying records.
+  Web, Mobile and MCP writes use the same notification-producing domain operations.
+  Authorize artwork at read time and preserve text delivery when image rendering is unavailable.
 - Read [State, cache and startup](docs/state-and-cache.md) for workers, polling exceptions,
   persistence eligibility and mutation behavior; [Notification attention](docs/groups-events-tables.md#notification-attention)
   owns dots, Alerts and partial-read semantics.

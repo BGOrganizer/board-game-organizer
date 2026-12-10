@@ -25,7 +25,8 @@ describe("notification DTO schemas", () => {
     expect(notificationListQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
     expect(notificationListQuerySchema.safeParse({ limit: 51 }).success).toBe(false);
     expect(notificationListQuerySchema.parse({ kinds: "3" })).toEqual({ limit: 5, kinds: "3" });
-    expect(notificationListQuerySchema.safeParse({ kinds: "4" }).success).toBe(false);
+    expect(notificationListQuerySchema.parse({ kinds: "4" })).toEqual({ limit: 5, kinds: "4" });
+    expect(notificationListQuerySchema.safeParse({ kinds: "5" }).success).toBe(false);
     expect(notificationListQuerySchema.safeParse({ unexpected: true }).success).toBe(false);
   });
 

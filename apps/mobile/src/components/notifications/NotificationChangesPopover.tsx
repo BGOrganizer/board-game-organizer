@@ -13,14 +13,18 @@ import { HelpPopover } from "@/components/common/ui/HelpPopover";
 import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 import { useT } from "@/lib/i18n";
 import { useListActivity } from "@/lib/listActivity";
+import { NotificationArtwork } from "./NotificationArtwork";
 
 type Model = ReturnType<typeof useNotificationChanges>;
 const key = (row: NotificationChangeRow) => `${row.notificationId}:${row.itemId ?? "generic"}`;
 const ChangeRow = memo(function ChangeRow({ row }: { row: NotificationChangeRow }) {
   return (
-    <View style={{ paddingVertical: 6, gap: 4 }}>
-      <Typography className="font-semibold text-foreground">{row.title}</Typography>
-      <Typography className="text-foreground">{row.description}</Typography>
+    <View style={{ paddingVertical: 6, flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+      {row.image ? <NotificationArtwork image={row.image} /> : null}
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <Typography className="font-semibold text-foreground">{row.title}</Typography>
+        <Typography className="text-foreground">{row.description}</Typography>
+      </View>
     </View>
   );
 });
