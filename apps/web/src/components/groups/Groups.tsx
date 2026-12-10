@@ -4,7 +4,7 @@ import { Tabs } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowLeft, Globe, LockKeyhole, Search } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { HeaderActions } from "@/components/common/layout/HeaderActions";
 import { HEADER_ICON_CLASS, headerControlClassName } from "@/components/common/layout/headerStyles";
 import { TabBar } from "@/components/common/ui/TabBar";
@@ -44,13 +44,16 @@ function GroupTabBarVisibility({
   return <div hidden={discovery || ownedSearch}>{children}</div>;
 }
 
+function GroupSectionFromLink({ section }: { section: "private" | "public" }) {
+  const { setSection } = useGroupNavigation();
+  useLayoutEffect(() => setSection(section), [section, setSection]);
+  return null;
+}
+
 export function Groups({ initialSection }: { initialSection?: "private" | "public" | "search" }) {
   const { t } = useLingui();
   const { options, section, setSection, closeSearch } = useGroupNavigation();
   const [ownedSearch, setOwnedSearch] = useState(false);
-  useEffect(() => {
-    if (initialSection === "private" || initialSection === "public") setSection(initialSection);
-  }, [initialSection, setSection]);
   return (
     <NotificationAttentionScope
       options={options}
@@ -60,6 +63,9 @@ export function Groups({ initialSection }: { initialSection?: "private" | "publi
         { kind: "group-list", id: "search" },
       ]}
     >
+      {initialSection === "private" || initialSection === "public" ? (
+        <GroupSectionFromLink section={initialSection} />
+      ) : null}
       {initialSection === "search" && !ownedSearch ? (
         <GroupSearchBack onBack={() => setSection("private")} />
       ) : null}

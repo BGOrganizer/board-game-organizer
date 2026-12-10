@@ -59,7 +59,7 @@ let selectOwner: Dispatch<SetStateAction<MainListOwner>> | undefined;
 
 // The fixture only selects actual application owners. It measures their mount/reentry,
 // not Next routing, retained routes or the platform's main-navigation implementation.
-function MainOwnerJourney({ groups, events }: { groups: ReactElement; events: ReactElement }) {
+function MainOwnerJourney({ events }: { events: ReactElement }) {
   const [owner, setOwner] = useState<MainListOwner>("groups");
   useLayoutEffect(() => {
     selectOwner = setOwner;
@@ -68,7 +68,9 @@ function MainOwnerJourney({ groups, events }: { groups: ReactElement; events: Re
     };
   }, []);
   return owner === "groups" ? (
-    <GroupsLayout>{groups}</GroupsLayout>
+    <GroupsLayout>
+      <GroupsPage />
+    </GroupsLayout>
   ) : owner === "events" ? (
     events
   ) : (
@@ -138,9 +140,8 @@ async function visit(owner: MainListOwner, name: string) {
 const mainScenario =
   "Main list owners: Groups Events History cached reentry and real authoritative refresh";
 test(mainScenario, async () => {
-  const groups = await GroupsPage({ searchParams: Promise.resolve({}) });
   const events = await EventsPage({ searchParams: Promise.resolve({}) });
-  const result = await measureRenders(<MainOwnerJourney groups={groups} events={events} />, {
+  const result = await measureRenders(<MainOwnerJourney events={events} />, {
     scenario: async () => {
       const { client, fixture } = current();
       expect(await screen.findByText("Cached private group")).toBeVisible();
