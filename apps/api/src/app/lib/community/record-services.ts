@@ -3,6 +3,8 @@ import type { ClientSession, Db, ObjectId } from "mongodb";
 import { RelationshipRepository } from "../contacts/relationship.repository";
 import { EventRecordsRepository } from "../events/event-records.repository";
 import { EventRecordsService } from "../events/event-records.service";
+import { EventSocialRepository } from "../events/event-social.repository";
+import { EventSocialService } from "../events/event-social.service";
 import { BoardGamesRepository } from "../games/boardGames.repository";
 import { GroupAssetsRepository } from "../groups/group-assets.repository";
 import { GroupAssetsService } from "../groups/group-assets.service";
@@ -45,6 +47,12 @@ export function recordServices(db: Db, session?: ClientSession, notificationIds?
   return {
     groups,
     events,
+    eventSocial: new EventSocialService(
+      events,
+      new EventSocialRepository(db, session),
+      users,
+      relationships,
+    ),
     globalLeaderboard: async (actor: string, page: LeaderboardQuery) =>
       leaderboards.global(page, await relationships.getBlockedUserIds(actor)),
     invites: new TableInvitesService(db, session, groups, events, notifications),

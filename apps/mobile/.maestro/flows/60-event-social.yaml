@@ -1,0 +1,66 @@
+appId: com.bgo.boardgameorganizer.dev
+name: Event chat and wall
+tags: [manual, events]
+---
+# A signed-in, accepted participant and an owned disposable event fixture are required.
+- assertTrue: ${typeof SOCIAL_EVENT_ID === 'string' && SOCIAL_EVENT_ID.length === 36 && typeof SOCIAL_MESSAGE === 'string' && SOCIAL_MESSAGE.trim().length > 0}
+- openLink: ${'bgo-dev:///event/' + SOCIAL_EVENT_ID}
+- extendedWaitUntil:
+    visible:
+      id: event-chat-button
+    timeout: 60000
+- tapOn:
+    id: top-tab-participants
+- tapOn:
+    id: event-chat-button
+- extendedWaitUntil:
+    visible:
+      id: event-chat-input
+    timeout: 60000
+- tapOn:
+    id: event-chat-input
+- inputText: ${SOCIAL_MESSAGE}
+- tapOn:
+    id: event-chat-send
+- assertVisible: ${SOCIAL_MESSAGE}
+- hideKeyboard
+- back
+- assertVisible:
+    id: top-tab-participants
+    selected: true
+- runFlow:
+    when:
+      true: ${typeof SOCIAL_WALL_AVAILABLE === 'string' && SOCIAL_WALL_AVAILABLE === 'true'}
+    commands:
+      - tapOn:
+          id: top-tab-wall
+      - extendedWaitUntil:
+          visible:
+            id: event-wall-posts
+          timeout: 60000
+      # Use a fixture with one seeded post and no existing reaction from this account.
+      - runFlow:
+          when:
+            true: ${typeof SOCIAL_WALL_COMMENT === 'string' && SOCIAL_WALL_COMMENT.trim().length > 0}
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: event-wall-reaction-love
+                direction: DOWN
+            - tapOn:
+                id: event-wall-reaction-love
+            - assertVisible:
+                id: event-wall-reaction-love
+                selected: true
+            - tapOn:
+                id: event-wall-open-comments
+            - extendedWaitUntil:
+                visible:
+                  id: event-wall-comment-input
+                timeout: 10000
+            - tapOn:
+                id: event-wall-comment-input
+            - inputText: ${SOCIAL_WALL_COMMENT}
+            - tapOn:
+                id: event-wall-send-comment
+            - assertVisible: ${SOCIAL_WALL_COMMENT}

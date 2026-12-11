@@ -23,7 +23,6 @@ import type { NotificationsRepository } from "@/app/lib/notifications/notificati
 import type { RatingsRepository } from "@/app/lib/ratings/ratings.repository";
 import type { UsersRepository } from "@/app/lib/users/users.repository";
 import type { EventsRepository } from "../events/events.repository";
-import type { EventsService } from "../events/events.service";
 
 export class MatchError extends Error {
   constructor(
@@ -125,7 +124,6 @@ export class MatchService {
     private notifications?: NotificationsRepository,
     private groups?: GroupService,
     private ratings?: RatingsRepository,
-    private events?: EventsService,
     private eventTables?: EventsRepository,
   ) {}
 
@@ -417,16 +415,7 @@ export class MatchService {
   }
 
   async detail(userId: string, matchId: string): Promise<MatchDetailResponse> {
-    let match = await this.requireMatch(matchId);
-    if (
-      match.eventTable &&
-      match.status === "PLANNING" &&
-      Date.now() >= Date.parse(match.eventTable.bookingClosesAt)
-    ) {
-      if (!this.events) throw new MatchError(503, "Event service unavailable");
-      await this.events.close(match.eventTable.eventId);
-      match = await this.requireMatch(matchId);
-    }
+    const match = await this.requireMatch(matchId);
     const invitations = await this.invitations.listByMatch(matchId);
     const canRequestJoin = await this.canRequestJoin(match, userId, invitations);
     if (
@@ -856,13 +845,6 @@ export class MatchService {
     if (initial.eventTable) {
       if (initial.clerkId !== userId && initial.eventTable.demonstratorUserId !== userId)
         throw new MatchError(403, "Only match admin or demonstrator can register results");
-      if (
-        initial.status === "PLANNING" &&
-        Date.now() >= Date.parse(initial.eventTable.bookingClosesAt)
-      ) {
-        if (!this.events) throw new MatchError(503, "Event service unavailable");
-        await this.events.close(initial.eventTable.eventId);
-      }
     }
     if ((await this.matches.serializeInvitationChange(matchId)).matchedCount === 0) {
       throw new MatchError(404, "Match not found");

@@ -14,6 +14,8 @@ const {
   listGroups,
   eventDetail,
   tableDetail,
+  photoPath,
+  getPhoto,
 } = vi.hoisted(() => ({
   locationSearch: vi.fn(),
   saveGroup: vi.fn(),
@@ -24,11 +26,14 @@ const {
   listGroups: vi.fn(),
   eventDetail: vi.fn(),
   tableDetail: vi.fn(),
+  photoPath: vi.fn(),
+  getPhoto: vi.fn(),
 }));
 vi.mock("@/app/lib/db", () => ({
   getDb: async () => ({}),
   withTransaction: (run: (session: object, db: object) => Promise<unknown>) => run({}, {}),
 }));
+vi.mock("@/app/lib/events/event-wall-storage", () => ({ getWallPhoto: getPhoto }));
 vi.mock("@/app/lib/ensureCurrentUser", () => ({ ensureCurrentUser: async () => {} }));
 vi.mock("@/app/api/invites/route", () => ({ POST: createInvite }));
 vi.mock("@/app/lib/community/record-services", () => ({
@@ -36,6 +41,7 @@ vi.mock("@/app/lib/community/record-services", () => ({
     globalLeaderboard,
     groups: { save: saveGroup, detail: groupDetail, list: listGroups },
     events: { personalTables: history, detail: eventDetail, tableDetail },
+    eventSocial: { photoPath },
   }),
 }));
 vi.mock("@/app/lib/games/record-game-covers", () => ({ enrichRecordGameCovers: async () => {} }));
@@ -62,6 +68,8 @@ beforeEach(() => {
   groupDetail.mockReset();
   eventDetail.mockReset();
   tableDetail.mockReset();
+  photoPath.mockReset();
+  getPhoto.mockReset();
 });
 
 function request(method: string, params?: object, headers?: Record<string, string>) {
@@ -407,4 +415,38 @@ it("routes global leaderboard sorting to the authorized BGO service", async () =
     _meta: { viewerUserId: "user_mcp" },
   });
   expect(globalLeaderboard).toHaveBeenCalledWith("user_mcp", query);
+});
+
+it("delivers an authorized photo to the widget and keeps bytes out of model-visible data", async () => {
+  vi.mocked(authenticateMcp).mockResolvedValue({ userId: "user_mcp", scopes: [BGO_READ_SCOPE] });
+  const photoId = "67e78af4e7424c20ae0d90ef";
+  const call = () =>
+    POST(
+      request(
+        "tools/call",
+        { name: "read_event_wall_photo", arguments: { params: { eventId, photoId } } },
+        { Authorization: "Bearer scoped" },
+      ),
+    );
+  photoPath.mockResolvedValueOnce("private/photo.webp");
+  getPhoto.mockResolvedValueOnce(new Response("photo-content").body);
+  const success = (await (await call()).json()).result;
+  expect(photoPath).toHaveBeenCalledWith(eventId, "user_mcp", photoId, "thumbnail");
+  expect(getPhoto).toHaveBeenCalledWith("private/photo.webp");
+  expect(success._meta.widgetView).toEqual({ base64: "cGhvdG8tY29udGVudA==" });
+  expect(success.structuredContent.data).toEqual({ count: 1, hasMore: false });
+  expect(JSON.stringify(success.content)).not.toContain("cGhvdG8tY29udGVudA==");
+
+  photoPath.mockRejectedValueOnce(new CommunityError(403, "EVENT_SOCIAL_FORBIDDEN"));
+  const denied = (await (await call()).json()).result;
+  expect(denied).toMatchObject({ isError: true, structuredContent: { status: 403 } });
+  expect(getPhoto).toHaveBeenCalledTimes(1);
+
+  photoPath.mockResolvedValueOnce("private/photo.webp");
+  getPhoto.mockResolvedValueOnce(new Response(new Uint8Array(2_000_001)).body);
+  const oversized = (await (await call()).json()).result;
+  expect(oversized).toMatchObject({
+    isError: true,
+    structuredContent: { status: 502, error: "EVENT_PHOTO_TOO_LARGE" },
+  });
 });

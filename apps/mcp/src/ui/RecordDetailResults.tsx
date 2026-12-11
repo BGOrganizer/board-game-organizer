@@ -8,7 +8,7 @@ import { Button, Skeleton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import type { App } from "@modelcontextprotocol/ext-apps";
 import { useQuery } from "@tanstack/react-query";
-import { Info } from "lucide-react";
+import { ArrowLeft, Info, MessageCircle } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { GroupedList } from "@/components/common/ui/GroupedList";
 import { HelpSectionCard } from "@/components/common/ui/HelpSectionCard";
@@ -22,6 +22,7 @@ import { EventTableParticipantsHelp } from "@/components/events/EventTablePartic
 import { EventTableScheduleCard } from "@/components/events/EventTableScheduleCard";
 import { EventVoteLegendContent } from "@/components/events/EventVoteLegendContent";
 import { GroupDetailView } from "@/components/groups/GroupDetailView";
+import { McpEventChat, McpEventWall } from "./EventSocialPanel";
 import { McpGameListRow } from "./McpGameListRow";
 import { callToolResult } from "./protocol";
 import { RankingResults } from "./RankingResults";
@@ -54,11 +55,46 @@ function EventDetail({
 }: DetailProps & { event: PlannedEventResponse }) {
   const { t } = useLingui();
   const [tab, setTab] = useState(initialTab ?? "details");
+  const [chatOpen, setChatOpen] = useState(false);
+  const showSocial = !event.readOnly && !event.sharedResultsOnly && !event.personalAccessOnly;
+  const socialProps = { app, eventId: event.id, viewerUserId };
+  if (chatOpen && showSocial) {
+    return (
+      <div className="space-y-3">
+        <Button
+          size="sm"
+          isIconOnly
+          variant="ghost"
+          aria-label={t`Back`}
+          onPress={() => setChatOpen(false)}
+        >
+          <ArrowLeft size={18} aria-hidden />
+        </Button>
+        <McpEventChat {...socialProps} />
+      </div>
+    );
+  }
   return (
     <EventDetailView
       event={event}
       selectedKey={tab}
       onSelectionChange={setTab}
+      titleAction={
+        showSocial ? (
+          <Button
+            size="sm"
+            isIconOnly
+            variant="ghost"
+            aria-label={t`Event chat`}
+            onPress={() => setChatOpen(true)}
+          >
+            <MessageCircle size={20} aria-hidden />
+          </Button>
+        ) : undefined
+      }
+      wall={
+        showSocial && event.status !== "PLANNING" ? <McpEventWall {...socialProps} /> : undefined
+      }
       details={
         <EventOverview
           event={event}

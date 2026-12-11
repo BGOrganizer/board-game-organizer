@@ -1,0 +1,230 @@
+import { EVENT_CHAT_TEXT_LIMIT, type EventChatMessage } from "@board-game-organizer/schemas";
+import {
+  type CommunityApiOptions,
+  communityAccessDenied,
+  useEventChat,
+  useEventSocialAccess,
+} from "@board-game-organizer/shared";
+import { useLingui } from "@lingui/react";
+import { useIsFocused } from "expo-router/react-navigation";
+import { Button } from "heroui-native/button";
+import { useThemeColor } from "heroui-native/hooks";
+import { Skeleton } from "heroui-native/skeleton";
+import { Typography } from "heroui-native/text";
+import { TextField } from "heroui-native/text-field";
+import { MessageCircle, Send } from "lucide-react-native";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  AppState,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  View,
+  type ViewToken,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { EmptyList } from "@/components/common/ui/EmptyList";
+import { Input } from "@/components/common/ui/Input";
+import { useT } from "@/lib/i18n";
+import { useOptionalHeaderHeight } from "@/lib/useOptionalHeaderHeight";
+import { EventSocialAuthor } from "./EventSocialAuthor";
+
+function subscribeToAppState(onChange: () => void) {
+  const subscription = AppState.addEventListener("change", onChange);
+  return () => subscription.remove();
+}
+
+function isAppActive() {
+  return AppState.currentState === "active";
+}
+
+const messageVisibility = { itemVisiblePercentThreshold: 40 };
+
+export function EventChat({ options, eventId }: { options: CommunityApiOptions; eventId: string }) {
+  const t = useT();
+  const { i18n } = useLingui();
+  const focused = useIsFocused();
+  const foreground = useSyncExternalStore(subscribeToAppState, isAppActive);
+  const access = useEventSocialAccess(options, eventId);
+  const canChat = access.data?.canChat === true && !communityAccessDenied(access.error);
+  const chat = useEventChat(options, eventId, canChat && focused && foreground);
+  const [draft, setDraft] = useState("");
+  const [visible, setVisible] = useState<string[]>([]);
+  const list = useRef<FlatList<EventChatMessage>>(null);
+  const readRequested = useRef<string>(undefined);
+  const last = chat.messages.at(-1)?.id;
+  const onViewable = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken<EventChatMessage>[] }) => {
+      setVisible(viewableItems.flatMap((item) => (item.isViewable ? [item.item.id] : [])));
+    },
+  ).current;
+  const canView = canChat && !communityAccessDenied(chat.error);
+  useEffect(() => {
+    if (
+      canView &&
+      focused &&
+      foreground &&
+      last &&
+      visible.includes(last) &&
+      !chat.markRead.isPending &&
+      readRequested.current !== last
+    ) {
+      readRequested.current = last;
+      chat.markRead.mutate(last);
+    }
+  }, [canView, chat.markRead, focused, foreground, last, visible]);
+  const rows = useMemo(() => [...chat.messages].reverse(), [chat.messages]);
+  const clock = useMemo(
+    () =>
+      new Intl.DateTimeFormat(i18n.locale, {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    [i18n.locale],
+  );
+  const headerHeight = useOptionalHeaderHeight();
+  const insets = useSafeAreaInsets();
+  const [muted, accentForeground] = useThemeColor(["muted", "accent-foreground"]);
+  const text = draft.trim();
+  const send = () => {
+    if (!text || chat.send.isPending) return;
+    chat.send.mutate(text, {
+      onSuccess: () => {
+        setDraft((current) => (current.trim() === text ? "" : current));
+        list.current?.scrollToOffset({ offset: 0, animated: true });
+      },
+    });
+  };
+
+  if (access.isLoading || (canChat && chat.isPending)) {
+    return <Skeleton style={{ margin: 20, height: 96, borderRadius: 16 }} />;
+  }
+
+  if (!canView) {
+    return (
+      <View style={{ padding: 20, gap: 12 }}>
+        <EmptyList icon={<MessageCircle size={28} color={muted} />}>
+          {access.isError && !communityAccessDenied(access.error)
+            ? t("Could not load event chat")
+            : t("This event chat is unavailable")}
+        </EmptyList>
+        {access.isError && !communityAccessDenied(access.error) ? (
+          <Button variant="outline" onPress={() => void access.refetch()}>
+            <Button.Label>{t("Try again")}</Button.Label>
+          </Button>
+        ) : null}
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView
+      className="bg-background"
+      style={{ flex: 1 }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={headerHeight}
+    >
+      <FlatList
+        testID="event-chat-messages"
+        ref={list}
+        data={rows}
+        inverted={rows.length > 0}
+        keyExtractor={(row) => row.id}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={12}
+        windowSize={7}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={messageVisibility}
+        maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 64 }}
+        contentContainerStyle={{ padding: 16, gap: 12 }}
+        renderItem={({ item }) => {
+          const mine = item.author.id === options.userId;
+          return (
+            <View style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "90%", gap: 4 }}>
+              <EventSocialAuthor
+                author={item.author}
+                mine={mine}
+                time={clock.format(new Date(item.createdAt))}
+              />
+              <View
+                className={mine ? "bg-accent-soft" : "bg-surface"}
+                style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14 }}
+              >
+                <Typography className={mine ? "text-accent-soft-foreground" : "text-foreground"}>
+                  {item.text}
+                </Typography>
+              </View>
+            </View>
+          );
+        }}
+        ListEmptyComponent={
+          chat.isError ? null : (
+            <EmptyList icon={<MessageCircle size={28} color={muted} />}>
+              {t("No messages yet")}
+            </EmptyList>
+          )
+        }
+        ListFooterComponent={
+          chat.hasOlder ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              testID="event-chat-older"
+              isDisabled={chat.loadingOlder}
+              onPress={() => void chat.loadOlder()}
+            >
+              <Button.Label>
+                {chat.olderError ? t("Try again") : t("Earlier messages")}
+              </Button.Label>
+            </Button>
+          ) : null
+        }
+      />
+      <View
+        className="bg-surface"
+        style={{ gap: 6, padding: 12, paddingBottom: Math.max(12, insets.bottom) }}
+      >
+        {chat.isError ? (
+          <View style={{ gap: 6 }}>
+            <Typography className="text-danger" accessibilityRole="alert">
+              {t("Could not load event chat")}
+            </Typography>
+            <Button size="sm" variant="outline" onPress={() => void chat.refetch()}>
+              <Button.Label>{t("Try again")}</Button.Label>
+            </Button>
+          </View>
+        ) : null}
+        {chat.send.isError ? (
+          <Typography className="text-danger" accessibilityRole="alert">
+            {t("Could not send message")}
+          </Typography>
+        ) : null}
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+          <TextField style={{ flex: 1 }}>
+            <Input
+              testID="event-chat-input"
+              accessibilityLabel={t("Write a message")}
+              placeholder={t("Write a message")}
+              value={draft}
+              onChangeText={setDraft}
+              multiline
+              maxLength={EVENT_CHAT_TEXT_LIMIT}
+              style={{ maxHeight: 100, minHeight: 44 }}
+            />
+          </TextField>
+          <Button
+            testID="event-chat-send"
+            isIconOnly
+            accessibilityLabel={t("Send message")}
+            size="sm"
+            style={{ minHeight: 44, minWidth: 44 }}
+            isDisabled={!text || chat.send.isPending}
+            onPress={send}
+          >
+            <Send size={18} color={accentForeground} accessible={false} />
+          </Button>
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}

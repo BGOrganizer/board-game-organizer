@@ -275,6 +275,11 @@ Report unavailable kernel limits separately from the application limits actually
   Apply retired-kind visibility before paging and counting, and preserve the underlying records.
   Web, Mobile and MCP writes use the same notification-producing domain operations.
   Authorize artwork at read time and preserve text delivery when image rendering is unavailable.
+- Event chat and wall access must use the current authorized Event audience. Keep chat history
+  paginated and account-scoped, and poll only when the conversation is active. Verify photo access
+  per request and keep the original file and storage credentials outside client caches.
+- Confirmed Event reminders run automatically for eligible accounts, once per Event and recipient.
+  Preserve access checks and deduplication. Push delivery still respects browser and device permissions.
 - Read [State, cache and startup](docs/state-and-cache.md) for workers, polling exceptions,
   persistence eligibility and mutation behavior; [Notification attention](docs/groups-events-tables.md#notification-attention)
   owns dots, Alerts and partial-read semantics.

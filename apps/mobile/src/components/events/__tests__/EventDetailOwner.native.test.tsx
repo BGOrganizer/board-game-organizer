@@ -1,6 +1,7 @@
 import { URL } from "node:url";
 import type {
   EventParticipantResponse,
+  EventSocialAccess,
   NotificationAttentionTarget,
   NotificationChangeRow,
   PlannedEventResponse,
@@ -80,6 +81,7 @@ vi.mock("expo-router", () => ({
 }));
 let client: QueryClient;
 let event: PlannedEventResponse;
+let social: EventSocialAccess;
 let tables: PlannedTableResponse[];
 let participants: EventParticipantResponse[];
 let changes: NotificationChangeRow[];
@@ -148,6 +150,13 @@ beforeEach(async () => {
       canBanGroup: false,
     },
   ];
+  social = {
+    canChat: false,
+    canReadWall: false,
+    canPost: false,
+    unreadChat: false,
+    photoUploadsAvailable: false,
+  };
   changes = [];
   tabCounts = { details: 0, participants: 0, tables: 0, members: 0 };
   eventCode = tablesCode = nextTablesCode = 200;
@@ -237,6 +246,9 @@ beforeEach(async () => {
           groupId: event.groupId,
           status: event.status,
         });
+      if (path === `/api/events/${event.id}/social`) return json(social);
+      if (path === `/api/events/${event.id}/social/posts`)
+        return json({ items: [], nextCursor: null });
       if (path === "/api/notifications/changes")
         return json({ asOf, changes, nextCursor: null, tabCounts });
       if (path === "/api/notifications/attention") {
@@ -940,4 +952,30 @@ it("selects a newly requested canonical Event tab after local navigation without
   await ready();
   expect(screen.getByRole("tab", { name: tabName("Tables") })).toBeSelected();
   expect(writes).toHaveLength(0);
+});
+
+it("opens the planning chat without changing the Event tab and gives eligible confirmed Events a wall", async () => {
+  social = { ...social, canChat: true, unreadChat: true };
+  await render(<Fixture />);
+  await ready();
+  await select("Participants");
+  const chat = await screen.findByTestId("event-chat-button");
+  expect(chat).toHaveAccessibleName("Event chat, unread messages");
+  expect(screen.queryByTestId("top-tab-wall")).toBeNull();
+  await userEvent.setup().press(chat);
+  expect(boundary.push).toHaveBeenLastCalledWith({
+    pathname: "/event/chat",
+    params: { eventId: event.id },
+  });
+  expect(screen.getByTestId("top-tab-participants")).toBeSelected();
+
+  confirmed();
+  social = { ...social, canReadWall: true, canPost: true, photoUploadsAvailable: true };
+  await snapshot(event);
+  await act(() =>
+    client.invalidateQueries({ predicate: (query) => query.queryKey.includes("access") }),
+  );
+  await userEvent.setup().press(await screen.findByTestId("top-tab-wall"));
+  expect(await screen.findByTestId("event-wall-posts")).toBeVisible();
+  expect(await screen.findByText("No posts yet")).toBeVisible();
 });

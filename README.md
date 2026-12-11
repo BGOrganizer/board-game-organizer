@@ -24,13 +24,16 @@ the Web app and Android releases.
 - Invite friends or share a single-use Table link for a private Group Event. Managers of standalone
   and private Group Events can seat guests and enter their votes when needed.
 - Record whole-event results, see rating changes, and browse global or group OpenSkill rankings by game.
+- Chat with participants while planning an event and after confirmation. In confirmed and finished
+  events, managers can publish photos and participants can add comments and reactions.
 - Connect with friends, search users and discover permission-gated device contacts on mobile.
 - Link a BoardGameGeek account, sync owned games and browse a MongoDB-backed catalog with
   covers, durations, difficulty and player-count recommendations. Compare visible collections
   when choosing what to play.
 - Receive in-app updates and optional push notifications, with direct links to the affected tab or
-  item. Notices can show the person's avatar, resource artwork or game cover. Event reminders are
-  opt-in. Table edits appear in the Event and Table bells. Table invitations and booking activity
+  item. Notices can show the person's avatar, resource artwork or game cover. Confirmed players and
+  demonstrators receive an automatic reminder before their first Table. Table edits appear in the
+  Event and Table bells. Table invitations and booking activity
   appear in the Table bell. Managers receive date, place and game proposals, and proposers receive
   the decision with a link to the relevant Details tab. The interface supports
   English, Italian, and light and dark themes.

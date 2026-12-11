@@ -150,6 +150,7 @@ function setup(value = event(), approved: GroupRecord | null = null) {
     table: vi.fn(async (_id: string): Promise<TableRecord | null> => table()),
     storedTable: vi.fn(async (_id: string): Promise<TableRecord | null> => null),
     allTables: vi.fn(async (_id: string): Promise<TableRecord[]> => [table()]),
+    hasSocialAssignment: vi.fn(async () => false),
     allRegistrations: vi.fn(async (_id: string): Promise<TableRegistration[]> => []),
     registration: vi.fn(async (_id: string): Promise<TableRegistration | null> => registration()),
     userRegistration: vi.fn(

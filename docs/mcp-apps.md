@@ -1,5 +1,10 @@
 # Board Game Organizer MCP Apps
 
+Event chat and wall tools share authorization, pagination and mutations with the Web and Mobile
+API. In the interactive event detail, open the chat icon or the Wall tab. Photo uploads and reads
+use app-only tools, and private image bytes are delivered to the widget without embedding them in
+the model-facing response.
+
 The [`apps/mcp`](../apps/mcp) workspace implements a remote MCP server and a HeroUI widget for hosts
 that support MCP Apps, including ChatGPT. The existing API deployment serves the server at `/mcp`.
 The API build compiles and includes the widget. A small public gateway can connect MCP clients to

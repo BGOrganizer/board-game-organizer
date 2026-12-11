@@ -862,6 +862,19 @@ mandatory derived metadata; private Groups without a venue retain local-clock ti
 Old immutable instants are never reinterpreted, and legacy planning clocks change only through an
 explicit edit. The time-zone change never migrates or deletes historical documents.
 
+## Event chat and wall
+
+The Event header opens one chat for managers, demonstrators and participants with an accepted or
+waiting-list registration. Confirmed and finished assignments also grant access while the
+event and parent group remain accessible. An open invitation or visibility of a public Event alone
+does not grant social access. The API checks the audience on every operation.
+
+The Wall is available for confirmed and finished Events. Admins and moderators publish posts
+with photos and optional captions. The eligible audience can comment and toggle one reaction per
+post. Managers can remove posts. Photo requests verify current membership and post visibility.
+The chat read marker advances only through a visible message and owns its unread dot independently
+of Event notices.
+
 ## Notification attention
 
 See [Notifications](notifications.md) for current types, messages, icons and inbox destinations.
@@ -869,7 +882,7 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
 Event confirmation and final results are personalized per recipient. Finalized tables share a
 single results notice per Event, with item-level attention for the recipient's tables. Access
 loss and deletion keep recipient-owned informational notices while links fall back to an
-authorized list. Event reminders are opt-in and use the first confirmed assignment for that user.
+authorized list. Event reminders are automatic and use the first confirmed assignment for that user.
 
 - Bell alone retains its numerical unread count and `99+`; navigation retains accessible 8px
   numberless dots. All unread dots use stock HeroUI `danger`, never accent. Card/item dots remain

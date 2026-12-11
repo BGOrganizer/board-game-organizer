@@ -16,6 +16,7 @@ import type {
   EventProposalResponse,
   EventProposalsResponse,
   EventRecord,
+  EventSocialUser,
   EventVote,
   EventVoter,
   FinalizeEventInput,
@@ -305,10 +306,60 @@ export class EventRecordsService {
     if (
       !group &&
       event.adminUserId !== userId &&
-      (!own.length || (await this.relationships.isBlocked(userId, event.adminUserId)))
+      ((!own.length &&
+        !(
+          publicRead &&
+          (await this.events.hasSocialAssignment(id, userId, event.status !== "PLANNING"))
+        )) ||
+        (await this.relationships.isBlocked(userId, event.adminUserId)))
     )
       throw new CommunityError(404, "EVENT_NOT_FOUND");
     return { event, group, own, readOnly, sharedResultsOnly, outsideGroup, personalOnly };
+  }
+  async socialAudience(userId: string, id: string, lock = false) {
+    const { event, group, own, personalOnly, sharedResultsOnly } = await this.context(
+      userId,
+      id,
+      lock,
+      false,
+      true,
+    );
+    let role: EventSocialUser["role"] | null = null;
+    if (
+      !personalOnly &&
+      !sharedResultsOnly &&
+      !(await this.relationships.isBlocked(userId, group?.adminUserId ?? event.adminUserId))
+    ) {
+      if (await this.manager(event, group, userId)) {
+        role = (group?.adminUserId ?? event.adminUserId) === userId ? "admin" : "moderator";
+      } else {
+        const tables = await this.events.allTables(id);
+        const acceptedTables = new Set(
+          own.filter((row) => row.status === "ACCEPTED").map((row) => row.tableId),
+        );
+        if (
+          tables.some(
+            (table) => acceptedTables.has(table.id) || table.confirmed?.playerIds.includes(userId),
+          )
+        ) {
+          role = "participant";
+        } else if (
+          tables.some(
+            (table) =>
+              table.demonstratorUserId === userId &&
+              (event.status === "PLANNING" || Boolean(table.confirmed)),
+          )
+        ) {
+          role = "demonstrator";
+        }
+      }
+    }
+    const canReadWall = role !== null && event.status !== "PLANNING";
+    return {
+      role,
+      canReadWall,
+      canPost: canReadWall && (role === "admin" || role === "moderator"),
+    };
   }
   /** Feed reads share the exact detail authorization, without expensive detail projections. */
   async activityResource(userId: string, eventId: string, tableId?: string, feed = false) {

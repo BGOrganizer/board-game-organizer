@@ -280,6 +280,17 @@ function setup(type: "PRIVATE" | "PUBLIC" | null = null) {
     saveTable: vi.fn(async (row: TableRecord) => {
       tables.set(row.id, clone(row));
     }),
+    hasSocialAssignment: vi.fn(async (eventId: string, userId: string, confirmedOnly: boolean) =>
+      [...tables.values()].some(
+        (row) =>
+          row.eventId === eventId &&
+          !row.removedAt &&
+          (confirmedOnly
+            ? row.confirmed &&
+              (row.confirmed.playerIds.includes(userId) || row.demonstratorUserId === userId)
+            : row.demonstratorUserId === userId),
+      ),
+    ),
     allTables: vi.fn(async (eventId: string) =>
       clone(
         [...tables.values()]
