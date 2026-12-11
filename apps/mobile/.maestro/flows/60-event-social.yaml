@@ -32,6 +32,15 @@ tags: [manual, events]
     when:
       true: ${typeof SOCIAL_WALL_AVAILABLE === 'string' && SOCIAL_WALL_AVAILABLE === 'true'}
     commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: top-tab-wall
+          commands:
+            - swipe:
+                from:
+                  id: top-tab-scroll
+                direction: LEFT
       - tapOn:
           id: top-tab-wall
       - extendedWaitUntil:

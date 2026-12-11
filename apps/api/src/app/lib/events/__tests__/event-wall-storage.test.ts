@@ -83,3 +83,28 @@ it("prepares bounded WebP output and rejects undecodable, oversized and unsuppor
     await expect(prepareWallPhoto(bad.toString("base64"))).rejects.toMatchObject({ status: 400 });
   }
 });
+
+it("rejects animated WebP and photos whose sanitized encoding exceeds the storage budget", async () => {
+  const animated = await sharp(Buffer.concat([Buffer.alloc(12, 100), Buffer.alloc(12, 180)]), {
+    raw: { width: 2, height: 4, channels: 3, pageHeight: 2 },
+  })
+    .webp({ loop: 0, delay: [50, 50] })
+    .toBuffer();
+  expect((await sharp(animated).metadata()).pages).toBe(2);
+  await expect(prepareWallPhoto(animated.toString("base64"))).rejects.toMatchObject({
+    status: 400,
+  });
+
+  const side = 1320;
+  const pixels = Buffer.alloc(side * side * 3);
+  let seed = 121;
+  for (let index = 0; index < pixels.length; index++) {
+    seed = Math.imul(1664525, seed) + 1013904223;
+    pixels[index] = seed >>> 24;
+  }
+  const input = await sharp(pixels, { raw: { width: side, height: side, channels: 3 } })
+    .webp({ quality: 54 })
+    .toBuffer();
+  expect(input.length).toBeLessThan(2_000_000);
+  await expect(prepareWallPhoto(input.toString("base64"))).rejects.toMatchObject({ status: 400 });
+});

@@ -63,13 +63,17 @@ export async function eventWallPhotoRequest(
   };
 }
 
+export function eventSocialAccessQueryKey(options: CommunityApiOptions, eventId: string) {
+  return [...socialKey(options, eventId), "access"] as const;
+}
+
 export function useEventSocialAccess(options: CommunityApiOptions, eventId: string) {
   return useQuery({
-    queryKey: [...socialKey(options, eventId), "access"],
+    queryKey: eventSocialAccessQueryKey(options, eventId),
     queryFn: ({ signal }) =>
       communityRequest<EventSocialAccess>(options, route(eventId), "GET", undefined, signal),
     enabled: enabled(options, eventId),
-    staleTime: 0,
+    staleTime: 30_000,
     refetchInterval: (query) => (query.state.data?.canChat ? 30_000 : false),
     retry: retryRead,
   });
@@ -201,7 +205,10 @@ export function useEventChat(options: CommunityApiOptions, eventId: string, acti
     (throughId: string, signal) =>
       communityRequest<unknown>(options, `${chat}/read`, "PATCH", { throughId }, signal),
     () => {
-      void client.invalidateQueries({ queryKey: [...key, "access"], exact: true });
+      void client.invalidateQueries({
+        queryKey: eventSocialAccessQueryKey(options, eventId),
+        exact: true,
+      });
     },
   );
   const messages = useMemo(() => {

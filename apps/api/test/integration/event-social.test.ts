@@ -1,17 +1,22 @@
 import { randomUUID } from "node:crypto";
-import type {
-  EventRecord,
-  GroupRecord,
-  TableRecord,
-  TableRegistration,
+import {
+  EVENT_WALL_EVENT_PHOTOS,
+  type EventRecord,
+  type GroupRecord,
+  type TableRecord,
+  type TableRegistration,
 } from "@board-game-organizer/schemas";
-import { type ClientSession, type Db, MongoClient } from "mongodb";
+import { type ClientSession, type Db, MongoClient, ObjectId } from "mongodb";
 import sharp from "sharp";
 import { type StartedTestContainer, Wait } from "testcontainers";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { recordServices } from "../../src/app/lib/community/record-services";
 import { RelationshipRepository } from "../../src/app/lib/contacts/relationship.repository";
 import { COLLECTIONS } from "../../src/app/lib/db";
+import {
+  EventSocialRepository,
+  type StoredWallPhoto,
+} from "../../src/app/lib/events/event-social.repository";
 import {
   eventWallStorageConfigured,
   prepareWallPhoto,
@@ -389,6 +394,171 @@ it("limits wall media to its event and owner, handles publish retries, aggregate
   await expect(social.posts(eventId, member, { limit: 5 })).resolves.toEqual({
     items: [],
     nextCursor: null,
+  });
+});
+
+it("uses the cleanup index and atomically claims expired photos without removing attached or active reservations", async () => {
+  const social = await setup("CONFIRMED");
+  const repository = new EventSocialRepository(db);
+  const photos = db.collection<StoredWallPhoto>(COLLECTIONS.EVENT_WALL_PHOTOS);
+  await expect(
+    recordServices(db).events.activityResource(demo, eventId, undefined, true),
+  ).resolves.toEqual({ name: "Meetup", href: `/events/${eventId}` });
+  expect(await photos.indexes()).toContainEqual(
+    expect.objectContaining({ key: { expiresAt: 1, _id: 1 } }),
+  );
+  expect((await photos.indexes()).find(({ key }) => key.expiresAt === 1)).not.toHaveProperty(
+    "expireAfterSeconds",
+  );
+
+  const now = new Date();
+  const sweepAt = new Date(now.getTime() + 60_000);
+  const retryAt = new Date(now.getTime() + 120_000);
+  const first = await transact((service) =>
+    service.reservePhoto(eventId, owner, { width: 400, height: 300 }),
+  );
+  const attaching = await transact((service) =>
+    service.reservePhoto(eventId, owner, { width: 400, height: 300 }),
+  );
+  const foreign = {
+    ...first,
+    _id: new ObjectId(),
+    eventId: randomUUID(),
+    expiresAt: new Date(now.getTime() - 120_000),
+  };
+  await repository.insertPhoto(foreign);
+  await repository.updatePhotos(eventId, [first._id], {
+    $set: { ready: true, expiresAt: new Date(now.getTime() - 60_000) },
+  });
+  await repository.updatePhotos(eventId, [attaching._id], {
+    $set: { ready: true, expiresAt: sweepAt },
+  });
+
+  expect((await repository.expiredPhotos(sweepAt, 1)).map(({ _id }) => _id)).toEqual([foreign._id]);
+  const [expired, staleScan] = await repository.expiredPhotos(sweepAt, 20, eventId);
+  expect(expired?._id).toEqual(first._id);
+  expect(staleScan?._id).toEqual(attaching._id);
+  await expect(
+    social.publicationPaths(eventId, owner, [first._id.toHexString()]),
+  ).rejects.toMatchObject({ code: "EVENT_WALL_PHOTO_UNAVAILABLE", status: 409 });
+  const attached = await transact((service) =>
+    service.publish(eventId, owner, {
+      caption: "Keep this photo",
+      photoIds: [attaching._id.toHexString()],
+    }),
+  );
+
+  await expect(repository.claimExpiredPhoto(staleScan, retryAt)).resolves.toBe(false);
+  await expect(repository.claimExpiredPhoto(expired, retryAt)).resolves.toBe(true);
+  await expect(repository.claimExpiredPhoto(expired, retryAt)).resolves.toBe(false);
+  expect(await repository.photo(eventId, expired._id)).toBeNull();
+  expect(await repository.expiredPhotos(sweepAt, 20, eventId)).toEqual([]);
+  expect((await repository.expiredPhotos(retryAt, 20, eventId)).map(({ _id }) => _id)).toEqual([
+    expired._id,
+  ]);
+
+  await repository.removePhoto(eventId, expired._id);
+  await repository.removePhoto(eventId, attaching._id);
+  expect(await photos.findOne({ _id: expired._id })).toBeNull();
+  expect(await photos.findOne({ _id: attaching._id })).toMatchObject({
+    postId: new ObjectId(attached.id),
+  });
+  await expect(
+    social.photoPath(eventId, member, attaching._id.toHexString(), "full"),
+  ).resolves.toBe(attaching.paths.full);
+});
+
+it("limits media and comments and projects reactions separately for each post", async () => {
+  const social = await setup("TERMINATED", true);
+  const makePost = async (actor: string, caption: string) => {
+    const photo = await transact((service) =>
+      service.reservePhoto(eventId, actor, { width: 100, height: 100 }),
+    );
+    const { id } = await transact((service) => service.completeUpload(eventId, actor, photo));
+    return transact((service) => service.publish(eventId, actor, { caption, photoIds: [id] }));
+  };
+  const first = await makePost(owner, "First post");
+  const second = await makePost(moderator, "Second post");
+  await transact((service) => service.react(eventId, member, first.id, "love"));
+  await transact((service) => service.react(eventId, demo, second.id, "trophy"));
+  const projected = await social.posts(eventId, member, { limit: 2 });
+  expect(
+    projected.items.map(({ id, viewerReaction, reactions }) => [id, viewerReaction, reactions]),
+  ).toEqual([
+    [second.id, null, { like: 0, love: 0, celebrate: 0, trophy: 1 }],
+    [first.id, "love", { like: 0, love: 1, celebrate: 0, trophy: 0 }],
+  ]);
+  const firstPage = await social.posts(eventId, member, { limit: 1 });
+  expect(firstPage.nextCursor).toBe(second.id);
+  await expect(
+    social.posts(eventId, member, { limit: 1, cursor: firstPage.nextCursor ?? "" }),
+  ).resolves.toMatchObject({ items: [{ id: first.id }], nextCursor: null });
+
+  const createdAt = new Date().toISOString();
+  await db.collection(COLLECTIONS.EVENT_WALL_COMMENTS).insertMany(
+    Array.from({ length: 30 }, () => ({
+      eventId,
+      postId: new ObjectId(first.id),
+      authorId: member,
+      role: "participant",
+      createdAt,
+      text: "Existing comment",
+    })),
+  );
+  await expect(
+    transact((service) => service.comment(eventId, member, first.id, "Another comment")),
+  ).rejects.toMatchObject({ code: "EVENT_WALL_COMMENT_RATE_LIMIT", status: 429 });
+  await db
+    .collection(COLLECTIONS.EVENT_WALL_PHOTOS)
+    .insertMany(
+      Array.from({ length: EVENT_WALL_EVENT_PHOTOS - 2 }, () => ({ eventId, ownerId: owner })),
+    );
+  await expect(
+    transact((service) => service.reservePhoto(eventId, owner, { width: 100, height: 100 })),
+  ).rejects.toMatchObject({ code: "EVENT_WALL_PHOTO_LIMIT", status: 409 });
+
+  await new RelationshipRepository(db).block(member, moderator);
+  await expect(social.posts(eventId, member, { limit: 2 })).resolves.toMatchObject({
+    items: [{ id: first.id }],
+  });
+  await expect(social.comments(eventId, member, second.id, { limit: 1 })).rejects.toMatchObject({
+    status: 404,
+  });
+  await expect(
+    social.photoPath(eventId, member, second.photos[0].id, "thumbnail"),
+  ).rejects.toMatchObject({ status: 404 });
+});
+
+it("loses access after a manager block or demotion and omits the username for a deleted author", async () => {
+  const social = await setup("CONFIRMED", true);
+  const message = await transact((service) =>
+    service.sendMessage(eventId, demo, { clientId: randomUUID(), text: "Hello" }),
+  );
+  await db.collection(COLLECTIONS.USERS).deleteOne({ clerkId: demo });
+  await expect(social.chat(eventId, member, { limit: 2 })).resolves.toMatchObject({
+    items: [{ id: message.id, author: { id: demo, username: "", role: "demonstrator" } }],
+  });
+
+  const photo = await transact((service) =>
+    service.reservePhoto(eventId, moderator, { width: 100, height: 100 }),
+  );
+  await db
+    .collection(COLLECTIONS.GROUP_MEMBERSHIPS)
+    .updateOne({ groupId, userId: moderator }, { $set: { role: "MEMBER" } });
+  await expect(
+    transact((service) => service.completeUpload(eventId, moderator, photo)),
+  ).rejects.toMatchObject({
+    code: "EVENT_SOCIAL_ACCESS_DENIED",
+    status: 403,
+  });
+  await new RelationshipRepository(db).block(owner, member);
+  await expect(social.access(eventId, member)).resolves.toMatchObject({
+    canChat: false,
+    canReadWall: false,
+  });
+  await expect(social.chat(eventId, member, { limit: 2 })).rejects.toMatchObject({
+    code: "EVENT_SOCIAL_ACCESS_DENIED",
+    status: 403,
   });
 });
 

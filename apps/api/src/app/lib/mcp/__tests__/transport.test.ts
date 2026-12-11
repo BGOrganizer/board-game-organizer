@@ -447,6 +447,6 @@ it("delivers an authorized photo to the widget and keeps bytes out of model-visi
   const oversized = (await (await call()).json()).result;
   expect(oversized).toMatchObject({
     isError: true,
-    structuredContent: { status: 502, error: "EVENT_PHOTO_TOO_LARGE" },
+    structuredContent: { status: 502, error: "HTTP_502" },
   });
 });

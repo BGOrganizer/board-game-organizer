@@ -10,12 +10,17 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { AppState } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
+import { scrollNativeListToEnd } from "@/test/nativeListGeometry";
 import { EventChat } from "../EventChat";
 import { EventWall } from "../EventWall";
 import { EventWallPhoto } from "../EventWallPhoto";
 
 const picker = vi.hoisted(() => ({ launchImageLibraryAsync: vi.fn() }));
 vi.mock("expo-image-picker", () => picker);
+vi.mock("expo-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("expo-router")>()),
+  useNavigation: () => ({ getState: () => ({ type: "stack" }) }),
+}));
 vi.mock("expo-router/react-navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("expo-router/react-navigation")>()),
   useIsFocused: () => true,
@@ -66,11 +71,16 @@ let state: {
   access: EventSocialAccess;
   accessStatus: number;
   chatStatus: number;
+  historyStatus: number;
   chatEmpty: boolean;
   sendStatus: number;
   photoStatus: number;
   publishStatus: number;
   deleteStatus: number;
+  reactionStatus: number;
+  commentStatus: number;
+  nextPosts: EventWallPost[];
+  nextPostsStatus: number;
   posts: EventWallPost[];
   comments: EventWallComment[];
 };
@@ -83,11 +93,16 @@ beforeEach(() => {
     access,
     accessStatus: 200,
     chatStatus: 200,
+    historyStatus: 200,
     chatEmpty: false,
     sendStatus: 200,
     photoStatus: 200,
     publishStatus: 200,
     deleteStatus: 200,
+    reactionStatus: 200,
+    commentStatus: 200,
+    nextPosts: [],
+    nextPostsStatus: 200,
     posts: [post],
     comments: [{ id: latestMessageId, author, createdAt, text: "See you next time" }],
   };
@@ -137,6 +152,8 @@ beforeEach(() => {
         }
         if (state.chatStatus !== 200)
           return json({ error: "Fixture chat unavailable" }, state.chatStatus);
+        if (url.searchParams.has("before") && state.historyStatus !== 200)
+          return json({ error: "Fixture older chat unavailable" }, state.historyStatus);
         if (state.chatEmpty) return json({ items: [], nextCursor: null });
         return json(
           url.searchParams.has("before")
@@ -161,16 +178,26 @@ beforeEach(() => {
           state.posts = [created, ...state.posts];
           return json(created);
         }
-        return json({ items: state.posts, nextCursor: null });
+        if (url.searchParams.has("cursor")) {
+          if (state.nextPostsStatus !== 200)
+            return json({ error: "Fixture next wall page unavailable" }, state.nextPostsStatus);
+          return json({ items: state.nextPosts, nextCursor: null });
+        }
+        return json({ items: state.posts, nextCursor: state.nextPosts.length ? postId : null });
       }
       if (url.pathname === `${path}/posts/${postId}/reaction`) {
-        state.posts = [
-          { ...post, viewerReaction: "love", reactions: { ...post.reactions, love: 1 } },
-        ];
+        if (state.reactionStatus !== 200)
+          return json({ error: "Fixture reaction failed" }, state.reactionStatus);
+        state.posts =
+          body.emoji === "love"
+            ? [{ ...post, viewerReaction: "love", reactions: { ...post.reactions, love: 1 } }]
+            : [post];
         return json(state.posts[0]);
       }
       if (url.pathname === `${path}/posts/${postId}/comments`) {
         if (http === "POST") {
+          if (state.commentStatus !== 200)
+            return json({ error: "Fixture comment failed" }, state.commentStatus);
           const created = { ...state.comments[0], id: olderMessageId, text: String(body.text) };
           state.comments = [...state.comments, created];
           return json(created);
@@ -237,9 +264,14 @@ function Fixture({
 }
 
 it("loads older chat pages, keeps a failed draft, and reconciles the successful message", async () => {
+  state.historyStatus = 503;
   await render(<Fixture mode="chat" />);
   expect(await screen.findByText(latest.text)).toBeOnTheScreen();
   await fireEvent.press(screen.getByTestId("event-chat-older"));
+  const retryHistory = await screen.findByRole("button", { name: "Try again" }, { timeout: 4000 });
+  expect(screen.getByText(latest.text)).toBeOnTheScreen();
+  state.historyStatus = 200;
+  await fireEvent.press(retryHistory);
   expect(await screen.findByText("Earlier message")).toBeOnTheScreen();
   const input = screen.getByTestId("event-chat-input");
   await fireEvent.changeText(input, "  See you tonight  ");
@@ -269,17 +301,24 @@ it.each(["denied capability", "forbidden conversation"] as const)(
   },
 );
 
-it("keeps a failed chat fetch distinct from an empty conversation after retry", async () => {
-  state.chatStatus = 503;
-  state.chatEmpty = true;
-  await render(<Fixture mode="chat" />);
-  expect(await screen.findByText("Could not load event chat")).toBeOnTheScreen();
-  expect(screen.queryByText("No messages yet")).toBeNull();
-  state.chatStatus = 200;
-  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByText("No messages yet")).toBeOnTheScreen();
-  expect(screen.getByTestId("event-chat-send")).toBeDisabled();
-});
+it.each(["access", "messages"] as const)(
+  "keeps a failed chat %s fetch distinct from an empty conversation after retry",
+  async (resource) => {
+    if (resource === "access") state.accessStatus = 503;
+    else state.chatStatus = 503;
+    state.chatEmpty = true;
+    await render(<Fixture mode="chat" />);
+    expect(
+      await screen.findByText("Could not load event chat", {}, { timeout: 4000 }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText("No messages yet")).toBeNull();
+    state.accessStatus = 200;
+    state.chatStatus = 200;
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("No messages yet")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-chat-send")).toBeDisabled();
+  },
+);
 
 it("allows a participant to react and comment while withholding the composer", async () => {
   await render(<Fixture mode="wall" capabilities={{ ...access, canPost: false }} />);
@@ -291,6 +330,18 @@ it("allows a participant to react and comment while withholding the composer", a
       true,
     ),
   );
+  state.reactionStatus = 503;
+  await fireEvent.press(screen.getByTestId("event-wall-reaction-love"));
+  expect(await screen.findByText("Could not update reaction")).toBeOnTheScreen();
+  expect(screen.getByTestId("event-wall-reaction-love")).toBeSelected();
+  state.reactionStatus = 200;
+  await fireEvent.press(screen.getByTestId("event-wall-reaction-love"));
+  await waitFor(() => expect(screen.getByTestId("event-wall-reaction-love")).not.toBeSelected());
+  expect(requests.filter(({ method }) => method === "PUT").map(({ body }) => body.emoji)).toEqual([
+    "love",
+    null,
+    null,
+  ]);
   await fireEvent.press(screen.getByTestId("event-wall-open-comments"));
   expect(
     await screen.findByText("See you next time", { includeHiddenElements: true }),
@@ -299,6 +350,17 @@ it("allows a participant to react and comment while withholding the composer", a
     screen.getByTestId("event-wall-comment-input", { includeHiddenElements: true }),
     "Thanks!",
   );
+  state.commentStatus = 503;
+  await fireEvent.press(
+    screen.getByTestId("event-wall-send-comment", { includeHiddenElements: true }),
+  );
+  expect(
+    await screen.findByText("Could not send comment", { includeHiddenElements: true }),
+  ).toBeOnTheScreen();
+  expect(
+    screen.getByTestId("event-wall-comment-input", { includeHiddenElements: true }).props.value,
+  ).toBe("Thanks!");
+  state.commentStatus = 200;
   await fireEvent.press(
     screen.getByTestId("event-wall-send-comment", { includeHiddenElements: true }),
   );
@@ -306,6 +368,22 @@ it("allows a participant to react and comment while withholding the composer", a
   expect(requests.some(({ method, url }) => method === "POST" && url.endsWith("/comments"))).toBe(
     true,
   );
+});
+
+it("keeps the first wall page visible and retries a failed next page", async () => {
+  const olderPost = { ...post, id: "000000000000000000000008", caption: "Older wall post" };
+  state.nextPosts = [olderPost];
+  state.nextPostsStatus = 503;
+  await render(<Fixture mode="wall" />);
+  expect(await screen.findByText(post.caption)).toBeOnTheScreen();
+  await scrollNativeListToEnd(screen.getByTestId("event-wall-posts"));
+  expect(
+    await screen.findByText("Could not load event wall", {}, { timeout: 4000 }),
+  ).toBeOnTheScreen();
+  expect(screen.getByText(post.caption)).toBeOnTheScreen();
+  state.nextPostsStatus = 200;
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText(olderPost.caption)).toBeOnTheScreen();
 });
 
 it("uploads selected photos, publishes their IDs, and loads the protected full image", async () => {
@@ -366,6 +444,40 @@ it("lets the manager retry deleting a post while photo uploads are unavailable",
   );
   expect(await screen.findByText("No posts yet")).toBeOnTheScreen();
   expect(screen.queryByText(post.caption)).toBeNull();
+});
+
+it("ignores canceled picking, rejects unavailable and oversized assets, then removes a photo", async () => {
+  picker.launchImageLibraryAsync
+    .mockResolvedValueOnce({ canceled: true, assets: null })
+    .mockRejectedValueOnce(new Error("System photo access unavailable"))
+    .mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        { uri: "file:///unavailable.webp" },
+        { uri: "file:///large.webp", base64: "A".repeat(2_700_000) },
+        { uri: "file:///selected.webp", base64: "UklGRg==" },
+        { uri: "file:///selected.webp", base64: "UklGRg==" },
+      ],
+    });
+  await render(<Fixture mode="wall" />);
+  await fireEvent.press(await screen.findByTestId("event-wall-new-post"));
+  const hidden = { includeHiddenElements: true };
+  const choosePhotos = () =>
+    fireEvent.press(screen.getByTestId("event-wall-choose-photos", hidden));
+  const publish = () => screen.getByTestId("event-wall-publish", hidden);
+  await choosePhotos();
+  expect(publish()).toBeDisabled();
+  expect(screen.queryByText("Could not select photos", hidden)).toBeNull();
+  await choosePhotos();
+  expect(await screen.findByText("Could not select photos", hidden)).toBeOnTheScreen();
+  await choosePhotos();
+  expect(await screen.findByText("Choose a supported photo up to 2 MB", hidden)).toBeOnTheScreen();
+  expect(screen.getAllByLabelText("Selected photo", hidden)).toHaveLength(1);
+  expect(publish()).toBeEnabled();
+  await fireEvent.press(screen.getByRole("button", { name: "Remove photo", ...hidden }));
+  expect(screen.queryByLabelText("Selected photo", hidden)).toBeNull();
+  expect(publish()).toBeDisabled();
+  expect(requests.some(({ method }) => method === "POST")).toBe(false);
 });
 
 it("offers an authenticated retry for a failed photo and drops it when the screen unmounts", async () => {

@@ -1,6 +1,7 @@
 import { URL } from "node:url";
 import {
   type EventParticipantResponse,
+  type EventSocialAccess,
   type GroupPersonResponse,
   type GroupRecordResponse,
   type NotificationAttentionTarget,
@@ -17,6 +18,7 @@ import {
   eventRecordKeys,
   eventRecordQuery,
   eventRecordsQuery,
+  eventSocialAccessQueryKey,
   groupPeopleQuery,
   groupRecordDetailQuery,
   notificationAttentionQuery,
@@ -215,6 +217,13 @@ function prepare(client: QueryClient) {
       page(mode === "accepted" ? members : []),
     );
   client.setQueryData(eventRecordQuery(options, event.id).queryKey, event);
+  client.setQueryData<EventSocialAccess>(eventSocialAccessQueryKey(options, event.id), {
+    canChat: true,
+    canReadWall: false,
+    canPost: false,
+    unreadChat: false,
+    photoUploadsAvailable: false,
+  });
   client.setQueryData(
     eventRecordsQuery(options, { groupId: group.id }).queryKey,
     page(groupEvents),
@@ -429,6 +438,7 @@ it.each(["group", "event", "table"] as const)(
               header,
             );
           } else if (kind === "event") {
+            expect(screen.getByRole("button", { name: "Event chat" })).toBeVisible();
             const dates = screen.getByText("Dates and times");
             await select("Tables");
             const tableName = await screen.findByText("Table #1");

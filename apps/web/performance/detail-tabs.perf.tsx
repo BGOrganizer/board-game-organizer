@@ -1,6 +1,7 @@
 import {
   type EventParticipantResponse,
   type EventParticipantsResponse,
+  type EventSocialAccess,
   type GroupPersonResponse,
   type GroupRecordResponse,
   type NotificationAttentionSnapshot,
@@ -17,6 +18,7 @@ import {
   eventRecordKeys,
   eventRecordQuery,
   eventRecordsQuery,
+  eventSocialAccessQueryKey,
   groupPeopleQuery,
   groupRecordDetailQuery,
   notificationAttentionQuery,
@@ -269,6 +271,13 @@ function renderCached(ui: ReactElement) {
       pageParams: [""],
     });
   client.setQueryData(eventRecordQuery(options, event.id).queryKey, event);
+  client.setQueryData<EventSocialAccess>(eventSocialAccessQueryKey(options, event.id), {
+    canChat: true,
+    canReadWall: false,
+    canPost: false,
+    unreadChat: false,
+    photoUploadsAvailable: false,
+  });
   client.setQueryData(eventRecordsQuery(options, { groupId: group.id }).queryKey, {
     pages: [{ items: groupEvents, nextCursor: null }],
     pageParams: [""],
@@ -392,6 +401,9 @@ const cases: {
       }),
     scenario: async () => {
       const header = screen.getByRole("heading", { name: event.name });
+      const chat = screen.getByRole("button", { name: "Event chat" });
+      expect(chat).toBeVisible();
+      expect(screen.queryByRole("tab", { name: "Wall" })).toBeNull();
       await selectTab("Participants");
       expect(await screen.findByText("@member-5")).toBeVisible();
       await selectTab("Tables");
@@ -403,6 +415,7 @@ const cases: {
       await selectTab("Tables");
       expect(await screen.findByRole("link", { name: "Open table: Table #1" })).toBeVisible();
       expect(screen.getByRole("heading", { name: event.name })).toBe(header);
+      expect(screen.getByRole("button", { name: "Event chat" })).toBe(chat);
     },
   },
   {
@@ -414,6 +427,9 @@ const cases: {
       }),
     scenario: async () => {
       const header = screen.getByRole("heading", { name: event.name });
+      const chat = screen.getByRole("button", { name: "Event chat" });
+      expect(chat).toBeVisible();
+      expect(screen.queryByRole("tab", { name: "Wall" })).toBeNull();
       await selectTab("Tables");
       await screen.findByRole("link", { name: "Open table: Table #1" });
       await selectTab("Participants");
@@ -449,6 +465,7 @@ const cases: {
         );
       });
       expect(await screen.findByRole("heading", { name: "Refreshed Friday games" })).toBe(header);
+      expect(screen.getByRole("button", { name: "Event chat" })).toBe(chat);
       await selectTab("Tables");
       expect(await screen.findByRole("link", { name: "Open table: Table #3" })).toBeVisible();
       expect(screen.queryByRole("link", { name: "Open table: Table #1" })).toBeNull();

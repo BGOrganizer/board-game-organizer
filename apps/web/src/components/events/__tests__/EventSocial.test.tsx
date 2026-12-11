@@ -31,9 +31,29 @@ const olderId = "08ce2c04a734479ab3c79545";
 const photoId = "c260eeb23b4b41fd9dc0bff3";
 const author = { id: "friend", username: "friend", role: "moderator" } as const;
 
-function setup(access: EventSocialAccess, status: "PLANNING" | "CONFIRMED" = "PLANNING") {
+const socialPath = `/api/events/${eventId}/social`;
+
+type OverrideResponse = (
+  path: string,
+  method: string,
+  params: URLSearchParams,
+) => Promise<Response> | Response | undefined;
+
+function setup(
+  access: EventSocialAccess,
+  status: "PLANNING" | "CONFIRMED" = "PLANNING",
+  overrideSocial?: OverrideResponse,
+) {
+  const objectUrl = vi.fn(() => "blob:http://localhost/image");
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = objectUrl;
+      static revokeObjectURL = vi.fn();
+    },
+  );
   const intersections = installBrowserIntersections();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   const marks: unknown[] = [];
   const first: EventChatMessage = {
     id: firstId,
@@ -60,10 +80,12 @@ function setup(access: EventSocialAccess, status: "PLANNING" | "CONFIRMED" = "PL
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(url);
     const method = init?.method ?? "GET";
-    const social = `/api/events/${eventId}/social`;
+    const social = socialPath;
     const input = init?.body ? JSON.parse(String(init.body)) : null;
     if (pathname.startsWith(social)) {
       expect(new Headers(init?.headers).get("authorization")).toBe("Bearer social-token");
+      const override = await overrideSocial?.(pathname.slice(social.length), method, searchParams);
+      if (override) return override;
     }
     if (pathname === social) return Response.json(access);
     if (pathname === `${social}/chat/read`) {
@@ -195,14 +217,6 @@ it("opens from the event header, acknowledges visible chat and retains the selec
 });
 
 it("limits wall publishing to managers and lets participants open photographs, react and comment", async () => {
-  const objectUrl = vi.fn(() => "blob:http://localhost/image");
-  vi.stubGlobal(
-    "URL",
-    class extends URL {
-      static createObjectURL = objectUrl;
-      static revokeObjectURL = vi.fn();
-    },
-  );
   const { client, fetcher } = setup(
     {
       canChat: true,
@@ -250,7 +264,19 @@ it("lets a manager publish photos, retry a failed publication without re-uploadi
   );
   fireEvent.click(await screen.findByRole("tab", { name: "Wall" }));
   fireEvent.click(await screen.findByRole("button", { name: "New post" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByLabelText("Photos")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "New post" }));
   const files = screen.getByLabelText("Photos");
+  fireEvent.change(files, {
+    target: {
+      files: Array.from(
+        { length: 9 },
+        (_, i) => new File(["image"], `board-${i}.webp`, { type: "image/webp" }),
+      ),
+    },
+  });
+  expect(screen.getByText("Select up to 8 photos.")).toBeVisible();
   fireEvent.change(files, {
     target: { files: [new File(["not an image"], "record.txt", { type: "text/plain" })] },
   });
@@ -275,8 +301,382 @@ it("lets a manager publish photos, retry a failed publication without re-uploadi
   expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ base64: "aW1hZ2U=" });
   const card = caption.closest('[data-slot="card"]') as HTMLElement;
   fireEvent.click(within(card).getByLabelText("Delete post"));
+  const dialog = await screen.findByRole("dialog", { name: "Delete post" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete post" })).toBeNull());
+  expect(caption).toBeVisible();
+  fireEvent.click(within(card).getByLabelText("Delete post"));
   const confirmation = await screen.findByRole("dialog", { name: "Delete post" });
   fireEvent.click(within(confirmation).getByText("Delete"));
   await waitFor(() => expect(screen.queryByText("Friday photo")).toBeNull());
+  client.clear();
+});
+
+function serviceUnavailable() {
+  return Response.json({ error: "API_UNAVAILABLE" }, { status: 503 });
+}
+
+it("recovers the chat history and retries a message without discarding its draft", async () => {
+  let loadInitial = false;
+  let loadOlder = false;
+  let sendMessage = false;
+  const { client, fetcher, marks, intersections } = setup(
+    {
+      canChat: true,
+      canReadWall: false,
+      canPost: false,
+      unreadChat: true,
+      photoUploadsAvailable: false,
+    },
+    "PLANNING",
+    (path, method, params) => {
+      if (path !== "/chat") return;
+      if (method === "POST") return sendMessage ? undefined : serviceUnavailable();
+      return (params.has("before") ? loadOlder : loadInitial) ? undefined : serviceUnavailable();
+    },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Event chat, unread messages" }));
+  const chat = within(await screen.findByRole("dialog", { name: "Event chat" }));
+  expect(await chat.findByText("Could not load messages")).toBeVisible();
+  loadInitial = true;
+  fireEvent.click(chat.getByRole("button", { name: "Try again" }));
+  expect(await chat.findByText("See you at the event!")).toBeVisible();
+
+  const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  act(() => intersections.intersect());
+  expect(marks).toHaveLength(0);
+  hidden.mockReturnValue("visible");
+  fireEvent(document, new Event("visibilitychange"));
+  await waitFor(() => expect(marks).toContainEqual({ throughId: firstId }));
+  act(() => intersections.intersect());
+  expect(marks).toHaveLength(1);
+
+  fireEvent.click(chat.getByRole("button", { name: "Older messages" }));
+  const retry = await chat.findByRole("button", { name: "Try again" });
+  loadOlder = true;
+  fireEvent.click(retry);
+  expect(await chat.findByText("An older message")).toBeVisible();
+
+  const draft = chat.getByRole("textbox", { name: "Write a message" });
+  const button = chat.getByRole("button", { name: "Send message" });
+  expect(button).toBeDisabled();
+  fireEvent.submit(draft.closest("form") as HTMLFormElement);
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  fireEvent.change(draft, { target: { value: "Try this plan" } });
+  fireEvent.keyDown(draft, { key: "Enter", shiftKey: true });
+  fireEvent.keyDown(draft, { key: "Enter", isComposing: true });
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  fireEvent.keyDown(draft, { key: "Enter" });
+  expect(await chat.findByText("Could not send message. Try again.")).toBeVisible();
+  expect(draft).toHaveValue("Try this plan");
+  sendMessage = true;
+  fireEvent.click(button);
+  expect(await chat.findByText("Try this plan", { selector: "p" })).toBeVisible();
+  expect(draft).toHaveValue("");
+  client.clear();
+});
+
+it("shows an empty conversation without reading a nonexistent message", async () => {
+  const { client, intersections, marks } = setup(
+    {
+      canChat: true,
+      canReadWall: false,
+      canPost: false,
+      unreadChat: false,
+      photoUploadsAvailable: false,
+    },
+    "PLANNING",
+    (path) => (path === "/chat" ? Response.json({ items: [], nextCursor: null }) : undefined),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Event chat" }));
+  expect(await screen.findByText("No messages yet")).toBeVisible();
+  act(() => intersections.intersect());
+  expect(marks).toEqual([]);
+  client.clear();
+});
+
+it("recovers an empty wall and disables the composer while photo storage is unavailable", async () => {
+  let serviceOnline = false;
+  const { client, fetcher } = setup(
+    {
+      canChat: false,
+      canReadWall: true,
+      canPost: true,
+      unreadChat: false,
+      photoUploadsAvailable: false,
+    },
+    "CONFIRMED",
+    (path) => {
+      if (path === "/posts")
+        return serviceOnline
+          ? Response.json({ items: [], nextCursor: null })
+          : serviceUnavailable();
+    },
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: "Wall" }));
+  expect(await screen.findByText("Could not load posts")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Event chat" })).toBeNull();
+  expect(screen.getByText("Photo uploads are unavailable")).toBeVisible();
+  expect(screen.getByRole("button", { name: "New post" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "New post" }));
+  expect(screen.queryByText("Caption")).toBeNull();
+  serviceOnline = true;
+  const wall = screen.getByRole("region", { name: "Event wall" });
+  fireEvent.click(within(wall).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("No posts yet")).toBeVisible();
+  expect(fetcher.mock.calls.some(([url]) => url.includes("/photos"))).toBe(false);
+  client.clear();
+});
+
+it("moves between photos and recovers failed loads and writes in a comment thread", async () => {
+  const additionalPhoto = "c260eeb23b4b41fd9dc0bff5";
+  const nextComment = "e8c1176f155f446a984c446c";
+  let commentsOnline = false;
+  let nextPageOnline = false;
+  let commentWriteOnline = false;
+  let reactionOnline = false;
+  let hasNewComment = false;
+  let selected = false;
+  const post = () => ({
+    id: postId,
+    author,
+    caption: "Two photos",
+    createdAt: at,
+    photos: [
+      { id: photoId, width: 400, height: 300 },
+      { id: additionalPhoto, width: 320, height: 200 },
+    ],
+    commentCount: hasNewComment ? 3 : 2,
+    reactions: { like: selected ? 1 : 0, love: 0, celebrate: 0, trophy: 0 },
+    viewerReaction: selected ? "like" : null,
+  });
+  const newComment = {
+    id: "e8c1176f155f446a984c446d",
+    author,
+    createdAt: at,
+    text: "Looking forward to the next event",
+  };
+  const { client } = setup(
+    {
+      canChat: true,
+      canReadWall: true,
+      canPost: false,
+      unreadChat: false,
+      photoUploadsAvailable: true,
+    },
+    "CONFIRMED",
+    (path, method, params) => {
+      if (path === "/posts") return Response.json({ items: [post()], nextCursor: null });
+      if (path === `/photos/${additionalPhoto}`) return serviceUnavailable();
+      if (path === `/posts/${postId}/reaction`) {
+        if (!reactionOnline) return serviceUnavailable();
+        selected = !selected;
+        return Response.json(post());
+      }
+      if (path !== `/posts/${postId}/comments`) return;
+      if (method === "POST") {
+        if (!commentWriteOnline) return serviceUnavailable();
+        hasNewComment = true;
+        return Response.json(newComment, { status: 201 });
+      }
+      if (!commentsOnline) return serviceUnavailable();
+      if (params.has("cursor")) {
+        if (!nextPageOnline) return serviceUnavailable();
+        return Response.json({
+          items: [
+            { id: nextComment, author, createdAt: at, text: "The venue was great" },
+            ...(hasNewComment ? [newComment] : []),
+          ],
+          nextCursor: null,
+        });
+      }
+      return Response.json({
+        items: [{ id: commentId, author, createdAt: at, text: "Thanks for having us" }],
+        nextCursor: commentId,
+      });
+    },
+  );
+
+  fireEvent.click(await screen.findByRole("tab", { name: "Wall" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Open photo 1" }));
+  const viewer = within(await screen.findByRole("dialog", { name: "Event photo" }));
+  expect(await viewer.findByRole("img", { name: "Event photo" })).toBeVisible();
+  expect(viewer.getByRole("button", { name: "Previous photo" })).toBeDisabled();
+  fireEvent.click(viewer.getByRole("button", { name: "Next photo" }));
+  expect(await viewer.findByRole("img", { name: "Photo unavailable" })).toBeVisible();
+  expect(viewer.getByRole("button", { name: "Next photo" })).toBeDisabled();
+  fireEvent.click(viewer.getByRole("button", { name: "Previous photo" }));
+  expect(await viewer.findByRole("img", { name: "Event photo" })).toBeVisible();
+  fireEvent.click(viewer.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  const react = screen.getByRole("button", { name: "Like" });
+  fireEvent.click(react);
+  expect(await screen.findByText("Could not update reaction. Try again.")).toBeVisible();
+  expect(react).toHaveAttribute("aria-pressed", "false");
+  reactionOnline = true;
+  fireEvent.click(react);
+  await waitFor(() => expect(react).toHaveAttribute("aria-pressed", "true"));
+  fireEvent.click(react);
+  await waitFor(() => expect(react).toHaveAttribute("aria-pressed", "false"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Comments (2)" }));
+  const thread = within(screen.getByRole("region", { name: "Comments" }));
+  expect(await thread.findByText("Could not load comments")).toBeVisible();
+  commentsOnline = true;
+  fireEvent.click(thread.getByRole("button", { name: "Try again" }));
+  expect(await thread.findByText("Thanks for having us")).toBeVisible();
+  fireEvent.click(thread.getByRole("button", { name: "Load more comments" }));
+  const retry = await thread.findByRole("button", { name: "Try again" });
+  nextPageOnline = true;
+  fireEvent.click(retry);
+  expect(await thread.findByText("The venue was great")).toBeVisible();
+
+  const draft = thread.getByRole("textbox", { name: "Write a comment" });
+  fireEvent.change(draft, { target: { value: "Looking forward to the next event" } });
+  const send = thread.getByRole("button", { name: "Send comment" });
+  fireEvent.click(send);
+  expect(await thread.findByText("Could not send comment. Try again.")).toBeVisible();
+  expect(draft).toHaveValue("Looking forward to the next event");
+  commentWriteOnline = true;
+  fireEvent.click(send);
+  expect(
+    await thread.findByText("Looking forward to the next event", { selector: "p" }),
+  ).toBeVisible();
+  expect(draft).toHaveValue("");
+  fireEvent.click(await screen.findByRole("button", { name: "Comments (3)" }));
+  expect(screen.queryByRole("region", { name: "Comments" })).toBeNull();
+  client.clear();
+});
+
+it("loads the next wall page on scroll and keeps the existing posts available if it fails", async () => {
+  const heldPage = Promise.withResolvers<Response>();
+  const first: EventWallPost = {
+    id: postId,
+    author,
+    caption: "Current wall post",
+    createdAt: at,
+    photos: [{ id: photoId, width: 400, height: 300 }],
+    commentCount: 0,
+    reactions: { like: 0, love: 0, celebrate: 0, trophy: 0 },
+    viewerReaction: null,
+  };
+  let requests = 0;
+  let recovered = false;
+  const { client } = setup(
+    {
+      canChat: true,
+      canReadWall: true,
+      canPost: true,
+      unreadChat: false,
+      photoUploadsAvailable: true,
+    },
+    "CONFIRMED",
+    (path, method, params) => {
+      if (path !== "/posts" || method !== "GET") return;
+      if (!params.has("cursor")) return Response.json({ items: [first], nextCursor: postId });
+      expect(params.get("cursor")).toBe(postId);
+      requests += 1;
+      if (requests === 1) return heldPage.promise;
+      if (!recovered) return serviceUnavailable();
+      return Response.json({
+        items: [{ ...first, id: olderId, caption: "", commentCount: 1 }],
+        nextCursor: null,
+      });
+    },
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: "Wall" }));
+  const firstPost = await screen.findByText("Current wall post");
+  expect(requests).toBe(0);
+  fireEvent.wheel(window);
+  await waitFor(() => expect(requests).toBe(1));
+  fireEvent.wheel(window);
+  await act(() => new Promise((resolve) => window.requestAnimationFrame(resolve)));
+  expect(requests).toBe(1);
+
+  await act(() => heldPage.resolve(serviceUnavailable()));
+  const retry = await screen.findByRole("button", { name: "Could not load posts. Try again" });
+  expect(firstPost).toBeVisible();
+  expect(requests).toBe(2);
+  fireEvent.wheel(window);
+  await act(() => new Promise((resolve) => window.requestAnimationFrame(resolve)));
+  expect(requests).toBe(2);
+
+  recovered = true;
+  fireEvent.click(retry);
+  expect(await screen.findByRole("button", { name: "Comments (1)" })).toBeVisible();
+  expect(firstPost).toBeVisible();
+  fireEvent.wheel(window);
+  await act(() => new Promise((resolve) => window.requestAnimationFrame(resolve)));
+  expect(requests).toBe(3);
+  client.clear();
+});
+
+it("retains the chat scroll position and a new draft while a send is pending", async () => {
+  const send = Promise.withResolvers<Response>();
+  const nextId = "c68b4cbe95424113837283d5";
+  const { client, fetcher, marks, intersections } = setup(
+    {
+      canChat: true,
+      canReadWall: false,
+      canPost: false,
+      unreadChat: true,
+      photoUploadsAvailable: false,
+    },
+    "PLANNING",
+    (path, method) => {
+      if (path === "/chat" && method === "POST") return send.promise;
+    },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Event chat, unread messages" }));
+  const chat = within(await screen.findByRole("dialog", { name: "Event chat" }));
+  const list = await chat.findByRole("list", { name: "Messages" });
+  const viewport = list.parentElement as HTMLElement;
+  const marker = viewport.lastElementChild as HTMLElement;
+  vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 100));
+  const geometry = vi
+    .spyOn(marker, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 200, 1, 1));
+  act(() => intersections.intersect(true));
+  act(() => intersections.intersect(false));
+  expect(marks).toHaveLength(0);
+
+  let scrollHeight = 620;
+  Object.defineProperties(viewport, {
+    scrollHeight: { get: () => scrollHeight },
+    clientHeight: { value: 100 },
+  });
+  viewport.scrollTop = 42;
+  fireEvent.scroll(viewport);
+  fireEvent.click(chat.getByRole("button", { name: "Older messages" }));
+  scrollHeight = 800;
+  expect(await chat.findByText("An older message")).toBeVisible();
+  expect(viewport.scrollTop).toBe(222);
+
+  const draft = chat.getByRole("textbox", { name: "Write a message" });
+  const button = chat.getByRole("button", { name: "Send message" });
+  fireEvent.change(draft, { target: { value: "First draft" } });
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toBeDisabled());
+  fireEvent.change(draft, { target: { value: "Second draft" } });
+  fireEvent.submit(draft.closest("form") as HTMLFormElement);
+  expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+  geometry.mockReturnValue(new DOMRect(0, 90, 1, 1));
+  await act(() =>
+    send.resolve(
+      Response.json({
+        id: nextId,
+        author,
+        createdAt: "2030-06-01T10:02:00.000Z",
+        text: "First draft",
+      }),
+    ),
+  );
+  expect(await chat.findByText("First draft")).toBeVisible();
+  expect(draft).toHaveValue("Second draft");
+  expect(button).toBeEnabled();
+  expect(viewport.scrollTop).toBe(scrollHeight);
+  act(() => intersections.intersect());
+  await waitFor(() => expect(marks).toContainEqual({ throughId: nextId }));
   client.clear();
 });

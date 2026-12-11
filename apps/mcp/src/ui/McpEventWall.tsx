@@ -1,11 +1,7 @@
 import {
-  EVENT_CHAT_TEXT_LIMIT,
   EVENT_WALL_PHOTO_BYTES,
   EVENT_WALL_POST_PHOTOS,
   EVENT_WALL_TEXT_LIMIT,
-  type EventChatMessage,
-  type EventSocialAccess,
-  type EventSocialPage,
   type EventWallComment,
   type EventWallPhoto,
   type EventWallPost,
@@ -23,16 +19,14 @@ import {
   ToggleButton,
 } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import type { App } from "@modelcontextprotocol/ext-apps";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Send, Trash2 } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { ContactConfirmDialog } from "@/components/common/ui/ContactConfirmDialog";
-import { EventChatMessageBubble } from "@/components/events/social/EventChatMessageBubble";
 import { EventSocialIdentity } from "@/components/events/social/EventSocialIdentity";
+import { McpSocialTextComposer } from "./McpSocialTextComposer";
 import { callTool, callToolResult, record } from "./protocol";
-
-type Props = { app: App; eventId: string; viewerUserId?: string };
+import { type McpEventSocialProps, usePanelList, useSocialAccess } from "./useMcpEventSocial";
 
 const reactions = {
   like: "👍",
@@ -41,178 +35,12 @@ const reactions = {
   trophy: "🏆",
 } satisfies Record<EventWallReaction, string>;
 
-function useSocialAccess({ app, eventId, viewerUserId }: Props) {
-  return useQuery({
-    queryKey: ["mcp-event-social", viewerUserId, eventId, "access"],
-    queryFn: ({ signal }) =>
-      callTool(
-        app,
-        "get_event_social_access",
-        { params: { eventId } },
-        signal,
-      ) as Promise<EventSocialAccess>,
-    retry: false,
-  });
-}
-
-function usePanelList<T>(props: Props, operation: string, enabled: boolean, postId?: string) {
-  const { app, eventId, viewerUserId } = props;
-  const queryKey = ["mcp-event-social", viewerUserId, eventId, operation, postId] as const;
-  const q = useInfiniteQuery({
-    queryKey,
-    enabled,
-    initialPageParam: "",
-    queryFn: ({ pageParam, signal }) =>
-      callTool(
-        app,
-        operation,
-        {
-          params: { eventId, ...(postId ? { postId } : {}) },
-          query: {
-            limit: 10,
-            ...(pageParam
-              ? { [operation === "list_event_chat_messages" ? "before" : "cursor"]: pageParam }
-              : {}),
-          },
-        },
-        signal,
-      ) as Promise<EventSocialPage<T>>,
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    retry: false,
-  });
-  return {
-    ...q,
-    queryKey,
-    items: q.isError ? [] : (q.data?.pages.flatMap((page) => page.items) ?? []),
-  };
-}
-
-function WriteText({
-  label,
-  length,
-  send,
-  pending,
-  error,
-}: {
-  label: string;
-  length: number;
-  send: (text: string) => Promise<unknown>;
-  pending: boolean;
-  error: boolean;
-}) {
-  const { t } = useLingui();
-  const [draft, setDraft] = useState("");
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = draft.trim();
-    if (!text || pending) return;
-    try {
-      await send(text);
-      setDraft((current) => (current === draft ? "" : current));
-    } catch {
-      // The mutation error stays visible and the draft can be retried.
-    }
-  }
-  return (
-    <form className="space-y-2" onSubmit={(event) => void submit(event)}>
-      <div className="flex items-end gap-2">
-        <TextField fullWidth aria-label={label} value={draft} onChange={setDraft}>
-          <TextArea rows={1} placeholder={label} maxLength={length} />
-        </TextField>
-        <Button
-          size="sm"
-          isIconOnly
-          type="submit"
-          aria-label={t`Send`}
-          isDisabled={pending || !draft.trim()}
-        >
-          <Send size={16} aria-hidden />
-        </Button>
-      </div>
-      {error && <p role="alert">{t`Could not send. Try again.`}</p>}
-    </form>
-  );
-}
-
-export function McpEventChat(props: Props) {
-  const { app, eventId } = props;
-  const { t } = useLingui();
-  const client = useQueryClient();
-  const access = useSocialAccess(props);
-  const list = usePanelList<EventChatMessage>(
-    props,
-    "list_event_chat_messages",
-    access.data?.canChat === true,
-  );
-  const send = useMutation({
-    mutationFn: (text: string) =>
-      callTool(app, "send_event_chat_message", {
-        params: { eventId },
-        body: { text, clientId: crypto.randomUUID() },
-      }),
-    onSuccess: () => client.invalidateQueries({ queryKey: list.queryKey, exact: true }),
-  });
-  const markRead = useMutation({
-    mutationFn: (throughId: string) =>
-      callTool(app, "mark_event_chat_read", { params: { eventId }, body: { throughId } }),
-    onSuccess: () =>
-      client.invalidateQueries({
-        queryKey: ["mcp-event-social", props.viewerUserId, eventId, "access"],
-        exact: true,
-      }),
-  });
-  if (access.isPending || (access.data?.canChat && list.isPending))
-    return <Skeleton className="h-24 w-full" />;
-  if (!access.data?.canChat || access.isError) return <p>{t`Event chat is unavailable.`}</p>;
-  const rows = [...list.items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const latest = list.data?.pages[0]?.items.at(-1);
-  return (
-    <section className="space-y-2" aria-label={t`Event chat`}>
-      {list.isError && <p role="alert">{t`Could not load messages.`}</p>}
-      <div className="flex flex-wrap gap-2">
-        {list.hasNextPage && (
-          <Button
-            variant="ghost"
-            size="sm"
-            isDisabled={list.isFetching}
-            onPress={() => void list.fetchNextPage()}
-          >{t`Earlier messages`}</Button>
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          isDisabled={list.isFetching}
-          onPress={() => void list.refetch()}
-        >{t`Refresh`}</Button>
-      </div>
-      <ol className="space-y-2">
-        {rows.map((row) => (
-          <li key={row.id}>
-            <EventChatMessageBubble message={row} own={row.author.id === props.viewerUserId} />
-          </li>
-        ))}
-      </ol>
-      {access.data.unreadChat && latest ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          isDisabled={markRead.isPending}
-          onPress={() => markRead.mutate(latest.id)}
-        >{t`Mark as read`}</Button>
-      ) : null}
-      {markRead.isError && <p role="alert">{t`Could not mark changes as read. Try again.`}</p>}
-      <WriteText
-        label={t`Write a message`}
-        length={EVENT_CHAT_TEXT_LIMIT}
-        send={send.mutateAsync}
-        pending={send.isPending}
-        error={send.isError}
-      />
-    </section>
-  );
-}
-
-function WallPhoto({ app, eventId, viewerUserId, photo }: Props & { photo: EventWallPhoto }) {
+function WallPhoto({
+  app,
+  eventId,
+  viewerUserId,
+  photo,
+}: McpEventSocialProps & { photo: EventWallPhoto }) {
   const { t } = useLingui();
   const q = useQuery({
     queryKey: ["mcp-event-wall-photo", viewerUserId, eventId, photo.id],
@@ -247,7 +75,7 @@ function WallPhoto({ app, eventId, viewerUserId, photo }: Props & { photo: Event
   );
 }
 
-function McpPostComments({ postId, ...props }: Props & { postId: string }) {
+function McpPostComments({ postId, ...props }: McpEventSocialProps & { postId: string }) {
   const { t } = useLingui();
   const client = useQueryClient();
   const { app, eventId, viewerUserId } = props;
@@ -273,7 +101,7 @@ function McpPostComments({ postId, ...props }: Props & { postId: string }) {
           onPress={() => void list.fetchNextPage({ cancelRefetch: false })}
         >{t`Load more`}</Button>
       )}
-      <WriteText
+      <McpSocialTextComposer
         label={t`Write a comment`}
         length={EVENT_WALL_TEXT_LIMIT}
         send={add.mutateAsync}
@@ -284,7 +112,7 @@ function McpPostComments({ postId, ...props }: Props & { postId: string }) {
   );
 }
 
-function WallComposer({ app, eventId, viewerUserId }: Props) {
+function WallComposer({ app, eventId, viewerUserId }: McpEventSocialProps) {
   const { t } = useLingui();
   const client = useQueryClient();
   const [files, setFiles] = useState<File[]>([]);
@@ -360,7 +188,7 @@ function WallComposer({ app, eventId, viewerUserId }: Props) {
   );
 }
 
-export function McpEventWall(props: Props) {
+export function McpEventWall(props: McpEventSocialProps) {
   const { app, eventId } = props;
   const { t } = useLingui();
   const client = useQueryClient();

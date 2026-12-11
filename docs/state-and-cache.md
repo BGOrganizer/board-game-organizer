@@ -88,9 +88,9 @@ Keep per-resource stale and retention times deliberate. Revalidate stale data in
 navigation, rather than polling every list. Notifications alone watch for unrelated remote events
 proactively; presence heartbeat and polling while an explicitly started BGG sync is in progress are
 narrow exceptions. The open Event chat polls incrementally for messages. Event details recheck
-chat attention with a slower, resource-scoped read. Chat, wall and authenticated image payloads
-stay in memory and use account-owned cache keys. Relevant notification events may mark affected data stale without fetching every
-inactive query.
+chat attention every 30 seconds. Immediate reentry reuses the resource-scoped access result.
+Chat, wall and authenticated image payloads stay in memory and use account-owned cache keys.
+Relevant notification events may mark affected data stale without fetching every inactive query.
 
 Every relationship mutation must mark the `['contacts']` prefix stale; if search is active,
 `useContacts` must rerun the last query so action state updates without manual refresh. Event/Table/registration

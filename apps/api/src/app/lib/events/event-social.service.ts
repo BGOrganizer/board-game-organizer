@@ -37,7 +37,8 @@ function page<T extends { _id: ObjectId }, U>(
   project: (rows: T[]) => U[],
 ) {
   const items = rows.slice(0, limit);
-  const nextCursor = rows.length > limit ? (items.at(-1)?._id.toHexString() ?? null) : null;
+  const last = items.at(-1);
+  const nextCursor = last && rows.length > limit ? last._id.toHexString() : null;
   return { items: project(items), nextCursor };
 }
 

@@ -1,5 +1,6 @@
 import type { EventChatMessage } from "@board-game-organizer/schemas";
 import {
+  eventSocialAccessQueryKey,
   eventWallPhotoRequest,
   useEventChat,
   useEventSocialAccess,
@@ -17,12 +18,7 @@ const options = {
   getToken: vi.fn(async () => "fresh"),
 };
 const eventId = "event-one";
-const ids = [
-  "0".repeat(23) + "1",
-  "0".repeat(23) + "2",
-  "0".repeat(23) + "3",
-  "0".repeat(23) + "4",
-];
+const ids = [1, 2, 3, 4].map((id) => String(id).padStart(24, "0"));
 function message(index: number, text: string): EventChatMessage {
   return {
     id: ids[index],
@@ -181,4 +177,177 @@ it("routes each wall action through the scoped API and revalidates the open page
       }),
     );
   }
+});
+
+it("keeps the active cursor when no new messages arrive and hides history on access denial", async () => {
+  let denied = false;
+  const fetcher = vi.fn(async (input: string) => {
+    const url = new URL(input);
+    if (denied) return Response.json({ error: "EVENT_SOCIAL_ACCESS_DENIED" }, { status: 403 });
+    if (url.searchParams.get("after")) return Response.json({ items: [], nextCursor: null });
+    const first = message(1, "First at this time");
+    const second = { ...message(2, "Second at this time"), createdAt: first.createdAt };
+    return Response.json({ items: [second, first], nextCursor: null });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const model = renderHook(({ active }) => useEventChat(options, eventId, active), {
+    initialProps: { active: true },
+    wrapper: wrapper(),
+  });
+  await waitFor(() => {
+    expect(model.result.current.messages.map(({ text }) => text)).toEqual([
+      "First at this time",
+      "Second at this time",
+    ]);
+  });
+  for (const _request of [0, 1]) {
+    await act(async () => {
+      await model.result.current.refetch();
+    });
+  }
+  expect(
+    fetcher.mock.calls.slice(1).map(([url]) => new URL(url).searchParams.get("after")),
+  ).toEqual([ids[1], ids[1]]);
+  denied = true;
+  await act(async () => {
+    await model.result.current.refetch();
+  });
+  await waitFor(() => {
+    expect(model.result.current.error).toMatchObject({ status: 403 });
+    expect(model.result.current.messages).toEqual([]);
+  });
+  model.rerender({ active: false });
+});
+
+it("retains a successful send immediately, including when chat history was never cached", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(message(0, "Sent"))),
+  );
+  const model = renderHook(() => useEventChat(options, eventId, false), { wrapper: wrapper() });
+  await act(async () => {
+    await model.result.current.send.mutateAsync("Sent");
+  });
+  await waitFor(() => expect(model.result.current.messages).toEqual([message(0, "Sent")]));
+});
+
+it("returns the failed action, invalidating access only for a permission failure", async () => {
+  const access = {
+    canChat: true,
+    canReadWall: true,
+    canPost: true,
+    unreadChat: false,
+    photoUploadsAvailable: true,
+  };
+  let status = 503;
+  const fetcher = vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.method !== "GET") return Response.json({ error: "ACTION_FAILED" }, { status });
+    return new URL(input).pathname.endsWith("/social")
+      ? Response.json(access)
+      : Response.json({ items: [], nextCursor: null });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const model = renderHook(
+    () => ({
+      access: useEventSocialAccess(options, eventId),
+      wall: useEventWall(options, eventId, true),
+    }),
+    { wrapper: wrapper() },
+  );
+  await waitFor(() => expect(model.result.current.access.data).toEqual(access));
+  await act(async () => {
+    await expect(
+      model.result.current.wall.publish.mutateAsync({ caption: "Draft", photoIds: [ids[0]] }),
+    ).rejects.toMatchObject({ status: 503 });
+  });
+  const accessCalls = () =>
+    fetcher.mock.calls.filter(([url]) => new URL(url).pathname.endsWith("/social"));
+  expect(accessCalls()).toHaveLength(1);
+  status = 403;
+  access.canPost = false;
+  await act(async () => {
+    await expect(
+      model.result.current.wall.publish.mutateAsync({ caption: "Draft", photoIds: [ids[0]] }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+  await waitFor(() => expect(model.result.current.access.data?.canPost).toBe(false));
+  expect(accessCalls()).toHaveLength(2);
+});
+
+it("pages wall posts through the scoped cursor and hides cached photos when access is revoked", async () => {
+  let denied = false;
+  const fetcher = vi.fn(async (input: string) => {
+    if (denied) return Response.json({ error: "EVENT_SOCIAL_ACCESS_DENIED" }, { status: 403 });
+    const cursor = new URL(input).searchParams.get("cursor");
+    return Response.json(
+      cursor
+        ? { items: [{ id: ids[1] }], nextCursor: null }
+        : { items: [{ id: ids[0] }], nextCursor: ids[0] },
+    );
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const model = renderHook(() => useEventWall(options, eventId, true), { wrapper: wrapper() });
+  await waitFor(() => expect(model.result.current.posts.map(({ id }) => id)).toEqual([ids[0]]));
+  await act(async () => {
+    await model.result.current.list.fetchNextPage();
+  });
+  await waitFor(() =>
+    expect(model.result.current.posts.map(({ id }) => id)).toEqual([ids[0], ids[1]]),
+  );
+  expect(fetcher.mock.calls.map(([url]) => new URL(url).searchParams.get("cursor"))).toContain(
+    ids[0],
+  );
+  denied = true;
+  await act(async () => {
+    await model.result.current.list.refetch();
+  });
+  await waitFor(() => {
+    expect(model.result.current.list.error).toMatchObject({ status: 403 });
+    expect(model.result.current.posts).toEqual([]);
+  });
+});
+
+it("does not apply a late chat receipt after the active account changes", async () => {
+  let finish: (value: Response) => void = () => {};
+  const request = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const send = vi.fn(() => request);
+  vi.stubGlobal("fetch", send);
+  const model = renderHook(({ userId }) => useEventChat({ ...options, userId }, eventId, false), {
+    initialProps: { userId: "player" },
+    wrapper: wrapper(),
+  });
+  let posted: Promise<EventChatMessage>;
+  act(() => {
+    posted = model.result.current.send.mutateAsync("My old account");
+  });
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  model.rerender({ userId: "another-account" });
+  await act(async () => {
+    finish(Response.json(message(0, "My old account")));
+    await posted;
+  });
+  expect(model.result.current.messages).toEqual([]);
+});
+
+it("reuses the current account's chat access on immediate Event detail reentry", () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  const scope = wrapper();
+  const client = clients.at(-1);
+  const access = {
+    canChat: true,
+    canReadWall: false,
+    canPost: false,
+    unreadChat: true,
+    photoUploadsAvailable: false,
+  };
+  client?.setQueryData(eventSocialAccessQueryKey(options, eventId), access);
+  const first = renderHook(() => useEventSocialAccess(options, eventId), { wrapper: scope });
+  expect(first.result.current.data).toEqual(access);
+  first.unmount();
+  const second = renderHook(() => useEventSocialAccess(options, eventId), { wrapper: scope });
+  expect(second.result.current.data).toEqual(access);
+  expect(fetcher).not.toHaveBeenCalled();
 });

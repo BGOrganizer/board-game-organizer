@@ -22,7 +22,8 @@ import { EventTableParticipantsHelp } from "@/components/events/EventTablePartic
 import { EventTableScheduleCard } from "@/components/events/EventTableScheduleCard";
 import { EventVoteLegendContent } from "@/components/events/EventVoteLegendContent";
 import { GroupDetailView } from "@/components/groups/GroupDetailView";
-import { McpEventChat, McpEventWall } from "./EventSocialPanel";
+import { McpEventChat } from "./McpEventChat";
+import { McpEventWall } from "./McpEventWall";
 import { McpGameListRow } from "./McpGameListRow";
 import { callToolResult } from "./protocol";
 import { RankingResults } from "./RankingResults";
