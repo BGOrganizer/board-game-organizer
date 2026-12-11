@@ -212,8 +212,6 @@ function resetRun() {
   seedCollection("snapshot-one");
 }
 beforeEach(() => {
-  // Deliver cached Query observer updates in the same act turn as each gesture.
-  notifyManager.setScheduler(queueMicrotask);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -289,6 +287,8 @@ async function expectCollectionObserver(query: string, types: "all" | "games") {
 }
 
 it("actual Profile: cached Activity Player Collection entry and reentry preserve independent drafts without HTTP", async () => {
+  // Deliver cached Query observer updates in the same act turn as each gesture.
+  notifyManager.setScheduler(queueMicrotask);
   const result = await measureRenders(<Root direct />, {
     beforeEach: resetRun,
     afterEach: () => {
