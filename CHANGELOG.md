@@ -1,3 +1,81 @@
+## [1.12.0](https://github.com/BGOrganizer/board-game-organizer/compare/v1.11.0...v1.12.0) (2026-12-11)
+
+### ✨ Features
+
+* add role filters and ordering to group and event lists ([ddca48f](https://github.com/BGOrganizer/board-game-organizer/commit/ddca48fa39114a54aee1f91bcb2089199a36af48))
+* complete notification routing and artwork ([d55b1fa](https://github.com/BGOrganizer/board-game-organizer/commit/d55b1faa3762c04aff336538bab0c87070c329b4))
+* improve group discovery and card details ([56b178e](https://github.com/BGOrganizer/board-game-organizer/commit/56b178e26ddf2624bd14c832a11803e952f3699f))
+* refactor contact group and event notifications ([237749e](https://github.com/BGOrganizer/board-game-organizer/commit/237749e2bd2c982a1b3ba918917e2caeed4b00e1))
+* refine contact discovery and event table lists ([77c2133](https://github.com/BGOrganizer/board-game-organizer/commit/77c21338be5fbfe1a9722b3307f8ab8e70b9c39a))
+* send precise table notifications ([b476897](https://github.com/BGOrganizer/board-game-organizer/commit/b476897a1fb80f8da0017c5aa5dfec87e1fed353))
+* split participant proposal notifications ([0c3d37b](https://github.com/BGOrganizer/board-game-organizer/commit/0c3d37b6f9b38f2bfdbdcc178b8c847407778481))
+* standardize list search and game sorting ([bc8d2a0](https://github.com/BGOrganizer/board-game-organizer/commit/bc8d2a0df667f1024b73903885570c6b068b96a3))
+* unify search across contacts, groups and events ([496f6ea](https://github.com/BGOrganizer/board-game-organizer/commit/496f6ea07eaf584cb71758a7badca12e4df94b64))
+
+### 🐛 Bug Fixes
+
+* align confirmed and finished table results ([878d5cb](https://github.com/BGOrganizer/board-game-organizer/commit/878d5cb9e3e768958f8dbb6ad612e1942e19a210))
+* align ranking rows and table history search ([42b4f65](https://github.com/BGOrganizer/board-game-organizer/commit/42b4f656d88bb2668d9265219be8fb3ce3c0036e))
+* assign the preview webhook through the Vercel API ([b4c0439](https://github.com/BGOrganizer/board-game-organizer/commit/b4c04395e2aaf3ac77366e223ff65dc2c6013d88))
+* clarify completed table card popovers ([dc49569](https://github.com/BGOrganizer/board-game-organizer/commit/dc4956957bdc4d6317cbac6a76ba7fd773bc96a2))
+* close notification CI and coverage gaps ([7fbe304](https://github.com/BGOrganizer/board-game-organizer/commit/7fbe304e2716a2f2665c61befa9d9e84837b2760))
+* dock event group search below the app header ([6a5cc98](https://github.com/BGOrganizer/board-game-organizer/commit/6a5cc981260fb23e77cac998217308fb52812d3b))
+* keep location search inside the safe area ([2b302cd](https://github.com/BGOrganizer/board-game-organizer/commit/2b302cd63c7efa5f2bd412a10a5f5ac9e7b52aee))
+* keep the history list accessible during loading ([ce10167](https://github.com/BGOrganizer/board-game-organizer/commit/ce10167490345c0218ee83aef28d9b86d61499b6))
+* limit proposal notification compatibility retries ([74030e9](https://github.com/BGOrganizer/board-game-organizer/commit/74030e97e1f9dec75b47155bf8d894fb57ad5718))
+* preserve group search performance and localization ([2be03a5](https://github.com/BGOrganizer/board-game-organizer/commit/2be03a5345cca66c069e20829a83d30c82a9be2b))
+* preserve historical contact notification routes ([0b3e2a4](https://github.com/BGOrganizer/board-game-organizer/commit/0b3e2a4cb1404b5bca132ed3de01ad8e3f3bac9a))
+* preserve notification dots across bell scopes ([290540e](https://github.com/BGOrganizer/board-game-organizer/commit/290540e99342f1e26b2e8ca965075f75c4a53335))
+
+### ⚡ Performance
+
+* avoid redundant native address search renders ([54a2327](https://github.com/BGOrganizer/board-game-organizer/commit/54a2327d24c0f7eaf8e1ed4bb58178b2d56cec7e))
+* defer history list and sort menu work ([b39c2e8](https://github.com/BGOrganizer/board-game-organizer/commit/b39c2e810aabc67b0ddb58dce163da8c57507916))
+* defer participant attention queries until needed ([d8f3c2a](https://github.com/BGOrganizer/board-game-organizer/commit/d8f3c2ac94e38157cce4f8ed2f7fd4273742cd7f))
+* defer reminder controls and stabilize profile measurements ([700cc08](https://github.com/BGOrganizer/board-game-organizer/commit/700cc086aad4a5d32821556ce921c0a861caf0ec))
+* isolate group search renders and retain schedule benchmarks ([2b05513](https://github.com/BGOrganizer/board-game-organizer/commit/2b05513270c8c6ecbc9e474cc299ccb67cec3f04))
+* keep event and group tab collections stable ([e87bf5c](https://github.com/BGOrganizer/board-game-organizer/commit/e87bf5c9f09118d31aef797236527eebd1af589d))
+* preserve tab collections while hiding navigation ([bdba3ca](https://github.com/BGOrganizer/board-game-organizer/commit/bdba3ca1c17f9011e068bd95eb4a65c6b55c5d70))
+* render compact web filters without extra markup ([877c573](https://github.com/BGOrganizer/board-game-organizer/commit/877c573dc82666ff0b99403e2c70cd6807b4bc76))
+* retain native group and event list controls ([b9132a7](https://github.com/BGOrganizer/board-game-organizer/commit/b9132a77ae988041d98dab6168f8f949b4dba535))
+* skip web list commits when the visible rows stay stable ([f4e5cff](https://github.com/BGOrganizer/board-game-organizer/commit/f4e5cffd8a8c2dc9c1477df7f4ae0f59a9ddaf70))
+* stabilize group section entry renders ([d0e4325](https://github.com/BGOrganizer/board-game-organizer/commit/d0e4325684e082ed73551d570c50bf8fe1200566))
+* subscribe to alerts only for visible history tables ([4f62fee](https://github.com/BGOrganizer/board-game-organizer/commit/4f62feebe95364a50be60d92b96c6e0e412545b8))
+
+### 🧪 Tests
+
+* accept the player count option in the native sort fixture ([ac81930](https://github.com/BGOrganizer/board-game-organizer/commit/ac81930b3ff9bdf1cd65e0c3600b629dcc820c74))
+* align contact search acceptance contracts ([153046e](https://github.com/BGOrganizer/board-game-organizer/commit/153046edd71c83e9207bc39d865316e1314bab19))
+* align native search layout contracts ([a9aeb56](https://github.com/BGOrganizer/board-game-organizer/commit/a9aeb567be43ee3d2bcbe0c82d67e1746fce7291))
+* cache current notification targets for render benchmarks ([9c8e87d](https://github.com/BGOrganizer/board-game-organizer/commit/9c8e87d8f887c3430c7a454024d5e1c62202681c))
+* compare complete confirmed result rows ([382d044](https://github.com/BGOrganizer/board-game-organizer/commit/382d04454e42c8299e08f5991c1d57e3b21ffae0))
+* cover contact actions in unified search ([0549a4f](https://github.com/BGOrganizer/board-game-organizer/commit/0549a4f18b2f9d59c72715de63a0c1e6946eae50))
+* cover exact event list filters and ordering ([3b594ad](https://github.com/BGOrganizer/board-game-organizer/commit/3b594ad8337d642190e0050c9920b556c0b8793b))
+* cover group search recovery paths ([12486ce](https://github.com/BGOrganizer/board-game-organizer/commit/12486cec7ff8794f59754fd8e0538bc21f416b0f))
+* cover history sorting through the native screen ([19fbcda](https://github.com/BGOrganizer/board-game-organizer/commit/19fbcdab7d1baba578cd6de2a6db047d42093b37))
+* cover location search header offset ([6e122cd](https://github.com/BGOrganizer/board-game-organizer/commit/6e122cd749df833e28f835c18bb8427df633df23))
+* cover native contact directory pagination ([b42553a](https://github.com/BGOrganizer/board-game-organizer/commit/b42553ae61727325583c7f8d98d1c62dc7aa8ff3))
+* cover native notice navigation and acknowledgment ([96cba2b](https://github.com/BGOrganizer/board-game-organizer/commit/96cba2b6e7cb4f35ec5981a07a9e0c9081296ca0))
+* measure contacts through the unified search tab ([bfade94](https://github.com/BGOrganizer/board-game-organizer/commit/bfade942eac13791a1d20fe73d582a41df95f72c))
+* measure moderation with the correct cached snapshot ([ac60ffe](https://github.com/BGOrganizer/board-game-organizer/commit/ac60ffe879e66309682e241377ff090dc9a6c836))
+* scope profile query scheduling to cached navigation ([6883b3f](https://github.com/BGOrganizer/board-game-organizer/commit/6883b3f92dec1f1077dceb2a06a39a42e581eb51))
+* settle list refresh inside the render benchmark ([a4f04b4](https://github.com/BGOrganizer/board-game-organizer/commit/a4f04b4b98ba5ee01d3684594fcd57f9feb6fa56))
+* stabilize web list render measurement ([0a1cf79](https://github.com/BGOrganizer/board-game-organizer/commit/0a1cf793561dbd14afe925d1607cf89e310043c7))
+* verify card updates through live query state ([4c71296](https://github.com/BGOrganizer/board-game-organizer/commit/4c7129673fd22fb4bf75084bd2c1bb63fff21c55))
+* verify cleared address search results ([9ca95ab](https://github.com/BGOrganizer/board-game-organizer/commit/9ca95abcf8d53cefff473bdcfc7311a4e837f0cf))
+* verify each cached profile search transition ([f8a5930](https://github.com/BGOrganizer/board-game-organizer/commit/f8a5930f130335755eac2239b7e502657f5e1161))
+* verify the game badge in the cover corner ([96ad544](https://github.com/BGOrganizer/board-game-organizer/commit/96ad544843342e645ab7b9bd01fcb97b09992819))
+* wait for the refreshed table game ([c796150](https://github.com/BGOrganizer/board-game-organizer/commit/c7961509be783682f12c8fe73830b9e4fe94481a))
+
+### 🔧 CI/CD
+
+* keep verified APKs for render test changes ([4e85975](https://github.com/BGOrganizer/board-game-organizer/commit/4e85975eefce582e6edf18f5163b9cbf264d8713))
+* prepare Android CMake before Gradle builds ([aa4ba8b](https://github.com/BGOrganizer/board-game-organizer/commit/aa4ba8b08f351eee310ccafec44d129595d806c7))
+
+### ⏪ Reverts
+
+* restore standard list benchmark scheduling ([14a6328](https://github.com/BGOrganizer/board-game-organizer/commit/14a6328f3abfaa311c7c30ae7da0c5c6925e08a9))
+
 ## [1.11.0](https://github.com/BGOrganizer/board-game-organizer/compare/v1.10.2...v1.11.0) (2026-11-24)
 
 ### ✨ Features
