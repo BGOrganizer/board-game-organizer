@@ -1,6 +1,8 @@
+import type { NotificationAttentionSnapshot } from "@board-game-organizer/schemas";
+import { emptyAttentionSummary, notificationAttentionQuery } from "@board-game-organizer/shared";
 import { measureRenders } from "@callstack/reassure-measure";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { createRef, type ReactNode, type Ref, useImperativeHandle, useState } from "react";
 import { View } from "react-native";
@@ -125,14 +127,47 @@ it("TabLayout: retain equivalent navigation controls and expose moderation after
     },
     scenario: async () => {
       await waitFor(() => expect(client.isFetching()).toBe(0));
+      const requestsBeforeRefresh = vi.mocked(fetch).mock.calls.length;
+      expect(requestsBeforeRefresh).toBeGreaterThan(0);
+      // Initial notifications stay cold. The settled role-refresh phase uses an exact,
+      // fresh owner-scoped snapshot, just as retained notification chrome uses its cache.
+      const target = { kind: "moderation" as const, id: "groups" };
+      const moderation: NotificationAttentionSnapshot = {
+        asOf: "2030-06-01T10:00:00.000Z",
+        unreadCount: 1,
+        summary: emptyAttentionSummary(),
+        targets: [
+          {
+            target,
+            count: 1,
+            direct: 1,
+            events: 0,
+            sections: { connections: 0, requests: 0, search: 0 },
+          },
+        ],
+      };
+      await act(() =>
+        client.setQueryData(
+          notificationAttentionQuery(
+            { apiUrl: "https://tab-layout-render.test", userId: "owner", getToken: boundary.token },
+            [target],
+          ).queryKey,
+          moderation,
+        ),
+      );
       expect(screen.getByRole("header", { name: "History" })).toBeVisible();
       const profile = screen.getByTestId("profile-button");
       expect(screen.queryByRole("button", { name: "Group moderation" })).toBeNull();
       await act(() => refresh.current?.(false));
       expect(screen.getByTestId("profile-button")).toBe(profile);
       await act(() => refresh.current?.(true));
-      await userEvent.setup().press(screen.getByRole("button", { name: "Group moderation" }));
+      const moderationControl = screen.getByRole("button", { name: "Group moderation" });
+      expect(within(moderationControl).getByLabelText("Needs attention")).toBeVisible();
+      expect(client.isFetching()).toBe(0);
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(requestsBeforeRefresh);
+      await userEvent.setup().press(moderationControl);
       expect(boundary.push).toHaveBeenCalledExactlyOnceWith("/moderation");
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(requestsBeforeRefresh);
     },
   });
   assertRenderMeasurement(result);

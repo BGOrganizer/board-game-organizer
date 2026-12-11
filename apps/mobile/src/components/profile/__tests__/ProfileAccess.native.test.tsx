@@ -8,7 +8,7 @@ import {
 import { useAppStore } from "@board-game-organizer/store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react-native";
-import { createContext, useContext } from "react";
+import { createContext, type EffectCallback, useContext, useEffect } from "react";
 import { Text } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ProfileScreen from "@/app/profile";
@@ -72,7 +72,10 @@ vi.mock("@clerk/expo", () => ({
     return { isLoaded: session.userLoaded, user: session.user };
   },
 }));
+const searchNavigation = { setOptions: vi.fn() };
 vi.mock("expo-router", () => ({
+  useNavigation: () => searchNavigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
   useRouter: () => ({ push: sdk.push, replace: sdk.replace }),
   useLocalSearchParams: () => ({ userId: useContext(SessionContext).owner }),
   Redirect: ({ href }: { href: string }) => {

@@ -10,9 +10,12 @@ export const notificationItemFields = [
   "locations",
   "games",
   "overview",
+  "table",
   "tables",
   "member",
   "members",
+  "participant",
+  "proposal",
 ] as const;
 export type NotificationItemField = (typeof notificationItemFields)[number];
 const parts = z.tuple([
@@ -33,15 +36,20 @@ export const notificationItemIdSchema = z
         return false;
       if (["member", "members"].includes(field) && resource !== "group") return false;
       if (field === "member") return targetUserIdSchema.safeParse(option).success;
+      if (field === "participant")
+        return resource === "table" && targetUserIdSchema.safeParse(option).success;
       if (["game", "games"].includes(field) && resource !== "table") return false;
       if (
-        ["date", "dates", "location", "locations", "tables"].includes(field) &&
+        ["date", "dates", "location", "locations", "table", "tables"].includes(field) &&
         resource !== "event"
       )
         return false;
       if (field === "invitation" && resource === "event") return false;
-      if (field === "date" || field === "location") return z.uuid().safeParse(option).success;
-      if (field === "game")
+      if (field === "date" || field === "location" || field === "table")
+        return z.uuid().safeParse(option).success;
+      if (field === "proposal" && resource === "event")
+        return option !== null && /^[a-f0-9]{64}$/.test(option);
+      if (field === "game" || field === "proposal")
         return option !== null && /^[1-9]\d*$/.test(option) && Number.isSafeInteger(Number(option));
       return option === null;
     } catch {
@@ -57,7 +65,7 @@ export function notificationItemId(
   field === "member" ||
   field === "members"
     ? "group"
-    : field === "game" || field === "games"
+    : field === "game" || field === "games" || field === "participant"
       ? "table"
       : "event",
 ) {

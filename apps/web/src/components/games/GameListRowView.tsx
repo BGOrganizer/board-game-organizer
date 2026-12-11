@@ -15,7 +15,7 @@ type MetadataProps = {
   game: BggSearchItem;
   name: string;
   visible: boolean;
-  render?: (badge: ReactNode) => ReactNode;
+  size?: "sm" | "md";
 };
 
 export type GameListRowProps = {
@@ -23,6 +23,7 @@ export type GameListRowProps = {
   name: string;
   imageUrl?: string | null;
   titleAccessory?: ReactNode;
+  coverAccessory?: ReactNode;
   actions?: ReactNode;
   metadata?: ReactNode;
   children?: ReactNode;
@@ -35,6 +36,7 @@ export function GameListRowView({
   imageUrl,
   game,
   titleAccessory,
+  coverAccessory,
   actions,
   metadata,
   children,
@@ -69,7 +71,7 @@ export function GameListRowView({
   const image = (
     <div
       ref={cover}
-      className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-default"
+      className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-default"
     >
       {imageUrl && imageUrl !== failedImage ? (
         // biome-ignore lint/performance/noImgElement: BGG cover URLs are discovered at runtime.
@@ -84,6 +86,9 @@ export function GameListRowView({
       ) : (
         <Gamepad2 className="size-5 text-muted" aria-hidden />
       )}
+      {coverAccessory ? (
+        <div className="pointer-events-none absolute end-0.5 top-0.5">{coverAccessory}</div>
+      ) : null}
     </div>
   );
   const identity = (
@@ -100,33 +105,28 @@ export function GameListRowView({
       {children}
     </div>
   );
-  if (disclosure) {
-    const renderRow = (badge?: ReactNode) => (
+  const coverBadge = game
+    ? renderMetadata({ name, game, visible: id === visibleId, size: disclosure ? "md" : "sm" })
+    : null;
+  const coverWithBadge = (
+    <div className="relative shrink-0">
+      {image}
+      {coverBadge ? <div className="absolute -end-5 -bottom-5 z-10">{coverBadge}</div> : null}
+    </div>
+  );
+  if (disclosure)
+    return (
       <ExpandableGroupedRow
-        disclosure={{
-          ...disclosure,
-          content: badge ? (
-            <div className="flex items-center gap-2">
-              {badge}
-              <div className="min-w-0 flex-1">{disclosure.content}</div>
-            </div>
-          ) : (
-            disclosure.content
-          ),
-        }}
+        disclosure={disclosure}
         summary={
           <>
-            {image}
+            {coverWithBadge}
             {identity}
           </>
         }
         actions={actions}
       />
     );
-    return game
-      ? renderMetadata({ name, game, visible: id === visibleId, render: renderRow })
-      : renderRow();
-  }
   return (
     <GroupedRow className="w-full flex-wrap">
       <div className="relative flex min-w-0 flex-1">
@@ -143,13 +143,13 @@ export function GameListRowView({
           </Button>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            {image}
+            {coverWithBadge}
             {identity}
           </div>
         )}
-        {game ? (
-          <div className="absolute top-1/2 left-[26px] z-10 mt-0.5">
-            {renderMetadata({ name, game, visible: id === visibleId })}
+        {onPress && coverBadge ? (
+          <div className="pointer-events-none absolute start-0 top-1/2 z-10 size-12 -translate-y-1/2">
+            <div className="pointer-events-auto absolute -end-5 -bottom-5">{coverBadge}</div>
           </div>
         ) : null}
       </div>

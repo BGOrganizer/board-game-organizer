@@ -35,15 +35,12 @@ it("keeps manual agreement confirmation/replanning independent of cutoff and ter
   expect(event).toContain("Could not");
 });
 it("uses paged real table cards and loads missing detail fields without replacing usable content", () => {
-  expect(source("EventDetail")).toContain("<EventTableCard");
-  expect(source("EventDetail")).toContain('context="event"');
+  expect(source("EventDetail")).toContain("<EventTables");
+  expect(source("EventTables")).toContain("<EventTableCard");
+  expect(source("EventTables")).toContain('context="event"');
   expect(source("TableList")).toContain('context="personal"');
   expect(source("EventTable")).toContain("Could not load complete table details");
   expect(source("EventTableResults")).toContain("eventTablePeople");
-  expect(source("EventTableResults")).toContain("<UserListRow");
-  expect(source("EventTableResults")).toContain("<EventPlayerRatingPopover");
-  expect(source("EventTableResults")).toContain("<EventFinishedPlayerResult");
-  expect(source("EventFinishedPlayerResult")).toContain("tablePlayerRatingRows");
-  expect(source("EventPlayerRatingPopover")).toContain("tablePlayerRatingRows");
-  expect(source("EventPlayerRatingPopover")).toContain('t("Global ranking")');
+  expect(source("EventTableResults")).toContain("<EventTableResultRow");
+  expect(source("EventTableResultRow")).toContain("tablePlayerRatingRows");
 });

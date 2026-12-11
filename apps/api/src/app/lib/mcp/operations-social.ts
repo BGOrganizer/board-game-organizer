@@ -5,6 +5,7 @@ import {
   notificationChangesQuerySchema,
   notificationListQuerySchema,
   notificationNavigationQuerySchema,
+  notificationPreferencesSchema,
   presenceUpdateParamsSchema,
   pushSubscriptionSchema,
   readNotificationAttentionSchema,
@@ -29,6 +30,7 @@ import * as invitesRoute from "@/app/api/invites/route";
 import * as notificationsNotificationIdRoute from "@/app/api/notifications/[notificationId]/route";
 import * as notificationsAttentionRoute from "@/app/api/notifications/attention/route";
 import * as notificationsChangesRoute from "@/app/api/notifications/changes/route";
+import * as notificationPreferencesRoute from "@/app/api/notifications/preferences/route";
 import * as notificationsRoute from "@/app/api/notifications/route";
 import * as pushSubscriptionsRoute from "@/app/api/push-subscriptions/route";
 import * as relationshipsRoute from "@/app/api/relationships/route";
@@ -75,6 +77,21 @@ export const socialOperations = [
     method: "GET",
     handler: notificationsRoute.GET,
     query: notificationListQuerySchema.omit({ "x-vercel-protection-bypass": true }),
+  }),
+  defineOperation({
+    name: "get_notification_preferences",
+    description: "Read whether your account receives reminders for confirmed events.",
+    path: "/api/notifications/preferences",
+    method: "GET",
+    handler: notificationPreferencesRoute.GET,
+  }),
+  defineOperation({
+    name: "update_notification_preferences",
+    description: "Enable or disable confirmed event reminders on your account.",
+    path: "/api/notifications/preferences",
+    method: "PATCH",
+    handler: notificationPreferencesRoute.PATCH,
+    body: notificationPreferencesSchema,
   }),
   defineOperation({
     name: "mark_all_notifications_read",

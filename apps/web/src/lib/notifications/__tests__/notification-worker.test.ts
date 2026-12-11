@@ -34,9 +34,9 @@ function worker() {
     },
     { filename },
   );
-  const click = (href?: string, attentionItemId?: unknown) =>
+  const click = (href?: string, attentionItemId?: unknown, tab?: string) =>
     handlers.get("notificationclick")?.({
-      notification: { close, data: { href, attentionItemId } },
+      notification: { close, data: { href, attentionItemId, tab } },
       waitUntil,
     });
   const push = (payload?: unknown) =>
@@ -75,6 +75,28 @@ it("ignores an empty browser push or a payload without a title", () => {
   expect(waitUntil).not.toHaveBeenCalled();
 });
 
+it("adds artwork from the notification image route to the browser-owned push", () => {
+  const { push, showNotification } = worker();
+  const image = "https://api.test/api/notifications/image/1234567890abcdefabcdefab.png?expires=123";
+  push({ data: { title: "Game proposed", image } });
+  expect(showNotification).toHaveBeenCalledWith(
+    "Game proposed",
+    expect.objectContaining({ image, icon: "/branding/notification-icon.png" }),
+  );
+});
+
+it.each([
+  "not-an-image",
+  "http://api.test/api/notifications/image/1234567890abcdefabcdefab.png",
+  "https://a:b@api.test/api/notifications/image/1234567890abcdefabcdefab.png",
+  "https://:b@api.test/api/notifications/image/1234567890abcdefabcdefab.png",
+  "https://api.test/wrong-path.png",
+])("keeps the normal browser notification when the artwork URL is %s", (image) => {
+  const { push, showNotification } = worker();
+  push({ data: { title: "Game proposed", image } });
+  expect(showNotification.mock.calls[0][1]).not.toHaveProperty("image");
+});
+
 it("accepts a direct provider payload and supplies the inbox destination when omitted", () => {
   const { push, showNotification } = worker();
   push({ title: "Direct title", description: "Direct body" });
@@ -84,6 +106,25 @@ it("accepts a direct provider payload and supplies the inbox destination when om
     icon: "/branding/notification-icon.png",
     badge: "/branding/notification-badge.png",
   });
+});
+
+it.each([
+  ["/contacts", "requests", "/contacts?tab=requests"],
+  ["/groups", "public", "/groups?tab=public"],
+  ["/events", "mine", "/events?section=mine"],
+  [`/events/${id}`, "tables", `/events/${id}?tab=tables`],
+  [`/events/${id}/tables/${id}`, "results", `/events/${id}/tables/${id}?tab=results`],
+  ["/contacts", "mine", "/contacts"],
+  ["/events", "unexpected", "/events"],
+])("routes the browser notification's %s tab %s", (href, tab, destination) => {
+  const { push, click, openWindow, showNotification } = worker();
+  push({ data: { title: "Game night", href, tab } });
+  expect(showNotification).toHaveBeenCalledWith(
+    "Game night",
+    expect.objectContaining({ data: { href, attentionItemId: undefined, tab } }),
+  );
+  click(href, undefined, tab);
+  expect(openWindow).toHaveBeenCalledExactlyOnceWith(`https://web.test${destination}`);
 });
 
 it("routes member hints to Members, preserving the exact point and same-origin guard", () => {

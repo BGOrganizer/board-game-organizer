@@ -70,6 +70,18 @@ async function open() {
 }
 
 describe("resource-wide notification popover", () => {
+  it("leaves the Event bell clear when only the Tables tab has unread activity", () => {
+    renderWithI18n(
+      <NotificationChangesPopover
+        model={model({
+          changes: [],
+          tabCounts: { details: 0, members: 0, tables: 1, participants: 0 },
+        })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "New changes" })).toBeVisible();
+    expect(screen.queryByRole("img", { name: "Unread updates" })).toBeNull();
+  });
   it("keeps an uncached query failure observable without announcing an empty success", async () => {
     renderWithI18n(<NotificationChangesPopover model={model({ changes: [], isError: true })} />);
     const dialog = await open();
@@ -110,6 +122,20 @@ describe("resource-wide notification popover", () => {
     const dialog = await open();
     expect(within(dialog).getByText("Date updated")).toBeTruthy();
     closest.mockRestore();
+  });
+  it("shows the proposal cover alongside the Table change without reading the notice", async () => {
+    const url = "https://example.test/proposal.png";
+    const notification = {
+      ...row("date"),
+      title: "New game proposed",
+      image: { type: "game" as const, url },
+    };
+    const m = model({ changes: [notification] });
+    renderWithI18n(<NotificationChangesPopover model={m} />);
+    const dialog = await open();
+    expect(within(dialog).getByText("New game proposed")).toBeVisible();
+    expect(dialog.querySelector("img")).toHaveAttribute("src", url);
+    expect(m.markAllAsRead).not.toHaveBeenCalled();
   });
   it("keeps its warning trigger when empty and opening/closing never reads notifications", async () => {
     const m = model({

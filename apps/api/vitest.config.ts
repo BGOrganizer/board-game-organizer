@@ -45,6 +45,30 @@ export default defineConfig({
         "json-summary",
       ],
       thresholds: {
+        "src/app/lib/events/event-notification-details.ts": {
+          lines: 98,
+          functions: 98,
+          branches: 98,
+          statements: 98,
+        },
+        "src/app/lib/notifications/notification-details-copy.ts": {
+          lines: 98,
+          functions: 98,
+          branches: 98,
+          statements: 98,
+        },
+        "src/app/lib/notifications/notification-image-token.ts": {
+          lines: 98,
+          functions: 98,
+          branches: 98,
+          statements: 98,
+        },
+        "src/app/lib/notifications/notification-visibility.ts": {
+          lines: 100,
+          functions: 100,
+          branches: 100,
+          statements: 100,
+        },
         "src/app/lib/mcp/{auth,actor,operation}.ts": {
           lines: 100,
           functions: 100,
@@ -122,6 +146,12 @@ export default defineConfig({
           functions: 93,
           branches: 93,
           statements: 93,
+        },
+        "src/app/lib/games/bgg-game-sort.ts": {
+          lines: 98,
+          functions: 98,
+          branches: 98,
+          statements: 98,
         },
         "src/app/lib/games/bgg-player-poll.ts": {
           lines: 93,

@@ -38,3 +38,13 @@ it("keeps direct URLs and older callers valid without origin parameters", async 
   expect((await EventPage({ params })).props.fromGroup).toBeUndefined();
   expect((await EditPage({ params })).props.fromGroup).toBeUndefined();
 });
+it("resets the Table tab for an incoming notification on the currently open route", async () => {
+  const params = Promise.resolve({ eventId: "event", tableId: "table" });
+  const details = await TablePage({ params, searchParams: Promise.resolve({ tab: "details" }) });
+  const participants = await TablePage({
+    params,
+    searchParams: Promise.resolve({ tab: "participants", attention: "participant-item" }),
+  });
+  expect(details.key).not.toBe(participants.key);
+  expect(participants.key).toBe("event:table:participants:participant-item");
+});

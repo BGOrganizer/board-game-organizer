@@ -57,6 +57,9 @@ let pending: Promise<Response> | undefined;
 let pendingWrite: Promise<void> | undefined;
 let unreadCountOverride: number | undefined;
 let nextCursor: string | null;
+let remindersEnabled: boolean | undefined;
+let updateReminders: Promise<Response> | undefined;
+const reminderUpdates: boolean[] = [];
 const writes: { owner: string; method: string; path: string }[] = [];
 const reads: URL[] = [];
 const notice = (index: number, patch: Partial<NotificationDto> = {}): NotificationDto => ({
@@ -88,6 +91,8 @@ beforeEach(() => {
   pending = undefined;
   pendingWrite = undefined;
   unreadCountOverride = undefined;
+  remindersEnabled = updateReminders = undefined;
+  reminderUpdates.length = 0;
   writes.length = 0;
   reads.length = 0;
   vi.stubGlobal(
@@ -100,6 +105,18 @@ beforeEach(() => {
       const method = init?.method ?? "GET";
       const token = new Headers(init?.headers).get("authorization");
       expect(token).toBe(`Bearer fixture-${boundary.userId}`);
+      if (url.pathname === "/api/notifications/preferences") {
+        if (method === "GET" && remindersEnabled !== undefined)
+          return Response.json({ eventReminders: remindersEnabled });
+        if (method === "PATCH") {
+          const { eventReminders } = JSON.parse(String(init?.body)) as { eventReminders: boolean };
+          reminderUpdates.push(eventReminders);
+          if (updateReminders) return updateReminders;
+          remindersEnabled = eventReminders;
+          return Response.json({ eventReminders });
+        }
+        return new Response(null, { status: 404 });
+      }
       if (method === "GET" && url.pathname === "/api/notifications") {
         reads.push(url);
         if (pending) return pending;
@@ -153,6 +170,65 @@ const inboxRow = (index = 1) =>
   screen.getByRole("button", {
     name: `Connection ${index}. Friendship accepted for player ${index}.`,
   });
+
+it("renders only the cover supplied by the API in a native notification row", async () => {
+  const uri = "https://img.test/board-game.png";
+  const item = notice(1, { kind: "table_game_added", image: { type: "game", url: uri } });
+  rows = [item];
+  await render(<Fixture />);
+  const row = await screen.findByTestId(`notification-row-${item.id}`);
+  const images = row.queryAll((node) => node.type === "RCTImageView");
+  expect(images).toHaveLength(1);
+  expect(images[0]).toHaveProp(
+    "source",
+    expect.arrayContaining([expect.objectContaining({ uri })]),
+  );
+  expect(within(row).getByText(item.title)).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+it("keeps the saved reminder setting after a refused change and reflects a successful retry", async () => {
+  remindersEnabled = true;
+  let finish: (response: Response) => void = () => {
+    throw new Error("Expected a pending reminder change");
+  };
+  updateReminders = new Promise((resolve) => {
+    finish = resolve;
+  });
+  await render(<Fixture />);
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Event reminders" }));
+  const toggle = () => screen.getByRole("switch", { name: "Event reminders" });
+  expect(await screen.findByRole("switch", { name: "Event reminders" })).toBeChecked();
+  const user = userEvent.setup();
+  await user.press(toggle());
+  await waitFor(() => expect(toggle()).toBeDisabled());
+  expect(reminderUpdates).toEqual([false]);
+  await act(() => finish(Response.json({ error: "Unavailable" }, { status: 503 })));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not update event reminders");
+  expect(toggle()).toBeChecked();
+  expect(toggle()).toBeEnabled();
+  updateReminders = undefined;
+  await user.press(toggle());
+  await waitFor(() => expect(toggle()).not.toBeChecked());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(reminderUpdates).toEqual([false, false]);
+});
+
+it("keeps the inbox usable when reminder settings need a retry", async () => {
+  await render(<Fixture />);
+  const user = userEvent.setup();
+  const settings = () => screen.getByRole("button", { name: "Event reminders" });
+  await user.press(settings());
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByText("No notifications yet")).toBeOnTheScreen();
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+  remindersEnabled = false;
+  await user.press(retry);
+  expect(await screen.findByRole("switch", { name: "Event reminders" })).not.toBeChecked();
+  await user.press(settings());
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+});
 
 it("keeps initial pending data distinct from a successful empty inbox", async () => {
   let finish: (response: Response) => void = () => {};
@@ -208,20 +284,27 @@ it("shows a real read failure, keeps it distinct from empty and retries explicit
   expect(writes).toHaveLength(0);
 });
 
-it("reads an informational notice on explicit opening and routes through the actual destination helper", async () => {
+it("opens an informational social notice without reading it and uses its exact destination", async () => {
   rows = [notice(1)];
   await render(<Fixture />);
   await screen.findByText("Connection 1");
   expect(writes).toHaveLength(0);
   await userEvent.setup().press(inboxRow());
   expect(boundary.push).toHaveBeenCalledExactlyOnceWith("/contacts?tab=connections");
+  expect(writes).toHaveLength(0);
+  expect(rows[0].readAt).toBeNull();
+});
+
+it("opens and reads a legacy match notification from the inbox", async () => {
+  const match = notice(1, { kind: "match_created", href: "/matches" });
+  rows = [match];
+  await render(<Fixture />);
+  await screen.findByText(match.title);
+  await userEvent.setup().press(inboxRow());
+  expect(boundary.push).toHaveBeenCalledExactlyOnceWith("/tables");
   await waitFor(() =>
     expect(writes).toEqual([
-      {
-        owner: "owner",
-        method: "PATCH",
-        path: `/api/notifications/${notice(1).id}`,
-      },
+      { owner: "owner", method: "PATCH", path: `/api/notifications/${match.id}` },
     ]),
   );
 });
@@ -240,7 +323,7 @@ it("does not turn opening a pending invitation into a response or generic read",
   await render(<Fixture />);
   await screen.findByText("Group invitation");
   await press("Group invitation. Join our private group.");
-  expect(boundary.push).toHaveBeenCalledExactlyOnceWith(`/group/${groupId}`);
+  expect(boundary.push).toHaveBeenCalledExactlyOnceWith(`/group/${groupId}?tab=info`);
   expect(writes).toHaveLength(0);
 });
 

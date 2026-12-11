@@ -12,6 +12,7 @@ import { GameListCard } from "@/components/games/GameListCard";
 import { GameListRow } from "@/components/games/GameListRow";
 import { GroupStatusBadge } from "@/components/groups/GroupStatusBadge";
 import { LocationListRow } from "@/components/locations/LocationListRow";
+import { NotificationArtwork } from "@/components/notifications/NotificationArtwork";
 import { NotificationKindIcon } from "@/components/notifications/NotificationKindIcon";
 import { ProfileBggAttribution } from "@/components/profile/ProfileBggAttribution";
 import { ProfileRatingChart } from "@/components/profile/ProfileRatingChart";
@@ -137,6 +138,26 @@ const cases: { name: string; element: ReactElement; scenario: () => Promise<void
     ),
     scenario: async () => {
       screen.getByText("Changes rejected");
+    },
+  },
+  {
+    name: "NotificationArtwork: replace a broken logo with group artwork",
+    element: (
+      <NotificationArtwork
+        image={{
+          type: "artwork",
+          variant: "groups",
+          seed: "11111111-1111-4111-8111-111111111111",
+          logo: "data:image/webp;base64,ZWQ=",
+        }}
+      />
+    ),
+    scenario: async () => {
+      const logo = document.querySelector("img");
+      if (!logo) throw new Error("Missing group logo");
+      fireEvent.error(logo);
+      if (!document.querySelector("img")?.src.startsWith("data:image/svg+xml,"))
+        throw new Error("Missing fallback group artwork");
     },
   },
   {

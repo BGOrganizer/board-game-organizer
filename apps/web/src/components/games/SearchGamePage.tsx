@@ -1,6 +1,12 @@
 "use client";
 
-import type { BggPickerItem, BggSearchItem } from "@board-game-organizer/schemas";
+import {
+  type BggGameOrder,
+  type BggPickerItem,
+  type BggSearchItem,
+  bggGameDefaultOrder,
+  bggGameSortFields,
+} from "@board-game-organizer/schemas";
 import {
   type BggPickerTableScope,
   bggGameMetadataQuery,
@@ -17,11 +23,11 @@ import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Gamepad2, LibraryBig, Plus, UsersRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyList } from "@/components/common/ui/EmptyList";
-import { FilterChips } from "@/components/common/ui/FilterChips";
-import { SearchHelpLabel } from "@/components/common/ui/SearchHelpLabel";
-import { SearchInput } from "@/components/common/ui/SearchInput";
+import { ListOrdering } from "@/components/common/ui/ListOrdering";
+import { ListSearch } from "@/components/common/ui/ListSearch";
 import { WindowedList } from "@/components/common/ui/WindowedList";
 import { GameListCard } from "@/components/games/GameListCard";
+import { useListSearchHeader } from "@/lib/useListSearchHeader";
 
 interface Props {
   apiUrl: string;
@@ -51,9 +57,17 @@ export function SearchGamePage({
   const { t } = useLingui();
   const client = useQueryClient();
   const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<BggGameOrder>(bggGameDefaultOrder);
   const [debounced, setDebounced] = useState("");
   const [collection, setCollection] = useState(true);
   const [participantSource, setParticipants] = useState(false);
+  const reset = useCallback(() => {
+    setQuery("");
+    setDebounced("");
+    setCollection(true);
+    setParticipants(false);
+  }, []);
+  const headerSearch = useListSearchHeader(reset);
   const selected = useRef(false);
   const excludeSet = useMemo(() => new Set(excludeIds), [excludeIds]);
   const freshToken = useCallback(
@@ -69,6 +83,7 @@ export function SearchGamePage({
     getToken: freshToken,
     userId,
     query: debounced,
+    order,
     search,
     collection: collection && hasCollection,
     snapshot: account.account.data?.active?.snapshot,
@@ -110,25 +125,23 @@ export function SearchGamePage({
   const active = (search && debounced.length >= 4) || (collection && hasCollection) || participants;
   return (
     <div data-input-scope className="mx-auto w-full max-w-5xl pb-8">
-      <div className="mb-4 flex items-center gap-2">
-        <Button isIconOnly variant="ghost" aria-label={t`Back`} onPress={onClose}>
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
-        <h2 className="text-lg font-semibold">{t`Select a board game`}</h2>
-      </div>
-      <SearchInput
-        value={query}
-        onChange={setQuery}
-        placeholder={t`Search board games`}
-        label={
-          <SearchHelpLabel
-            label={t`Search board games`}
-            help={t`Choose collections to filter, or turn all collection filters off to search the catalog (at least 4 characters).`}
-          />
-        }
-      />
-      <div className="mt-3">
-        <FilterChips
+      {!headerSearch.active ? (
+        <div className="mb-4 flex items-center gap-2">
+          <Button isIconOnly variant="ghost" aria-label={t`Back`} onPress={onClose}>
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <h2 className="text-lg font-semibold">{t`Select a board game`}</h2>
+        </div>
+      ) : null}
+      <div className="space-y-2">
+        <ListSearch
+          query={query}
+          onQueryChange={setQuery}
+          label={t`Search board games`}
+          placeholder={t`Search board games`}
+          showSearchGuidance={!headerSearch.active}
+          searchHelp={t`Choose collections to filter, or turn all collection filters off to search the catalog (at least 4 characters).`}
+          headerSearch={headerSearch}
           options={[
             ...(hasCollection
               ? [{ key: "collection" as const, label: t`Collection`, icon: LibraryBig }]
@@ -152,6 +165,7 @@ export function SearchGamePage({
             else setCollection((value) => !value);
           }}
         />
+        <ListOrdering fields={bggGameSortFields} order={order} onChange={setOrder} />
       </div>
       {picker.isError || account.account.isError ? (
         <Button

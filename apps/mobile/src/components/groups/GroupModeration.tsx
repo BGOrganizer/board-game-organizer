@@ -29,7 +29,7 @@ export function GroupModeration() {
     <NotificationAttentionScope
       options={o}
       targets={(communityAccessDenied(q.error) ? [] : q.items).map((row) => ({
-        kind: "group",
+        kind: "moderation",
         id: row.id,
       }))}
     >
@@ -52,7 +52,13 @@ export function GroupModeration() {
               onToggle={f.toggle}
             />
           }
-          renderItem={({ item }) => <GroupCard group={item} href={`/moderation/${item.id}`} />}
+          renderItem={({ item }) => (
+            <GroupCard
+              group={item}
+              href={`/moderation/${item.id}`}
+              attentionTarget={{ kind: "moderation", id: item.id }}
+            />
+          )}
           onEndReached={() => {
             if (q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError)
               void q.fetchNextPage();

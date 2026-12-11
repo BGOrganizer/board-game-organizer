@@ -8,6 +8,7 @@ import { Bell, CheckCheck, RotateCcw } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { HelpPopover } from "@/components/common/ui/HelpPopover";
 import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
+import { NotificationArtwork } from "./NotificationArtwork";
 import { NotificationChangeDescription } from "./NotificationChangeDescription";
 
 type Model = ReturnType<typeof useNotificationChanges>;
@@ -43,8 +44,10 @@ export function NotificationChangesPopover({ model }: { model: Model }) {
     };
   }, [open]);
   const canRead = model.changes.some((row) => !row.requiresResponse) || model.hasNextPage;
+  const { details, members, participants } = model.tabCounts;
+  // The Event Tables count includes activity that belongs only to the Table bell.
   const unread =
-    model.changes.length > 0 || Object.values(model.tabCounts).some((count) => count > 0);
+    model.changes.length > 0 || model.hasNextPage || details + members + participants > 0;
   const label = (row: NotificationChangeRow) => `${row.title}. ${row.description}`;
   const more = () => {
     if (
@@ -132,7 +135,16 @@ export function NotificationChangesPopover({ model }: { model: Model }) {
                       textValue={label(row)}
                       className="whitespace-normal px-0 py-1.5 text-sm text-foreground [overflow-wrap:anywhere]"
                     >
-                      <NotificationChangeDescription change={row} />
+                      {row.image ? (
+                        <div className="flex items-start gap-2">
+                          <NotificationArtwork image={row.image} />
+                          <div className="min-w-0">
+                            <NotificationChangeDescription change={row} />
+                          </div>
+                        </div>
+                      ) : (
+                        <NotificationChangeDescription change={row} />
+                      )}
                     </ListBox.Item>
                   )}
                 </Collection>

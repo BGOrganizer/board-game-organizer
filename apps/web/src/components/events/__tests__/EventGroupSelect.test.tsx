@@ -23,6 +23,7 @@ function mount(locked = false) {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
+      <header data-app-header />
       <EventGroupSelect
         groupId={locked ? groupRecord.id : null}
         group={locked ? groupRecord : undefined}
@@ -93,6 +94,43 @@ it("preloads a compact searchable Select with group artwork, explicit no-group a
   expect(change).toHaveBeenCalledWith(second.id, second.type);
   expect(screen.queryByRole("listbox")).toBeNull();
 });
+it("docks the same search under the header and restores the unfiltered selector on Back", async () => {
+  const matched = { ...groupRecord, name: "Moon games" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) =>
+      Response.json({
+        items: [new URL(input).searchParams.has("query") ? matched : groupRecord],
+        nextCursor: null,
+      }),
+    ),
+  );
+  const change = mount();
+  const header = document.querySelector("header[data-app-header]");
+  if (!header) throw new Error("Expected the app header");
+  vi.spyOn(header, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 360, 72));
+  fireEvent.click(screen.getByRole("button", { name: /Group$/ }));
+  await screen.findByRole("option", { name: /Friday group/ });
+  const input = screen.getByRole("searchbox", { name: "Search groups" });
+  expect(input.closest("[data-event-group-search-docked]")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Type at least 4 characters/ })).toBeNull();
+  await act(() => input.focus());
+  expect(input.closest("[data-event-group-search-docked]")).toHaveStyle({
+    position: "fixed",
+    top: "80px",
+  });
+  fireEvent.change(input, { target: { value: "Moon" } });
+  expect(await screen.findByRole("option", { name: /Moon games/ })).toBeVisible();
+  expect(screen.getByRole("searchbox", { name: "Search groups" })).toBe(input);
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(input).toHaveValue("");
+  expect(input.closest("[data-event-group-search-docked]")).toBeNull();
+  expect(screen.getByRole("option", { name: /Friday group/ })).toBeVisible();
+  expect(screen.queryByRole("option", { name: /Moon games/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+});
+
 it("keeps request failures observable, supports retry and still offers explicit no-group", async () => {
   let fail = true;
   vi.stubGlobal(

@@ -1,4 +1,5 @@
 import {
+  type NotificationAttentionTarget,
   notificationItemId,
   type PlannedTableResponse,
   type TableSeatResponse,
@@ -44,6 +45,7 @@ let table: PlannedTableResponse,
   fail = false,
   paged = false,
   acceptedElsewhere = false,
+  attentionCounts: Map<string, number>,
   fetcher: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
 it("retains selected Results across final-only access changes without exposing private rosters", async () => {
   table = { ...table, eventStatus: "CONFIRMED" };
@@ -90,6 +92,7 @@ beforeEach(() => {
   fail = false;
   paged = false;
   acceptedElsewhere = false;
+  attentionCounts = new Map();
   rows = [player("owner")];
   table = {
     ...plannedTable,
@@ -115,7 +118,19 @@ beforeEach(() => {
         asOf: new Date().toISOString(),
         changes: [],
         nextCursor: null,
-        tabCounts: { details: 0, members: 0, tables: 0, participants: 0 },
+        tabCounts: {
+          details: 0,
+          members: 0,
+          tables: 0,
+          participants: rows.reduce(
+            (count, row) =>
+              count +
+              (attentionCounts.get(
+                notificationItemId(tableId, "participant", row.userId, "table"),
+              ) ?? 0),
+            0,
+          ),
+        },
       });
     if (url.includes("/notifications/attention"))
       return Response.json({
@@ -128,15 +143,20 @@ beforeEach(() => {
           contacts: 0,
           sections: { connections: 0, requests: 0, search: 0 },
         },
-        targets: (JSON.parse(new URL(url).searchParams.get("targets") ?? "[]") as unknown[]).map(
-          (target) => ({
+        targets: (
+          JSON.parse(
+            new URL(url).searchParams.get("targets") ?? "[]",
+          ) as NotificationAttentionTarget[]
+        ).map((target) => {
+          const count = attentionCounts.get(target.id) ?? 0;
+          return {
             target,
-            count: 0,
-            direct: 0,
+            count,
+            direct: count,
             events: 0,
             sections: { connections: 0, requests: 0, search: 0 },
-          }),
-        ),
+          };
+        }),
       });
     if (init?.method === "POST") {
       if (fail) return new Response('{"code":"EVENT_BOOKING_CLOSED"}', { status: 409 });
@@ -366,6 +386,37 @@ it("opens a precise invitation attention link on Participants without accepting 
   expect(await screen.findByRole("button", { name: "Accept invitation" })).not.toBeNull();
   expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
 });
+it("marks the added game's cover and shows one marker for two notices about the same player", async () => {
+  const gameItem = notificationItemId(tableId, "game", 1);
+  const playerItem = notificationItemId(tableId, "participant", "new-player", "table");
+  rows.push(player("new-player", "44444444-4444-4444-8444-444444444444"));
+  attentionCounts.set(gameItem, 1);
+  attentionCounts.set(notificationItemId(tableId, "games"), 1);
+  attentionCounts.set(playerItem, 2);
+  table = {
+    ...table,
+    seatedCount: 2,
+    gamesDetail: [{ ...table.gamesDetail[0], imageUrl: "https://images.test/chess.png" }],
+  };
+  const client = mount();
+  const games = within(await screen.findByRole("region", { name: "Board games" }));
+  const gameMarker = await games.findByRole("img", { name: "Unread updates" });
+  expect(gameMarker.closest('[id^="attention-"]')).toHaveAttribute("id", `attention-${gameItem}`);
+  const cover = gameMarker.closest("li")?.querySelector('img[src="https://images.test/chess.png"]');
+  expect(cover?.parentElement).toContainElement(gameMarker);
+  expect(games.getAllByRole("img", { name: "Unread updates" })).toHaveLength(1);
+  await openParticipants();
+  const seats = within(await screen.findByRole("region", { name: "Seats list" }));
+  const playerMarker = await seats.findByRole("img", { name: "Unread updates" });
+  expect(playerMarker.closest('[id^="attention-"]')).toHaveAttribute(
+    "id",
+    `attention-${playerItem}`,
+  );
+  expect(playerMarker.closest("li")).toHaveTextContent("@new-player");
+  expect(seats.getAllByRole("img", { name: "Unread updates" })).toHaveLength(1);
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+  client.clear();
+});
 function multipleGames() {
   table = {
     ...table,
@@ -547,14 +598,7 @@ it.each([
     expect(fetcher.mock.calls.some(([url]) => url.includes("/leaderboard?"))).toBe(false);
     fireEvent.click(screen.getByRole("tab", { name: "Results" }));
     expect(await screen.findByText("Current owner")).not.toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name:
-          eventStatus === "CONFIRMED"
-            ? "Global ranking: Current owner"
-            : /Rating details.*Current owner/,
-      }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Rating details.*Current owner/ }));
     expect(
       await screen.findByText(eventStatus === "CONFIRMED" ? "42" : "Ranking not updated"),
     ).not.toBeNull();
@@ -669,18 +713,20 @@ it("uses grouped games, name/settings help and an explicit ranking badge rather 
   expect(action.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(action).toHaveClass("button--sm");
   expect(screen.queryByRole("list", { name: "Votes: Chess" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Game information: Chess" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Game information: Chess" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Game information: Second game" })).toBeVisible();
   expect(screen.getAllByRole("button", { name: /^Vote summary:/ })).toEqual([summary]);
-  fireEvent.click(summary);
-  const tally = screen.getByRole("list", { name: "Votes: Chess" });
   const gameInfo = screen.getByRole("button", { name: "Game information: Chess" });
   expect(gameInfo.querySelector(".chip")).toHaveClass("size-7");
-  expect(gameInfo.compareDocumentPosition(tally) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(gameInfo);
   const gamePopover = await screen.findByRole("dialog", { name: "Chess" });
   expect(within(gamePopover).getByText("BGG rating:")).toBeVisible();
   fireEvent.keyDown(gamePopover, { key: "Escape", code: "Escape" });
+  await waitFor(() => expect(gamePopover).not.toBeInTheDocument());
+  expect(summary).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(summary);
+  const tally = screen.getByRole("list", { name: "Votes: Chess" });
+  expect(gameInfo.compareDocumentPosition(tally) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(tally.closest("li")).toBe(screen.getByText("Chess").closest("li"));
   fireEvent.click(within(tally).getByRole("button", { name: "Chess: Show votes — Yes" }));
   const voters = await screen.findByRole("dialog", { name: "Votes" });

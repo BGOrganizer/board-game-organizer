@@ -4,24 +4,73 @@ import { Tabs } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowLeft, Globe, LockKeyhole, Search } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { memo, useLayoutEffect, useState } from "react";
 import { HeaderActions } from "@/components/common/layout/HeaderActions";
 import { HEADER_ICON_CLASS, headerControlClassName } from "@/components/common/layout/headerStyles";
 import { TabBar } from "@/components/common/ui/TabBar";
 import { TabTrigger } from "@/components/common/ui/TabTrigger";
 import { NotificationAttentionScope } from "@/components/notifications/NotificationAttentionScope";
 import { NotificationTabBadge } from "@/components/notifications/NotificationTabBadge";
-import { useCommunityApi } from "@/lib/useCommunityApi";
+import { useGroupNavigation, useGroupSearchMode } from "./GroupDiscoverySession";
 import { GroupList } from "./GroupList";
+import { GroupSearch } from "./GroupSearch";
 
-export function Groups({
-  initialSection = "private",
-}: {
-  initialSection?: "private" | "public" | "search";
-}) {
+function GroupSearchBack({ onBack }: { onBack: () => void }) {
   const { t } = useLingui();
-  const options = useCommunityApi();
-  const [section, setSection] = useState<string>(initialSection);
+  return useGroupSearchMode() ? null : (
+    <HeaderActions
+      back={
+        <Link
+          href="/groups"
+          aria-label={t`Back`}
+          className={headerControlClassName}
+          onClick={onBack}
+        >
+          <ArrowLeft className={HEADER_ICON_CLASS} aria-hidden />
+        </Link>
+      }
+    />
+  );
+}
+
+function GroupTabBarVisibility({ ownedSearch }: { ownedSearch: boolean }) {
+  const discovery = useGroupSearchMode();
+  return (
+    <div hidden={discovery || ownedSearch}>
+      <GroupTabBar />
+    </div>
+  );
+}
+
+const GroupTabBar = memo(function GroupTabBar() {
+  const { t } = useLingui();
+  return (
+    <TabBar label={t`Groups navigation`}>
+      <TabTrigger icon={LockKeyhole} id="private">
+        {t`Private groups`}
+        <NotificationTabBadge target={{ kind: "group-list", id: "PRIVATE" }} />
+      </TabTrigger>
+      <TabTrigger icon={Globe} id="public">
+        {t`Public groups`}
+        <NotificationTabBadge target={{ kind: "group-list", id: "PUBLIC" }} />
+      </TabTrigger>
+      <TabTrigger icon={Search} id="search">
+        {t`Search`}
+        <NotificationTabBadge target={{ kind: "group-list", id: "search" }} />
+      </TabTrigger>
+    </TabBar>
+  );
+});
+
+function GroupSectionFromLink({ section }: { section: "private" | "public" }) {
+  const { setSection } = useGroupNavigation();
+  useLayoutEffect(() => setSection(section), [section, setSection]);
+  return null;
+}
+
+export function Groups({ initialSection }: { initialSection?: "private" | "public" | "search" }) {
+  const { options, section, setSection, closeSearch } = useGroupNavigation();
+  const [ownedSearch, setOwnedSearch] = useState(false);
   return (
     <NotificationAttentionScope
       options={options}
@@ -31,38 +80,30 @@ export function Groups({
         { kind: "group-list", id: "search" },
       ]}
     >
-      {initialSection === "search" ? (
-        <HeaderActions
-          back={
-            <Link href="/groups" aria-label={t`Back`} className={headerControlClassName}>
-              <ArrowLeft className={HEADER_ICON_CLASS} aria-hidden />
-            </Link>
-          }
-        />
+      {initialSection === "private" || initialSection === "public" ? (
+        <GroupSectionFromLink section={initialSection} />
       ) : null}
-      <Tabs selectedKey={section} onSelectionChange={(key) => setSection(String(key))}>
-        <TabBar label={t`Groups navigation`}>
-          <TabTrigger icon={LockKeyhole} id="private">
-            {t`Private groups`}
-            <NotificationTabBadge target={{ kind: "group-list", id: "PRIVATE" }} />
-          </TabTrigger>
-          <TabTrigger icon={Globe} id="public">
-            {t`Public groups`}
-            <NotificationTabBadge target={{ kind: "group-list", id: "PUBLIC" }} />
-          </TabTrigger>
-          <TabTrigger icon={Search} id="search">
-            {t`Search`}
-            <NotificationTabBadge target={{ kind: "group-list", id: "search" }} />
-          </TabTrigger>
-        </TabBar>
+      {initialSection === "search" && !ownedSearch ? (
+        <GroupSearchBack onBack={() => setSection("private")} />
+      ) : null}
+      <Tabs
+        selectedKey={section}
+        onSelectionChange={(key) => {
+          if (key === "private" || key === "public" || key === "search") {
+            if (section === "search" && key !== "search") closeSearch();
+            setSection(key);
+          }
+        }}
+      >
+        <GroupTabBarVisibility ownedSearch={ownedSearch} />
         <Tabs.Panel id="private" className="pt-0">
-          <GroupList scope="mine" type="PRIVATE" />
+          <GroupList type="PRIVATE" onSearchActiveChange={setOwnedSearch} />
         </Tabs.Panel>
         <Tabs.Panel id="public" className="pt-0">
-          <GroupList scope="mine" type="PUBLIC" />
+          <GroupList type="PUBLIC" onSearchActiveChange={setOwnedSearch} />
         </Tabs.Panel>
         <Tabs.Panel id="search" className="pt-0">
-          <GroupList scope="public" />
+          <GroupSearch />
         </Tabs.Panel>
       </Tabs>
     </NotificationAttentionScope>

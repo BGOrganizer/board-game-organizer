@@ -18,6 +18,7 @@ export function EventTableDetailView({
   results,
   detailsBadge,
   participantsBadge,
+  resultsBadge,
 }: {
   table: Pick<PlannedTableResponse, "eventStatus" | "sharedResultsOnly">;
   info: ReactNode;
@@ -28,6 +29,7 @@ export function EventTableDetailView({
   results: ReactNode;
   detailsBadge?: ReactNode;
   participantsBadge?: ReactNode;
+  resultsBadge?: ReactNode;
 }) {
   const { t } = useLingui();
 
@@ -47,7 +49,10 @@ export function EventTableDetailView({
             </TabTrigger>
           ) : null}
           {table.eventStatus !== "PLANNING" ? (
-            <TabTrigger icon={Trophy} id="results">{t`Results`}</TabTrigger>
+            <TabTrigger icon={Trophy} id="results">
+              {t`Results`}
+              {resultsBadge}
+            </TabTrigger>
           ) : null}
         </TabBar>
 

@@ -394,9 +394,10 @@ function runWebhookAlias(options = {}) {
   const script = alias.run.match(/node <<'NODE'\n([\s\S]*?)\nNODE/)[1];
   const env = {
     GIT_BRANCH: "feat/social-api-refactor",
+    GITHUB_SHA: "a".repeat(40),
     PREVIEW_URL: "https://api-test.vercel.app",
-    VERCEL_ORG_ID: "team-test",
-    VERCEL_PROJECT_ID: "project-test",
+    VERCEL_ORG_ID: "team_test",
+    VERCEL_PROJECT_ID: "prj_test",
     VERCEL_TOKEN: "private-test-token",
     WEBHOOK_ALIAS: "clerk-preview-api.board-game-organizer.com",
     ...options.env,
@@ -407,10 +408,20 @@ function runWebhookAlias(options = {}) {
     gitBranch: env.GIT_BRANCH,
     ...options.binding,
   };
+  const deployment = {
+    id: "dpl_test",
+    url: "api-test.vercel.app",
+    projectId: env.VERCEL_PROJECT_ID,
+    readyState: "READY",
+    target: null,
+    meta: { githubCommitRef: env.GIT_BRANCH, githubCommitSha: env.GITHUB_SHA },
+    ...options.deployment,
+  };
   const calls = [];
   let error;
   try {
     runInNewContext(script, {
+      URL,
       process: { env },
       require: (name) => {
         assert.equal(name, "node:child_process");
@@ -424,14 +435,13 @@ function runWebhookAlias(options = {}) {
               binding = { ...binding, gitBranch: env.GIT_BRANCH, ...options.afterPatch };
               return "";
             }
-            if (args[0] === "api") return JSON.stringify(binding);
-            assert.deepEqual(Array.from(args).slice(0, 4), [
-              "alias",
-              "set",
-              env.PREVIEW_URL,
-              env.WEBHOOK_ALIAS,
-            ]);
-            return "";
+            assert.equal(args[0], "api");
+            if (args[1].startsWith("/v13/deployments/")) return JSON.stringify(deployment);
+            if (args.includes("--method=POST")) {
+              if (options.aliasFails) throw new Error(`Alias failed: ${env.VERCEL_TOKEN}`);
+              return JSON.stringify({ alias: env.WEBHOOK_ALIAS, ...options.alias });
+            }
+            return JSON.stringify(binding);
           },
         };
       },
@@ -446,29 +456,36 @@ test("verified webhook binding is reused without a redundant Git-provider PATCH"
   const result = runWebhookAlias({ patchFails: true });
   assert.equal(result.error, undefined);
   assert.deepEqual(
-    result.calls.map((args) => args[0]),
-    ["api", "alias"],
+    result.calls.map((args) => args[1]),
+    [
+      "/v9/projects/prj_test/domains/clerk-preview-api.board-game-organizer.com?teamId=team_test",
+      "/v13/deployments/api-test.vercel.app?teamId=team_test",
+      "/v2/deployments/dpl_test/aliases?teamId=team_test",
+    ],
   );
-  assert.ok(result.calls[0][1].includes("/projects/project-test/domains/"));
-  assert.ok(result.calls[0][1].endsWith("?teamId=team-test"));
+  assert.ok(result.calls[2].includes("--method=POST"));
+  assert.ok(
+    result.calls[2].includes("--raw-field=alias=clerk-preview-api.board-game-organizer.com"),
+  );
 });
 
 test("changed webhook binding is patched, reread and verified before alias assignment", () => {
   const result = runWebhookAlias({ binding: { gitBranch: "old-preview-branch" } });
   assert.equal(result.error, undefined);
-  assert.deepEqual(
-    result.calls.map((args) => args[0]),
-    ["api", "api", "api", "alias"],
-  );
+  assert.equal(result.calls.length, 5);
   assert.ok(result.calls[1].includes("--method=PATCH"));
   assert.ok(result.calls[1].includes("--raw-field=gitBranch=feat/social-api-refactor"));
+  assert.equal(result.calls[2][1], result.calls[0][1]);
+  assert.ok(result.calls[4].includes("--method=POST"));
 });
 
 test("webhook alias rejects production, missing inputs and unverified or unexpected bindings", () => {
   for (const env of [
     { GIT_BRANCH: "" },
     { GIT_BRANCH: "main" },
+    { GITHUB_SHA: "invalid" },
     { PREVIEW_URL: "" },
+    { PREVIEW_URL: "https://api-test.vercel.app.example.com" },
     { VERCEL_ORG_ID: "" },
     { VERCEL_PROJECT_ID: "" },
     { VERCEL_TOKEN: "" },
@@ -484,16 +501,31 @@ test("webhook alias rejects production, missing inputs and unverified or unexpec
     { binding: { gitBranch: "old" }, afterPatch: { gitBranch: "old" } },
     { binding: { gitBranch: "old" }, afterPatch: { verified: false } },
     { binding: { gitBranch: "old" }, patchFails: true },
+    { deployment: { url: "different.vercel.app" } },
+    { deployment: { readyState: "ERROR" } },
+    { deployment: { projectId: "prj_different" } },
+    { deployment: { target: "production" } },
+    { deployment: { meta: { githubCommitRef: "other" } } },
+    {
+      deployment: {
+        meta: { githubCommitRef: "feat/social-api-refactor", githubCommitSha: "b".repeat(40) },
+      },
+    },
+    { deployment: { id: "invalid" } },
     { fail: "api" },
   ]) {
     const result = runWebhookAlias(options);
     assert.ok(result.error);
-    assert.ok(!result.calls.some((args) => args[0] === "alias"));
+    assert.ok(!result.calls.some((args) => args.includes("--method=POST")));
     assert.ok(!result.error.message.includes("private-test-token"));
   }
-  const failedAlias = runWebhookAlias({ fail: "alias" });
+  const failedAlias = runWebhookAlias({ aliasFails: true });
   assert.match(failedAlias.error.message, /Vercel webhook alias command failed/);
   assert.ok(!failedAlias.error.message.includes("private-test-token"));
+  assert.match(
+    runWebhookAlias({ alias: { alias: "different.example.com" } }).error.message,
+    /did not confirm/,
+  );
 });
 
 test("selected PR deployments can build APKs and publish after the alternate provider fails", () => {

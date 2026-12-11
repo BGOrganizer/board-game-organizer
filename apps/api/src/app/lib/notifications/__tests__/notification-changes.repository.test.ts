@@ -3,6 +3,7 @@ import { type ClientSession, type Db, type Document, ObjectId } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COLLECTIONS } from "../../db";
 import { NotificationChangesRepository } from "../notification-changes.repository";
+import { NotificationImages } from "../notification-images";
 
 const now = "2026-11-18T12:00:00.000Z";
 const effectiveAt = "2026-11-18T11:00:00.000Z";
@@ -21,6 +22,8 @@ const note = {
   createdAt: new Date(effectiveAt),
   _effectiveAt: new Date(effectiveAt),
   _lists: [],
+  _ownerEvents: [id],
+  _tableIds: [],
 };
 
 function setup(results: Document[][], session?: ClientSession) {
@@ -78,6 +81,7 @@ describe("NotificationChangesRepository using actual attention and response prot
     const cursor = { asOf: now, effectiveAt, notificationId: objectId.toHexString(), itemId: "" };
     const page = await fixture.repo.list("user_owner", {
       ...scope,
+      tableLinks: "2",
       tab: "details",
       limit: 1,
       cursor,
@@ -104,7 +108,8 @@ describe("NotificationChangesRepository using actual attention and response prot
         createdAt: { $lte: new Date(now) },
       },
     });
-    expect(pipeline.at(-1)?.$facet.rows.slice(0, 4)).toEqual([
+    expect(pipeline.at(-1)?.$facet.rows.slice(0, 5)).toEqual([
+      { $match: { _eventTableActivity: false } },
       { $match: { _tab: "details" } },
       {
         $match: {
@@ -120,6 +125,29 @@ describe("NotificationChangesRepository using actual attention and response prot
     ]);
   });
 
+  it.each(["2", "3", "4"] as const)(
+    "returns imagery and result counts only for compatible detail client %s",
+    async (tableLinks) => {
+      const image = { type: "artwork", variant: "events", seed: id } as const;
+      const readImage = vi.spyOn(NotificationImages.prototype, "read").mockResolvedValue(image);
+      try {
+        const fixture = setup([[{ rows: [note], counts: [{ _id: "results", count: 2 }] }]]);
+        const page = await fixture.repo.list("user_owner", { ...scope, limit: 5, tableLinks });
+        if (tableLinks === "4") {
+          expect(page.changes[0]).toHaveProperty("image", image);
+          expect(page.tabCounts).toHaveProperty("results", 2);
+          expect(readImage).toHaveBeenCalledWith(note);
+        } else {
+          expect(page.changes[0]).not.toHaveProperty("image");
+          expect(page.tabCounts).not.toHaveProperty("results");
+          expect(readImage).not.toHaveBeenCalled();
+        }
+      } finally {
+        readImage.mockRestore();
+      }
+    },
+  );
+
   it("returns a genuinely empty page with no next cursor and clamps future snapshot times", async () => {
     const fixture = setup([[]]);
     await expect(
@@ -130,9 +158,46 @@ describe("NotificationChangesRepository using actual attention and response prot
       nextCursor: null,
       tabCounts: { details: 0, members: 0, tables: 0, participants: 0 },
     });
-    expect(fixture.aggregate.mock.calls[0][0].at(-1)?.$facet.rows[0]).toEqual({
+    expect(fixture.aggregate.mock.calls[0][0].at(-1)?.$facet.rows[1]).toEqual({
       $sort: { _effectiveAt: -1, _id: -1, _itemId: 1 },
     });
+  });
+
+  it("uses the same source proposal in versioned and installed-client bell receipts", async () => {
+    const itemId = notificationItemId(id, "proposal", "a".repeat(64));
+    const legacyId = notificationItemId(id, "dates");
+    const proposed = {
+      ...note,
+      kind: "event_date_proposal_created",
+      _item: { id: itemId, revision: 1, sectionId: legacyId },
+      _legacyItemId: legacyId,
+      attentionItems: [{ id: itemId, revision: 1, sectionId: legacyId }],
+    };
+    const fixture = setup([
+      [{ rows: [proposed] }],
+      [{ rows: [proposed] }],
+      [proposed],
+      [],
+      [],
+      [],
+      [],
+    ]);
+    const query = { ...scope, limit: 8 };
+    const modern = await fixture.repo.list("user_owner", { ...query, tableLinks: "3" });
+    const legacy = await fixture.repo.list("user_owner", { ...query, tableLinks: "2" });
+    expect(modern.changes[0]).toMatchObject({ itemId, messageCode: "proposal" });
+    expect(legacy.changes[0]).toMatchObject({ itemId: legacyId, messageCode: "proposal" });
+    const result = await fixture.repo.read("user_owner", {
+      scope,
+      through: now,
+      references: [legacy.changes[0].readReference],
+    });
+    expect(result.updated).toBe(1);
+    expect(fixture.aggregate.mock.calls[2][0].at(-2)?.$match.$or).toEqual([
+      { _itemId: legacyId },
+      { _legacyItemId: legacyId },
+    ]);
+    expect(JSON.stringify(fixture.updateOne.mock.calls[0][1])).toContain(JSON.stringify(itemId));
   });
 
   it("acknowledges only reauthorized generic references and reports the selected union delta", async () => {
@@ -324,25 +389,26 @@ describe("NotificationChangesRepository using actual attention and response prot
         through: now,
         references: [reference],
       });
-      expect(result.updated).toBe(0);
-      expect(result.readReferences).toEqual([]);
-      expect(fixture.updateOne).not.toHaveBeenCalled();
-      if (kind !== "missing") {
+      const readable = kind === "table_invitation";
+      expect(result.updated).toBe(readable ? 1 : 0);
+      expect(result.readReferences).toEqual(readable ? [reference] : []);
+      expect(fixture.updateOne).toHaveBeenCalledTimes(readable ? 1 : 0);
+      if (kind === "group_invitation") {
         expect(fixture.findOne).toHaveBeenCalledWith(
           {
-            [kind === "group_invitation" ? "groupId" : "tableId"]: id,
+            groupId: id,
             userId: "user_owner",
             kind: "INVITATION",
             status: "PENDING",
           },
           { session },
         );
-        expect(fixture.db.collection).toHaveBeenCalledWith(
-          kind === "group_invitation"
-            ? COLLECTIONS.GROUP_MEMBERSHIPS
-            : COLLECTIONS.TABLE_REGISTRATIONS,
-        );
+        expect(fixture.db.collection).toHaveBeenCalledWith(COLLECTIONS.GROUP_MEMBERSHIPS);
       }
+      expect(fixture.findOne).not.toHaveBeenCalledWith(
+        { tableId: id, userId: "user_owner", kind: "INVITATION", status: "PENDING" },
+        { session },
+      );
     },
   );
 

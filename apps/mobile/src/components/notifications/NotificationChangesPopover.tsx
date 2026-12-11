@@ -13,14 +13,18 @@ import { HelpPopover } from "@/components/common/ui/HelpPopover";
 import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 import { useT } from "@/lib/i18n";
 import { useListActivity } from "@/lib/listActivity";
+import { NotificationArtwork } from "./NotificationArtwork";
 
 type Model = ReturnType<typeof useNotificationChanges>;
 const key = (row: NotificationChangeRow) => `${row.notificationId}:${row.itemId ?? "generic"}`;
 const ChangeRow = memo(function ChangeRow({ row }: { row: NotificationChangeRow }) {
   return (
-    <View style={{ paddingVertical: 6, gap: 4 }}>
-      <Typography className="font-semibold text-foreground">{row.title}</Typography>
-      <Typography className="text-foreground">{row.description}</Typography>
+    <View style={{ paddingVertical: 6, flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+      {row.image ? <NotificationArtwork image={row.image} /> : null}
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <Typography className="font-semibold text-foreground">{row.title}</Typography>
+        <Typography className="text-foreground">{row.description}</Typography>
+      </View>
     </View>
   );
 });
@@ -42,8 +46,10 @@ export function NotificationChangesPopover({ model }: { model: Model }) {
   const maxWidth = Math.max(0, width - insets.left - insets.right - 24);
   const bodyHeight = Math.max(0, maxHeight - 24 - headingHeight - 8);
   const canRead = model.changes.some((row) => !row.requiresResponse) || model.hasNextPage;
+  const { details, members, participants } = model.tabCounts;
+  // The Event Tables count includes activity that belongs only to the Table bell.
   const unread =
-    model.changes.length > 0 || Object.values(model.tabCounts).some((count) => count > 0);
+    model.changes.length > 0 || model.hasNextPage || details + members + participants > 0;
   const more = useCallback(() => {
     if (
       isActive() &&

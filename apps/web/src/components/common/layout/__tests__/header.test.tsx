@@ -1,5 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Header } from "@/components/common/layout/Header";
 import { renderWithI18n } from "@/test-utils";
 
@@ -60,6 +60,8 @@ vi.mock("@clerk/nextjs", () => ({
   ),
 }));
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("Header", () => {
   it("orders Events before Groups in both desktop links and the mobile menu", () => {
     useUserMock.mockReturnValue({ user: { firstName: "Alessandro", emailAddresses: [] } });
@@ -98,6 +100,10 @@ describe("Header", () => {
   });
 
   it("shows moderator link between notifications and profile only for server-owned ADMIN role", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 503 })),
+    );
     useUserMock.mockReturnValue({
       user: { firstName: "Moderator", publicMetadata: { bgoRole: "ADMIN" }, emailAddresses: [] },
     });

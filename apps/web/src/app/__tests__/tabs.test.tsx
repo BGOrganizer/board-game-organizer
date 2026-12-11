@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 vi.mock("@/components/groups/Groups", () => ({
-  Groups: ({ initialSection = "groups" }: { initialSection?: string }) => (
-    <p>groups:{initialSection === "search" ? "public" : "mine"}</p>
+  Groups: ({ initialSection = "private" }: { initialSection?: string }) => (
+    <p>groups:{initialSection}</p>
   ),
 }));
 vi.mock("@/components/groups/GroupDetail", () => ({
@@ -43,15 +43,23 @@ import Tables from "../(tabs)/tables/page";
 it("owns four client section entrypoints and public search", async () => {
   render(
     <>
-      <Groups />
+      {await Groups({})}
       <Search />
       <Tables />
       {await Events({ searchParams: Promise.resolve({}) })}
     </>,
   );
-  for (const value of ["groups:mine", "groups:public", "tables", "events:mine"])
+  for (const value of ["groups:private", "groups:search", "tables", "events:mine"])
     expect(screen.getByText(value)).not.toBeNull();
 });
+
+it.each(["private", "public", "unknown"])(
+  "main Groups navigation validates the notification's Group tab %s",
+  async (tab) => {
+    render(await Groups({ searchParams: Promise.resolve({ tab }) }));
+    expect(screen.getByText(`groups:${tab === "public" ? "public" : "private"}`)).toBeVisible();
+  },
+);
 it.each(["available", "terminated", "unknown"])(
   "main Event navigation validates the presentation-only section %s",
   async (section) => {

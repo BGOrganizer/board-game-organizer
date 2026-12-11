@@ -106,7 +106,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("keeps pending decisions and resource rows untouched by the individual inbox read request", async () => {
+it("reads a Group invitation without changing its pending decision or the resource rows", async () => {
   const { client, changesKey, wrapper } = setup();
   const gate = Promise.withResolvers<Response>();
   const fetcher = vi.fn(() => gate.promise);
@@ -117,14 +117,20 @@ it("keeps pending decisions and resource rows untouched by the individual inbox 
     action = view.result.current.markRead.mutateAsync(ids[0]);
   });
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  expect(view.result.current.notifications.find(({ id }) => id === ids[0])?.readAt).toBeNull();
-  expect(view.result.current.unreadCount).toBe(2);
+  expect(view.result.current.notifications.find(({ id }) => id === ids[0])).toMatchObject({
+    readAt: expect.any(String),
+    requiresResponse: true,
+  });
+  expect(view.result.current.unreadCount).toBe(1);
   expect(client.getQueryData(changesKey)).toEqual(changes);
   await act(async () => {
     gate.resolve(new Response(null, { status: 204 }));
     await action;
   });
-  expect(view.result.current.notifications.find(({ id }) => id === ids[0])?.readAt).toBeNull();
+  expect(view.result.current.notifications.find(({ id }) => id === ids[0])).toMatchObject({
+    readAt: expect.any(String),
+    requiresResponse: true,
+  });
   expect(client.getQueryData(changesKey)).toEqual(changes);
   expect(fetcher).toHaveBeenCalledExactlyOnceWith(
     `${options.apiUrl}/api/notifications/${ids[0]}`,

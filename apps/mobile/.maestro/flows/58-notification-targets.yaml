@@ -1,0 +1,104 @@
+appId: com.bgo.boardgameorganizer.dev
+name: Exact notification destination and explicit global acknowledgment
+# Prepare a fresh owned fixture for each kind/read mode and locale. No consent writes.
+tags: [manual, notifications]
+---
+- runScript: ../helpers/notification-target-inputs.js
+- openLink: bgo-dev:///notifications
+- extendedWaitUntil:
+    visible:
+      id: ${'notification-row-' + output.notificationTarget.id}
+    timeout: 60000
+- assertVisible:
+    text: "${output.notificationTarget.it ? 'Novità non lette' : 'Unread updates'}"
+    childOf:
+      id: ${'notification-row-' + output.notificationTarget.id}
+- tapOn: ${output.notificationTarget.title + '. ' + output.notificationTarget.description}
+- extendedWaitUntil:
+    visible: ${output.notificationTarget.destinationText}
+    timeout: 60000
+- runFlow:
+    when:
+      true: ${output.notificationTarget.tab !== ''}
+    commands:
+      - assertVisible:
+          id: ${output.notificationTarget.tabId}
+          selected: true
+      - runFlow:
+          when:
+            true: ${output.notificationTarget.expectedTabDot}
+          commands:
+            - assertVisible:
+                text: "${output.notificationTarget.it ? 'Da verificare' : 'Needs attention'}"
+                childOf:
+                  id: ${output.notificationTarget.tabId}
+- runFlow:
+    when:
+      true: ${typeof output.notificationTarget.playerRegistrationId === 'string'}
+    commands:
+      - assertVisible:
+          text: "${output.notificationTarget.it ? 'Novità non lette' : 'Unread updates'}"
+          childOf:
+            id: ${'table-participant-' + output.notificationTarget.playerRegistrationId}
+- runFlow:
+    when:
+      true: ${output.notificationTarget.pendingAction !== ''}
+    commands:
+      - assertVisible: ${output.notificationTarget.pendingAction}
+- openLink: bgo-dev:///notifications
+- extendedWaitUntil:
+    visible:
+      id: ${'notification-row-' + output.notificationTarget.id}
+    timeout: 60000
+- assertVisible:
+    text: "${output.notificationTarget.it ? 'Novità non lette' : 'Unread updates'}"
+    childOf:
+      id: ${'notification-row-' + output.notificationTarget.id}
+- runFlow:
+    when:
+      true: ${output.notificationTarget.mode === 'read'}
+    commands:
+      - tapOn:
+          text: "${output.notificationTarget.it ? 'Segna come letta' : 'Mark as read'}"
+          childOf:
+            id: ${'notification-row-' + output.notificationTarget.id}
+- runFlow:
+    when:
+      true: ${output.notificationTarget.mode === 'read-all'}
+    commands:
+      - tapOn: "${output.notificationTarget.it ? 'Segna tutte come lette' : 'Mark all as read'}"
+- runFlow:
+    when:
+      true: ${output.notificationTarget.mode !== 'passive'}
+    commands:
+      - extendedWaitUntil:
+          notVisible:
+            text: "${output.notificationTarget.it ? 'Novità non lette' : 'Unread updates'}"
+            childOf:
+              id: ${'notification-row-' + output.notificationTarget.id}
+          timeout: 60000
+      - tapOn: ${output.notificationTarget.title + '. ' + output.notificationTarget.description}
+      - extendedWaitUntil:
+          visible: ${output.notificationTarget.destinationText}
+          timeout: 60000
+      - runFlow:
+          when:
+            true: ${output.notificationTarget.tab !== ''}
+          commands:
+            - assertNotVisible:
+                text: "${output.notificationTarget.it ? 'Da verificare' : 'Needs attention'}"
+                childOf:
+                  id: ${output.notificationTarget.tabId}
+      - runFlow:
+          when:
+            true: ${typeof output.notificationTarget.playerRegistrationId === 'string'}
+          commands:
+            - assertNotVisible:
+                text: "${output.notificationTarget.it ? 'Novità non lette' : 'Unread updates'}"
+                childOf:
+                  id: ${'table-participant-' + output.notificationTarget.playerRegistrationId}
+      - runFlow:
+          when:
+            true: ${output.notificationTarget.pendingAction !== ''}
+          commands:
+            - assertVisible: ${output.notificationTarget.pendingAction}

@@ -324,6 +324,27 @@ it("shows only the newest three preview items and preserves their exact accented
   expect(writes).toHaveLength(0);
 });
 
+it("shows the supplied game cover in the native bell preview without reading the notice", async () => {
+  const uri = "https://img.test/board-game.png";
+  const item = notice(1, {
+    kind: "table_game_added",
+    title: "Game added to the table",
+    href: `/events/${EVENT}/tables/${TABLE}`,
+    image: { type: "game", url: uri },
+  });
+  records.set("owner", [item]);
+  await render(<Fixture />);
+  await openBell();
+  const action = await screen.findByRole("button", { name: `${item.title}. ${item.description}` });
+  const images = action.queryAll((node) => node.type === "RCTImageView");
+  expect(images).toHaveLength(1);
+  expect(images[0]).toHaveProp(
+    "source",
+    expect.arrayContaining([expect.objectContaining({ uri })]),
+  );
+  expect(writes).toEqual([]);
+});
+
 it.each([
   {
     protected: false,
@@ -335,7 +356,7 @@ it.each([
     protected: true,
     kind: "table_invitation" as const,
     href: `/events/${EVENT}/tables/${TABLE}`,
-    destination: `/event/table?eventId=${EVENT}&tableId=${TABLE}`,
+    destination: `/event/table?eventId=${EVENT}&tableId=${TABLE}&tab=participants`,
   },
 ])(
   "opens a notification without treating protected=$protected navigation as invitation consent",
@@ -354,21 +375,32 @@ it.each([
       }),
     );
     expect(boundary.push).toHaveBeenCalledWith(scenario.destination);
-    if (scenario.protected) expect(writes).toHaveLength(0);
-    else
-      await waitFor(() =>
-        expect(writes).toEqual([{ owner: "owner", path: `/api/notifications/${item.id}` }]),
-      );
+    expect(writes).toHaveLength(0);
+    expect(records.get("owner")?.[0].readAt).toBeNull();
     expect(screen.container.queryAll((node) => node.props.role === "dialog")).toHaveLength(0);
   },
 );
 
-it("reads eligible notices explicitly while pending invitations remain unread", async () => {
+it("keeps opening a legacy match notice as a read action", async () => {
+  const item = notice(1, { kind: "match_created", href: "/matches" });
+  records.set("owner", [item]);
+  await render(<Fixture />);
+  await openBell();
+  await userEvent
+    .setup()
+    .press(screen.getByRole("button", { name: `${item.title}. ${item.description}` }));
+  expect(boundary.push).toHaveBeenCalledExactlyOnceWith("/tables");
+  await waitFor(() =>
+    expect(writes).toEqual([{ owner: "owner", path: `/api/notifications/${item.id}` }]),
+  );
+});
+
+it("marks informational notices and pending Table invitations read from the global bell", async () => {
   records.set("owner", [
     notice(1),
     notice(2, {
       kind: "table_invitation",
-      requiresResponse: true,
+      requiresResponse: false,
       href: `/events/${EVENT}/tables/${TABLE}`,
     }),
   ]);
@@ -379,15 +411,9 @@ it("reads eligible notices explicitly while pending invitations remain unread", 
     .setup()
     .press(await screen.findByRole("button", { name: "Mark all as read", disabled: false }));
   await waitFor(() => expect(writes).toEqual([{ owner: "owner", path: "/api/notifications" }]));
-  await waitFor(() =>
-    expect(
-      screen.getByLabelText("Notifications: 1", {
-        includeHiddenElements: true,
-      }),
-    ).toBeOnTheScreen(),
-  );
+  await waitFor(() => expect(records.get("owner")?.every((row) => row.readAt)).toBe(true));
   expect(records.get("owner")?.[0].readAt).not.toBeNull();
-  expect(records.get("owner")?.[1].readAt).toBeNull();
+  expect(records.get("owner")?.[1].readAt).not.toBeNull();
 });
 
 it("distinguishes initial loading, an empty inbox and a failed background read", async () => {

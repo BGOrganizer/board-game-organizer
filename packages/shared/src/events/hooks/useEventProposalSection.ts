@@ -19,13 +19,14 @@ export function useEventProposalSection(
   disabled = false,
 ) {
   const visible =
+    event.status === "PLANNING" &&
     event.groupType !== "PUBLIC" &&
     !event.readOnly &&
     (kind === "date"
       ? event.allowParticipantDates === true
       : kind === "location"
         ? event.allowParticipantLocations === true
-        : table?.allowParticipantGames === true);
+        : table?.eventStatus === "PLANNING" && table.allowParticipantGames === true);
   const manager = event.canManage === true;
   const scope = {
     eventId: event.id,
@@ -112,7 +113,6 @@ export function useEventProposalSection(
       !disabled &&
       manager &&
       q.hasVerifiedBase &&
-      event.status === "PLANNING" &&
       event.version === decision.eventVersion &&
       event.id === decision.eventId &&
       o.apiUrl === decision.apiUrl &&
@@ -131,13 +131,12 @@ export function useEventProposalSection(
     withinLimit &&
     visible &&
     !disabled &&
-    event.status === "PLANNING" &&
     !actions.busy &&
     (kind === "date"
       ? event.canProposeDates === true
       : kind === "location"
         ? event.canProposeLocations === true
-        : table?.canProposeGames === true && table.eventStatus === "PLANNING");
+        : table?.canProposeGames === true);
   return {
     q,
     actions,
@@ -174,6 +173,7 @@ export function useEventProposalSection(
     },
     open: (row: ClientEventProposal, action: "accept" | "reject" = "accept") => {
       if (
+        visible &&
         !disabled &&
         liveOwner.current === ownerKey &&
         row.payload.kind === kind &&

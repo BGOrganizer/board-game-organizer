@@ -8,17 +8,17 @@ import { emptyAttentionSummary, subtractAttention } from "./notificationAttentio
 
 /** Missing policy metadata in restored/older inboxes never grants permission to consume a decision. */
 export function notificationReadProtected(row: Pick<NotificationDto, "kind" | "requiresResponse">) {
+  if (
+    row.kind === "group_invitation" ||
+    row.kind === "table_invitation" ||
+    row.kind === "group_membership_requested" ||
+    row.kind === "group_review_requested" ||
+    row.kind === "event_agreement_ready"
+  )
+    return false;
   return (
     row.requiresResponse === true ||
-    (row.requiresResponse === undefined &&
-      [
-        "group_invitation",
-        "table_invitation",
-        "group_membership_requested",
-        "group_review_requested",
-        "event_agreement_ready",
-        "event_proposal_created",
-      ].includes(row.kind))
+    (row.requiresResponse === undefined && row.kind === "event_proposal_created")
   );
 }
 

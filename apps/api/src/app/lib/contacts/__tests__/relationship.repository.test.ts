@@ -154,12 +154,12 @@ describe("RelationshipRepository", () => {
       return {} as never;
     });
 
-    await repo.becomeFriends("a", "b");
+    await expect(repo.becomeFriends("a", "b")).resolves.toBe(true);
     await repo.unfriend("a", "b");
     expect(calls).toEqual(["request:a:b", "request:b:a", "follow:a:b", "follow:b:a"]);
     expect(fake.col("profileActivities").updateOne).toHaveBeenCalledTimes(2);
     vi.spyOn(repo, "isFriend").mockResolvedValue(true);
-    await repo.becomeFriends("a", "b");
+    await expect(repo.becomeFriends("a", "b")).resolves.toBe(false);
     expect(repo.setFriendRequest).toHaveBeenCalledTimes(2); // Preserve the accepted epoch on duplicate claims.
     expect(fake.col("profileActivities").updateOne).toHaveBeenCalledTimes(2);
     expect(fake.col("friendRequests").deleteMany).toHaveBeenCalledWith(

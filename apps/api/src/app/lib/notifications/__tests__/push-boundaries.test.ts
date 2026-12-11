@@ -9,7 +9,7 @@ import { ObjectId } from "mongodb";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { COLLECTIONS } from "../../db";
 
-const ports = vi.hoisted(() => ({ getDb: vi.fn(), connect: vi.fn() }));
+const ports = vi.hoisted(() => ({ getDb: vi.fn(), connect: vi.fn(), attention: vi.fn() }));
 vi.mock("@/app/lib/db", async (original) => ({
   ...(await original<typeof import("../../db")>()),
   getDb: ports.getDb,
@@ -19,6 +19,12 @@ vi.mock("node:http2", async (original) => ({
   connect: ports.connect,
 }));
 
+vi.mock("../notification-attention.repository", () => ({
+  NotificationAttentionRepository: class {
+    snapshot = ports.attention;
+  },
+}));
+
 const at = new Date("2026-11-18T12:00:00.000Z");
 const recipient = "user_recipient";
 const groupId = "11111111-1111-4111-8111-111111111111";
@@ -26,7 +32,7 @@ const notice: Notification = {
   _id: new ObjectId(),
   recipientUserId: recipient,
   actorUserId: "user_actor",
-  kind: "group_membership_updated",
+  kind: "group_membership_accepted",
   title: "Membership changed",
   description: "A member joined",
   href: `/groups/${groupId}`,
@@ -108,6 +114,7 @@ beforeEach(() => {
   state.notifications = [notice];
   state.targets = [];
   state.unread = 3;
+  ports.attention.mockImplementation(async () => ({ snapshot: { unreadCount: state.unread } }));
   state.status = 200;
   state.body = "{}";
   state.hold = false;
@@ -178,34 +185,44 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("sends exact unread source-item navigation and section metadata without changing notification reads", async () => {
-  firebase();
-  const unread = notificationItemId(groupId, "member", "user_joined", "group");
-  const read = notificationItemId(groupId, "member", "user_previous", "group");
-  state.notifications = [
-    {
-      ...notice,
-      attentionItems: [
-        { id: read, revision: 1, readAt: at },
-        { id: unread, revision: 2 },
-      ],
-    },
-  ];
-  state.targets = [subscription("fcm")];
-  const { dispatchNotifications } = await import("../push");
-  await dispatchNotifications([notice._id]);
-  const payload = JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body));
-  expect(payload.message.data).toMatchObject({
-    href: notice.href,
-    attentionItemId: unread,
-    tab: "members",
-  });
-  expect(state.notifications[0].attentionItems?.map((point) => point.readAt)).toEqual([
-    at,
-    undefined,
-  ]);
-  expect(deleteOne).not.toHaveBeenCalled();
-});
+it.each([
+  { kind: "group_membership_requested", tab: "members" },
+  { kind: "group_membership_accepted", tab: "info" },
+] as const)(
+  "sends the unread $kind item and tab without changing notification reads",
+  async ({ kind, tab }) => {
+    firebase();
+    const unread =
+      tab === "members"
+        ? notificationItemId(groupId, "member", "user_joined", "group")
+        : notificationItemId(groupId, "overview", undefined, "group");
+    const read = notificationItemId(groupId, "member", "user_previous", "group");
+    state.notifications = [
+      {
+        ...notice,
+        kind,
+        attentionItems: [
+          { id: read, revision: 1, readAt: at },
+          { id: unread, revision: 2 },
+        ],
+      },
+    ];
+    state.targets = [subscription("fcm")];
+    const { dispatchNotifications } = await import("../push");
+    await dispatchNotifications([notice._id]);
+    const payload = JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body));
+    expect(payload.message.data).toMatchObject({
+      href: notice.href,
+      attentionItemId: unread,
+      tab,
+    });
+    expect(state.notifications[0].attentionItems?.map((point) => point.readAt)).toEqual([
+      at,
+      undefined,
+    ]);
+    expect(deleteOne).not.toHaveBeenCalled();
+  },
+);
 
 it.each(["malformed-json", "detail-without-code", "transient"] as const)(
   "retains FCM subscriptions when failure does not prove invalidity: %s",
@@ -240,10 +257,8 @@ it("skips recipients with no installations and caches a zero unread count for re
   ];
   const { dispatchNotifications } = await import("../push");
   await dispatchNotifications(state.notifications.map((notification) => notification._id));
-  expect(countDocuments).toHaveBeenCalledExactlyOnceWith({
-    recipientUserId: recipient,
-    readAt: { $exists: false },
-  });
+  expect(ports.attention).toHaveBeenCalledExactlyOnceWith(recipient);
+  expect(countDocuments).not.toHaveBeenCalled();
   const messages = fetcher.mock.calls.filter(([url]) => String(url).includes("messages:send"));
   expect(messages).toHaveLength(2);
   for (const [, init] of messages)

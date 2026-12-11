@@ -10,6 +10,17 @@ it("ignores version labels while preserving the SDK default fingerprint script f
     sourceSkips: ["ExpoConfigVersions", "PackageJsonAndroidAndIosScriptsIfNotContainRun"],
   });
 });
+it("declares the notification image extension and its EAS provisioning identity", () => {
+  const { getConfig } = require("expo/config");
+  const { exp } = getConfig(join(import.meta.dirname, "../../.."));
+  expect(exp.ios.bundleIdentifier).toBe("com.bgo.mobile");
+  expect(exp.extra.eas.build.experimental.ios.appExtensions).toEqual([
+    {
+      targetName: "NotificationImageService",
+      bundleIdentifier: "com.bgo.mobile.notification-image",
+    },
+  ]);
+});
 const configPath = require.resolve("../../../app.config.js");
 let folder: string;
 function config() {

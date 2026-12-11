@@ -35,6 +35,7 @@ export * from "./notifications/dto/notificationAttention";
 export * from "./notifications/dto/notificationChanges";
 export * from "./notifications/dto/notifications";
 export * from "./notifications/models/notifications";
+export * from "./notifications/notificationImage";
 export * from "./notifications/notificationItems";
 export * from "./organizations/dto/organizationList";
 export * from "./organizations/dto/organizations";

@@ -75,7 +75,7 @@ export function EventOverview({
         aria-label={event.groupType === "PUBLIC" ? t`Start Date and Time` : t`Dates and times`}
         className="space-y-3"
       >
-        <NotificationItem itemId={notificationItemId(event.id, "dates")}>
+        <NotificationItem itemId={notificationItemId(event.id, "dates")} showDot={false}>
           <div className="flex items-center gap-1">
             <h2 className="font-semibold">
               {event.groupType === "PUBLIC" ? t`Start Date and Time` : t`Dates and times`}
@@ -179,7 +179,7 @@ export function EventOverview({
         </section>
       ) : null}
       <section aria-label={t`Locations`} className="space-y-3">
-        <NotificationItem itemId={notificationItemId(event.id, "locations")}>
+        <NotificationItem itemId={notificationItemId(event.id, "locations")} showDot={false}>
           <div className="flex items-center gap-1">
             <h2 className="font-semibold">{t`Locations`}</h2>
             {voteLocations ? (

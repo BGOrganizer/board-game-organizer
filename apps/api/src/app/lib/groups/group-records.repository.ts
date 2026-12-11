@@ -1,22 +1,54 @@
-import type {
-  GroupBan,
-  GroupMembership,
-  GroupRecord,
-  GroupRecordListRole,
-  User,
+import {
+  defaultGroupDiscoveryRadiusKm,
+  type EventRecord,
+  type GroupBan,
+  type GroupMembership,
+  type GroupRecord,
+  type GroupRecordListRole,
+  legacyGroupRecordListRoles,
+  type RecordListOrder,
+  type User,
 } from "@board-game-organizer/schemas";
+import { eventDateWall, eventLocalDateTime } from "@board-game-organizer/shared";
 import type { ClientSession, Db, Filter } from "mongodb";
 import { COLLECTIONS } from "../db";
 import { EventRecordsRepository } from "../events/event-records.repository";
 import { ProfileActivitiesRepository } from "../profile/profile-activities.repository";
 
-export interface GroupRecordPage {
+export interface GroupRecordPage extends Partial<RecordListOrder> {
   limit: number;
   cursor?: string;
   query?: string;
   roles?: readonly GroupRecordListRole[];
   type?: GroupRecord["type"];
 }
+
+function isUpcomingGroupEvent(
+  event: Pick<EventRecord, "status" | "dates" | "confirmed" | "startTime" | "timeZone">,
+  now: string,
+) {
+  if (event.status === "TERMINATED" || !event.dates?.length || !event.timeZone) return false;
+  try {
+    const localNow = eventLocalDateTime(now, event.timeZone);
+    return event.dates.some(
+      (date) =>
+        (event.status === "PLANNING" || date.id === event.confirmed?.dateId) &&
+        eventDateWall(event, date) > localNow,
+    );
+  } catch {
+    // Historical records may contain an unavailable time zone.
+    return false;
+  }
+}
+export interface GroupRecordListPage extends GroupRecordPage {
+  friends?: true;
+  nearLat?: number;
+  nearLng?: number;
+  radiusKm?: number;
+}
+
+const earthRadiusKm = 6371.0088;
+
 export class GroupRecordsRepository {
   private groups;
   private memberships;
@@ -202,14 +234,25 @@ export class GroupRecordsRepository {
   /** Caller holds the Group lock in the same transaction as every dependent deletion. */
   async remove(groupId: string) {
     const events = await this.events
-      .find(
+      .find<Pick<EventRecord, "id" | "status" | "dates" | "confirmed" | "startTime" | "timeZone">>(
         { groupId, status: { $in: ["PLANNING", "CONFIRMED", "TERMINATED"] } },
-        { ...this.opts, projection: { _id: 0, id: 1 } },
+        {
+          ...this.opts,
+          projection: {
+            _id: 0,
+            id: 1,
+            status: 1,
+            dates: 1,
+            confirmed: 1,
+            startTime: 1,
+            timeZone: 1,
+          },
+        },
       )
       .toArray();
     // ponytail: one atomic transaction; use a separately designed deletion job if group size exceeds MongoDB transaction limits.
     const records = new EventRecordsRepository(this.db, this.opts.session);
-    for (const { id: eventId } of events) await records.remove(eventId as string);
+    for (const { id: eventId } of events) await records.remove(eventId);
     await this.db.collection(COLLECTIONS.PROFILE_ACTIVITIES).deleteMany({ groupId }, this.opts);
     await this.memberships.deleteMany({ groupId }, this.opts);
     await this.bans.deleteMany({ groupId }, this.opts);
@@ -225,10 +268,23 @@ export class GroupRecordsRepository {
       .collection(COLLECTIONS.NOTIFICATIONS)
       .deleteMany({ href: { $regex: `^/(?:groups|moderation)/${groupId}(?:[/?#]|$)` } }, this.opts);
     await this.groups.deleteOne({ id: groupId, type: { $in: ["PRIVATE", "PUBLIC"] } }, this.opts);
-    return { id: groupId, eventIds: events.map((event) => event.id as string) };
+    const now = new Date().toISOString();
+    return {
+      id: groupId,
+      eventIds: events.map((event) => event.id),
+      futureEvents: events.some((event) => isUpcomingGroupEvent(event, now)),
+    };
   }
   membership(groupId: string, userId: string) {
     return this.memberships.findOne({ groupId, userId }, { ...this.opts, projection: { _id: 0 } });
+  }
+  async memberIds(group: GroupRecord) {
+    const members = await this.memberships.distinct(
+      "userId",
+      { groupId: group.id, status: "ACCEPTED" },
+      this.opts,
+    );
+    return [...new Set([group.adminUserId, ...members])];
   }
   async managerIds(group: GroupRecord) {
     const rows = await this.memberships
@@ -448,9 +504,20 @@ export class GroupRecordsRepository {
   async list(
     userId: string,
     scope: "mine" | "public" | "moderation",
-    page: GroupRecordPage,
+    page: GroupRecordListPage,
     now: string,
+    friendIds?: readonly string[],
   ) {
+    const friends = scope === "public" ? friendIds : undefined;
+    const nearby =
+      scope === "public" && page.nearLat !== undefined && page.nearLng !== undefined
+        ? [page.nearLng, page.nearLat]
+        : undefined;
+    if (friends?.length === 0) return [];
+
+    const byName = page.sort === "name";
+    const order = page.direction === "asc" ? 1 : -1;
+    const after = order === 1 ? "$gt" : "$lt";
     const pipeline: Record<string, unknown>[] = [
       { $match: { type: page.type ?? { $in: ["PRIVATE", "PUBLIC"] } } },
     ];
@@ -458,26 +525,75 @@ export class GroupRecordsRepository {
       pipeline.push({ $match: { type: "PUBLIC", approved: { $exists: true } } });
     if (scope === "moderation")
       pipeline.push({ $match: { type: "PUBLIC", reviewStatus: "PENDING" } });
-    if (page.cursor) {
+    if (page.cursor && !byName) {
       const [createdAt, id] = page.cursor.split("|");
       pipeline.push({
-        $match: { $or: [{ createdAt: { $lt: createdAt } }, { createdAt, id: { $lt: id } }] },
+        $match: {
+          $or: [{ createdAt: { [after]: createdAt } }, { createdAt, id: { [after]: id } }],
+        },
       });
     }
     if (page.query) {
       const $regex = page.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const field = scope === "public" ? "approved.location.address" : "proposal.name";
       pipeline.push({
-        $match:
-          scope === "public"
-            ? { "approved.name": { $regex, $options: "i" } }
-            : {
-                $or: [
-                  { "approved.name": { $regex, $options: "i" } },
-                  { "proposal.name": { $regex, $options: "i" } },
-                ],
-              },
+        $match: {
+          $or: [
+            { "approved.name": { $regex, $options: "i" } },
+            { [field]: { $regex, $options: "i" } },
+          ],
+        },
       });
     }
+    if (nearby)
+      pipeline.push(
+        {
+          $match: {
+            "approved.location.latitude": { $gte: -90, $lte: 90 },
+            "approved.location.longitude": { $gte: -180, $lte: 180 },
+            $expr: {
+              $and: [
+                { $isNumber: "$approved.location.latitude" },
+                { $isNumber: "$approved.location.longitude" },
+              ],
+            },
+          },
+        },
+        {
+          $set: {
+            discoveryCoordinates: ["$approved.location.longitude", "$approved.location.latitude"],
+          },
+        },
+        {
+          $match: {
+            discoveryCoordinates: {
+              $geoWithin: {
+                $centerSphere: [
+                  nearby,
+                  (page.radiusKm ?? defaultGroupDiscoveryRadiusKm) / earthRadiusKm,
+                ],
+              },
+            },
+          },
+        },
+      );
+    if (friends)
+      pipeline.push(
+        {
+          $lookup: {
+            from: COLLECTIONS.GROUP_MEMBERSHIPS,
+            localField: "id",
+            foreignField: "groupId",
+            pipeline: [{ $match: { userId: { $in: friends }, status: "ACCEPTED" } }, { $limit: 1 }],
+            as: "friendMembership",
+          },
+        },
+        {
+          $match: {
+            $or: [{ adminUserId: { $in: friends } }, { "friendMembership.0": { $exists: true } }],
+          },
+        },
+      );
     pipeline.push({
       $lookup: {
         from: COLLECTIONS.GROUP_MEMBERSHIPS,
@@ -493,30 +609,39 @@ export class GroupRecordsRepository {
         as: "viewerRows",
       },
     });
-    if (scope === "mine")
+    if (scope === "mine") {
+      const roles = page.roles ?? legacyGroupRecordListRoles;
+      const membership = (filter: Filter<GroupMembership>) => ({
+        viewerRows: { $elemMatch: filter },
+      });
+      const owner = { adminUserId: userId };
+      const nonOwner = { adminUserId: { $ne: userId } };
+      const approved = { approved: { $exists: true } };
+      const moderator = membership({ status: "ACCEPTED", role: "MODERATOR" });
+      const invited = membership({ status: "PENDING", kind: "INVITATION" });
+      const roleFilters = {
+        admin: { $or: [owner, moderator] },
+        invited,
+        accepted: membership({ status: "ACCEPTED" }),
+        administrator: owner,
+        moderator: { ...nonOwner, ...moderator },
+        member: {
+          ...nonOwner,
+          ...approved,
+          ...membership({ status: "ACCEPTED", role: { $ne: "MODERATOR" } }),
+        },
+        pending: {
+          ...nonOwner,
+          ...approved,
+          $or: [invited, { type: "PUBLIC", ...membership({ status: "PENDING", kind: "REQUEST" }) }],
+        },
+      } satisfies Record<GroupRecordListRole, Record<string, unknown>>;
       pipeline.push({
         $match: {
-          $or: (page.roles ?? ["admin", "invited", "accepted"]).length
-            ? (page.roles ?? ["admin", "invited", "accepted"]).map((role) =>
-                role === "admin"
-                  ? {
-                      $or: [
-                        { adminUserId: userId },
-                        { viewerRows: { $elemMatch: { status: "ACCEPTED", role: "MODERATOR" } } },
-                      ],
-                    }
-                  : {
-                      viewerRows: {
-                        $elemMatch:
-                          role === "accepted"
-                            ? { status: "ACCEPTED" }
-                            : { status: "PENDING", kind: "INVITATION" },
-                      },
-                    },
-              )
-            : [{ id: { $in: [] } }],
+          $or: roles.length ? roles.map((role) => roleFilters[role]) : [{ id: { $in: [] } }],
         },
       });
+    }
     if (scope !== "moderation")
       pipeline.push(
         {
@@ -538,10 +663,51 @@ export class GroupRecordsRepository {
         },
         { $match: { "viewerBans.0": { $exists: false } } },
       );
+    if (byName) {
+      pipeline.push({
+        $set: {
+          listName: {
+            $cond: [
+              {
+                $or: [
+                  { $eq: ["$adminUserId", userId] },
+                  {
+                    $and: [
+                      { $eq: [{ $arrayElemAt: ["$viewerRows.status", 0] }, "ACCEPTED"] },
+                      { $eq: [{ $arrayElemAt: ["$viewerRows.role", 0] }, "MODERATOR"] },
+                    ],
+                  },
+                ],
+              },
+              { $ifNull: ["$proposal.name", "$approved.name"] },
+              "$approved.name",
+            ],
+          },
+        },
+      });
+      if (page.cursor) {
+        const separator = page.cursor.lastIndexOf("|");
+        const listName = page.cursor.slice(5, separator);
+        const id = page.cursor.slice(separator + 1);
+        pipeline.push({
+          $match: { $or: [{ listName: { [after]: listName } }, { listName, id: { [after]: id } }] },
+        });
+      }
+    }
     pipeline.push(
-      { $sort: { createdAt: -1, id: -1 } },
+      { $sort: { [byName ? "listName" : "createdAt"]: order, id: order } },
       { $limit: page.limit + 1 },
-      { $project: { _id: 0, transactionLock: 0, viewerRows: 0, viewerBans: 0 } },
+      {
+        $project: {
+          _id: 0,
+          transactionLock: 0,
+          viewerRows: 0,
+          viewerBans: 0,
+          ...(friends ? { friendMembership: 0 } : {}),
+          ...(nearby ? { discoveryCoordinates: 0 } : {}),
+          ...(byName ? { listName: 0 } : {}),
+        },
+      },
     );
     return this.groups.aggregate<GroupRecord>(pipeline, this.opts).toArray();
   }

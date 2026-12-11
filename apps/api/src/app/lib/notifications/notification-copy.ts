@@ -6,8 +6,19 @@ export function notificationCopy(
   locale: "en" | "it",
   actorName: string,
   matchName?: string,
+  tableNumber?: number,
+  proposal?: NonNullable<Notification["copy"]>["proposal"],
+  details?: NonNullable<Notification["copy"]>["details"],
 ): { title: string; description: string; href: string } {
-  const community = communityNotificationCopy(kind, locale, actorName, matchName);
+  const community = communityNotificationCopy(
+    kind,
+    locale,
+    actorName,
+    matchName,
+    tableNumber,
+    proposal,
+    details,
+  );
   if (community) return community;
   if (locale === "it") {
     switch (kind) {
@@ -33,12 +44,6 @@ export function notificationCopy(
         return {
           title: "Nuovo invito a un gruppo",
           description: `${actorName} ti ha invitato al gruppo “${matchName}”.`,
-          href: "/groups",
-        };
-      case "group_invitation_accepted":
-        return {
-          title: "Invito al gruppo accettato",
-          description: `${actorName} ha accettato l'invito al gruppo “${matchName}”.`,
           href: "/groups",
         };
       case "match_invitation":
@@ -111,12 +116,6 @@ export function notificationCopy(
         description: `${actorName} invited you to the group “${matchName}”.`,
         href: "/groups",
       };
-    case "group_invitation_accepted":
-      return {
-        title: "Group invitation accepted",
-        description: `${actorName} accepted the invitation to the group “${matchName}”.`,
-        href: "/groups",
-      };
     case "match_invitation":
       return {
         title: "New match invitation",
@@ -170,11 +169,31 @@ export function localizedNotificationText(
 ) {
   if (!locale || !notification.copy)
     return { title: notification.title, description: notification.description };
+  if (notification.kind === "group_banned" && notification.copy.formatVersion === 2) {
+    const { actorName, resourceName, banUntil } = notification.copy;
+    const date = banUntil
+      ? new Intl.DateTimeFormat(locale, {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: "UTC",
+        }).format(new Date(banUntil))
+      : undefined;
+    return {
+      title: notificationCopy(notification.kind, locale, actorName, resourceName).title,
+      description:
+        locale === "it"
+          ? `Sei stato bannato dal gruppo “${resourceName ?? ""}”${date ? ` fino al ${date} UTC` : " a tempo indeterminato"}.`
+          : `You were banned from the group “${resourceName ?? ""}”${date ? ` until ${date} UTC` : " indefinitely"}.`,
+    };
+  }
   const { title, description } = notificationCopy(
     notification.kind,
     locale,
     notification.copy.actorName,
     notification.copy.resourceName,
+    notification.copy.tableNumber,
+    notification.copy.proposal,
+    notification.copy.details,
   );
   return { title, description };
 }

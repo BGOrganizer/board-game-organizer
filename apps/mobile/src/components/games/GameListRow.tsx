@@ -17,7 +17,7 @@ export function GameListRow({
   name,
   imageUrl,
   game,
-  titleAccessory,
+  coverAccessory,
   onPress,
   actions,
   metadata,
@@ -27,7 +27,7 @@ export function GameListRow({
   game?: BggSearchItem;
   name: string;
   imageUrl?: string | null;
-  titleAccessory?: ReactNode;
+  coverAccessory?: ReactNode;
   onPress?: () => void;
   actions?: ReactNode;
   metadata?: ReactNode;
@@ -50,6 +50,22 @@ export function GameListRow({
   }, [id, needsMetadata, viewport, expandable]);
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const Identity = onPress && !disclosure ? Pressable : View;
+  const coverBadge = game ? (
+    <GameCatalogMetadata
+      name={name}
+      game={game}
+      visible={id === visibleId}
+      size={disclosure ? "md" : "sm"}
+    />
+  ) : null;
+  const coverInfo = coverBadge ? (
+    <View
+      pointerEvents="box-none"
+      style={{ position: "absolute", end: -20, bottom: -20, zIndex: 2 }}
+    >
+      {coverBadge}
+    </View>
+  ) : null;
   const identity = (
     <Identity
       onPress={disclosure ? undefined : onPress}
@@ -101,18 +117,17 @@ export function GameListRow({
             <Gamepad2 size={20} color={muted} accessible={false} />
           )}
         </View>
+        {coverAccessory ? (
+          <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, zIndex: 2 }}>
+            {coverAccessory}
+          </View>
+        ) : null}
+        {Identity === View ? coverInfo : null}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-        <View style={{ minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Typography
-            className="font-medium text-foreground"
-            numberOfLines={1}
-            style={{ flexShrink: 1 }}
-          >
-            {name}
-          </Typography>
-          {titleAccessory}
-        </View>
+        <Typography className="font-medium text-foreground" numberOfLines={1}>
+          {name}
+        </Typography>
         {metadata ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             {metadata}
@@ -122,40 +137,26 @@ export function GameListRow({
       </View>
     </Identity>
   );
-  if (disclosure) {
-    const renderRow = (badge?: ReactNode) => (
-      <ExpandableGroupedRow
-        disclosure={{
-          ...disclosure,
-          content: badge ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              {badge}
-              <View style={{ flex: 1, minWidth: 0 }}>{disclosure.content}</View>
-            </View>
-          ) : (
-            disclosure.content
-          ),
-        }}
-        summary={identity}
-        actions={actions}
-      />
-    );
-    return game ? (
-      <GameCatalogMetadata name={name} game={game} visible={id === visibleId} render={renderRow} />
-    ) : (
-      renderRow()
-    );
-  }
+  if (disclosure)
+    return <ExpandableGroupedRow disclosure={disclosure} summary={identity} actions={actions} />;
   return (
     <GroupedRow>
       <View style={{ position: "relative", flex: 1, minWidth: 0 }}>
         {identity}
-        {game ? (
+        {Identity === Pressable && coverBadge ? (
           <View
             pointerEvents="box-none"
-            style={{ position: "absolute", left: 26, top: "50%", marginTop: 2, zIndex: 2 }}
+            style={{
+              position: "absolute",
+              start: 0,
+              top: "50%",
+              marginTop: -24,
+              width: 48,
+              height: 48,
+              zIndex: 2,
+            }}
           >
-            <GameCatalogMetadata name={name} game={game} visible={id === visibleId} />
+            {coverInfo}
           </View>
         ) : null}
       </View>

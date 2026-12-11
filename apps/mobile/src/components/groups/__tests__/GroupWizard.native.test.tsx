@@ -8,7 +8,7 @@ import {
 import { useAppStore } from "@board-game-organizer/store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
-import { createContext, useContext } from "react";
+import { createContext, type EffectCallback, useContext, useEffect } from "react";
 import { Linking, View } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import GroupWizardScreen from "@/app/group/wizard";
@@ -17,6 +17,7 @@ import {
   NativeStackHeader,
   nativeStackOptionsSnapshot,
   resetNativeStackOptionsPort,
+  setNativeStackOptions,
 } from "@/test/nativeStackOptionsPort";
 import { groupRecord } from "../../../../../web/src/test-fixtures/eventRecords";
 import { wizardVenue } from "../../events/__tests__/eventWizardFixtures";
@@ -56,9 +57,14 @@ vi.mock("@clerk/expo", () => ({
     getToken: options.getToken,
   }),
 }));
+const navigation = {
+  getState: () => ({ type: "stack" }),
+  setOptions: setNativeStackOptions,
+};
 vi.mock("expo-router", async () => ({
   useRouter: () => ({ push: boundary.push, back: boundary.back, dismissTo: boundary.dismissTo }),
-  useNavigation: () => ({ getState: () => ({ type: "stack" }) }),
+  useNavigation: () => navigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
   useLocalSearchParams: () => ({ slotId: "location-slot", ...useContext(RouteParams) }),
   Stack: { Screen: (await import("@/test/nativeStackOptionsPort")).NativeStackScreen },
 }));

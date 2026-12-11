@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noThenProperty: MongoDB $switch uses literal then fields. */
 import type { Document } from "mongodb";
 import { COLLECTIONS } from "../db";
+import { notificationVisibilityFilter } from "./notification-visibility";
 
 const stateKinds = [
   "event_agreement_ready",
@@ -85,6 +86,7 @@ export function notificationSupersessionPipeline(asOf: string): Document[] {
           ids: { $ifNull: ["$attentionItems.id", []] },
         },
         pipeline: [
+          { $match: notificationVisibilityFilter() },
           {
             $match: {
               $expr: {

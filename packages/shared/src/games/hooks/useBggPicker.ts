@@ -1,4 +1,8 @@
-import type { BggPickerResponse } from "@board-game-organizer/schemas";
+import {
+  type BggGameOrder,
+  type BggPickerResponse,
+  bggGameDefaultOrder,
+} from "@board-game-organizer/schemas";
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 import {
   CommunityApiError,
@@ -30,6 +34,7 @@ export function bggPickerQuery({
   collection,
   participants = false,
   snapshot,
+  order = bggGameDefaultOrder,
   protectionBypass,
   proposalScope,
   tableScope,
@@ -43,12 +48,15 @@ export function bggPickerQuery({
   collection: boolean;
   participants?: boolean;
   snapshot?: string | null;
+  order?: BggGameOrder;
   protectionBypass?: string | null;
   proposalScope?: { eventId: string; tableId: string };
   tableScope?: BggPickerTableScope;
 }) {
   const trimmed = query.trim();
+  const { sort, direction } = order;
   const search = !collection && !participants;
+  const ordered = sort !== "name" || direction !== "asc";
   return infiniteQueryOptions({
     queryKey: [
       "bgg-picker",
@@ -62,6 +70,7 @@ export function bggPickerQuery({
       "sources-v2",
       participants,
       tableScope ?? null,
+      ...(ordered ? [sort, direction] : []),
     ],
     enabled:
       Boolean(userId) &&
@@ -75,6 +84,7 @@ export function bggPickerQuery({
         search: search ? "1" : "0",
         collection: collection ? "1" : "0",
         participants: participants ? "1" : "0",
+        ...(ordered ? { sort, direction } : {}),
         ...(pageParam ? { cursor: pageParam } : {}),
         ...(proposalScope
           ? { proposalEventId: proposalScope.eventId, proposalTableId: proposalScope.tableId }

@@ -189,48 +189,59 @@ it("keeps a Community activity's links and global rankings within the widget", a
   expect(services.openLink).not.toHaveBeenCalled();
 });
 
-it.each([false, true])("reads an eligible notice after navigation (retry: %s)", async (retry) => {
-  if (retry) services.callServerTool.mockResolvedValueOnce({ isError: true });
-  const loadFollowers = { name: "list_relationships", arguments: { query: { type: "followers" } } };
-  services.callServerTool
-    .mockResolvedValueOnce(
-      result("list_relationships", { rows: [{ profile: one }], nextCursor: null }),
-    )
-    .mockResolvedValueOnce(result("mark_notification_read", { success: true }))
-    .mockResolvedValueOnce(
-      result("list_notifications", {
-        notifications: [{ ...notification, readAt: date }],
-        unreadCount: 0,
-        nextCursor: null,
-      }),
+it.each([false, true])(
+  "keeps a follower notice unread during navigation (retry: %s)",
+  async (retry) => {
+    if (retry) services.callServerTool.mockResolvedValueOnce({ isError: true });
+    const loadFollowers = {
+      name: "list_relationships",
+      arguments: { query: { type: "followers" } },
+    };
+    services.callServerTool
+      .mockResolvedValueOnce(
+        result("list_relationships", { rows: [{ profile: one }], nextCursor: null }),
+      )
+      .mockResolvedValueOnce(result("mark_notification_read", { success: true }))
+      .mockResolvedValueOnce(
+        result("list_notifications", {
+          notifications: [{ ...notification, readAt: date }],
+          unreadCount: 0,
+          nextCursor: null,
+        }),
+      );
+    open(
+      "list_notifications",
+      { notifications: [notification], unreadCount: 1, nextCursor: null },
+      undefined,
+      true,
     );
-  open(
-    "list_notifications",
-    { notifications: [notification], unreadCount: 1, nextCursor: null },
-    undefined,
-    true,
-  );
 
-  fireEvent.click(screen.getByRole("button", { name: /Game night/ }));
-  if (retry) {
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
-    expect(services.callServerTool.mock.calls.map(([input]) => input)).toEqual([loadFollowers]);
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  }
-  expect(await screen.findByRole("button", { name: "Followers" })).toBeVisible();
-  await waitFor(() =>
+    fireEvent.click(screen.getByRole("button", { name: /Game night/ }));
+    if (retry) {
+      expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+      expect(services.callServerTool.mock.calls.map(([input]) => input)).toEqual([loadFollowers]);
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    }
+    expect(await screen.findByRole("button", { name: "Followers" })).toBeVisible();
     expect(services.callServerTool.mock.calls.map(([input]) => input)).toEqual([
       ...(retry ? [loadFollowers] : []),
       loadFollowers,
-      { name: "mark_notification_read", arguments: { params: { notificationId: first } } },
-      { name: "list_notifications", arguments: {} },
-    ]),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Back" }));
-  expect(await screen.findByText("Game night")).toBeVisible();
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull());
-  expect(services.openLink).not.toHaveBeenCalled();
-});
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("Game night")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    await waitFor(() =>
+      expect(services.callServerTool.mock.calls.map(([input]) => input)).toEqual([
+        ...(retry ? [loadFollowers] : []),
+        loadFollowers,
+        { name: "mark_notification_read", arguments: { params: { notificationId: first } } },
+        { name: "list_notifications", arguments: {} },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull());
+    expect(services.openLink).not.toHaveBeenCalled();
+  },
+);
 
 it("opens a group invitation in the widget without reading it or answering on the user's behalf", async () => {
   services.callServerTool.mockResolvedValueOnce(result("get_group", { id: groupId }));
@@ -518,7 +529,7 @@ it("preserves invitation consent when opening the shared notification card", asy
   expect(services.callServerTool).not.toHaveBeenCalled();
 });
 
-it("marks a read-eligible notification after opening and requires explicit confirmation for deletion", async () => {
+it("leaves a follower notice unread on open and requires explicit read and deletion actions", async () => {
   const read = { ...notification, readAt: date };
   services.callServerTool
     .mockResolvedValueOnce(result("mark_notification_read", { success: true }))
@@ -531,6 +542,9 @@ it("marks a read-eligible notification after opening and requires explicit confi
     );
   open("list_notifications", { notifications: [notification], unreadCount: 1, nextCursor: null });
   fireEvent.click(screen.getByRole("button", { name: /Game night/ }));
+  await waitFor(() => expect(services.openLink).toHaveBeenCalled());
+  expect(services.callServerTool).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Delete notification" }));
   const dialog = await screen.findByRole("dialog", { name: "Delete notification?" });

@@ -80,6 +80,7 @@ vi.mock("@clerk/expo", () => ({
 vi.mock("expo-router", () => ({
   useRouter: () => boundary,
   useNavigation: () => ({ getState: () => ({ type: "stack" }) }),
+  useFocusEffect: () => {},
   useLocalSearchParams: () => boundary.params,
   Stack: {
     Screen: ({ options: config }: { options: { headerRight?: () => ReactNode } }) => (
@@ -281,7 +282,10 @@ function prepare(client: QueryClient) {
     [
       { kind: "event", id: event.id },
       ...eventItemTargets(event),
-      ...tables.map(({ id }) => ({ kind: "table" as const, id })),
+      ...tables.flatMap(({ id }) => [
+        { kind: "table" as const, id },
+        { kind: "item" as const, id: notificationItemId(event.id, "table", id) },
+      ]),
     ],
     [{ kind: "table", id: table.id }, { kind: "event", id: event.id }, ...tableItemTargets(table)],
   ];

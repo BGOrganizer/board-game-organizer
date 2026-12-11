@@ -32,6 +32,18 @@ describe("BoardGamesRepository", () => {
     expect(hydration.run).not.toHaveBeenCalled();
   });
 
+  it("can include the existing cover without hydrating provider metadata", async () => {
+    const session = { id: "transaction" };
+    await new BoardGamesRepository(dbMock as never, session as never).namesByIds([342942], {
+      includeImage: true,
+    });
+    expect(colMock.find).toHaveBeenCalledExactlyOnceWith(
+      { id: { $in: [342942] } },
+      { projection: { _id: 0, id: 1, name: 1, image: 1 }, session },
+    );
+    expect(hydration.run).not.toHaveBeenCalled();
+  });
+
   it("hydrates metadata using the existing public catalog policy only outside transactions", async () => {
     hydration.run.mockImplementationOnce(async (_db: unknown, games: { image?: string }[]) => {
       games[0].image = "https://cf.geekdo-images.com/known.jpg";

@@ -2,6 +2,8 @@ import type { Notification } from "@board-game-organizer/schemas";
 import { ObjectId } from "mongodb";
 import { expect, it, vi } from "vitest";
 import { NotificationChangesRepository } from "../notification-changes.repository";
+import { NotificationImages } from "../notification-images";
+import { notificationVisibilityFilter } from "../notification-visibility";
 import { NotificationsRepository } from "../notifications.repository";
 
 it("stores immutable copy inputs without exposing them through locale-specific inbox DTOs", async () => {
@@ -36,7 +38,7 @@ it("stores immutable copy inputs without exposing them through locale-specific i
               ],
             }),
           }
-        : { insertMany, aggregate, findOne: vi.fn(async () => null) },
+        : { insertMany, aggregate, updateMany: vi.fn(), findOne: vi.fn(async () => null) },
   };
   const repo = new NotificationsRepository(db as never);
   const href =
@@ -65,7 +67,9 @@ it("stores immutable copy inputs without exposing them through locale-specific i
     readAt: null,
     requiresResponse: false,
   });
-  expect(aggregate.mock.calls[0][0][0]).toEqual({ $match: { recipientUserId: "recipient" } });
+  expect(aggregate.mock.calls[0][0][0]).toEqual({
+    $match: { $and: [{ recipientUserId: "recipient" }, notificationVisibilityFilter()] },
+  });
   expect(saved[0].title).toBe("Table invitation");
   const changes = new NotificationChangesRepository(db as never);
   const scope = {
@@ -93,4 +97,34 @@ it("stores immutable copy inputs without exposing them through locale-specific i
     "Table invitation",
   );
   expect((await repo.list("recipient", 5)).notifications[0].title).toBe("Table invitation");
+});
+
+it("opts into the current notice kind and authorized artwork on the v4 inbox", async () => {
+  const note: Notification = {
+    _id: new ObjectId(),
+    kind: "group_member_removed",
+    recipientUserId: "viewer",
+    actorUserId: "manager",
+    href: "/groups/00000000-0000-4000-8000-000000000001",
+    title: "Removed",
+    description: "Removed from the group",
+    createdAt: new Date("2027-01-01T00:00:00Z"),
+    groupAttentionType: "PRIVATE",
+  };
+  const image = { type: "artwork", variant: "groups", seed: note.href.split("/")[2] } as const;
+  const readImage = vi.spyOn(NotificationImages.prototype, "read").mockResolvedValue(image);
+  try {
+    const repository = new NotificationsRepository({
+      collection: () => ({ aggregate: () => ({ toArray: async () => [note] }) }),
+    } as never);
+    expect(
+      (await repository.list("viewer", 5, undefined, "en", "4")).notifications[0],
+    ).toMatchObject({ kind: "group_member_removed", image, groupAttentionType: "PRIVATE" });
+    expect(
+      (await repository.list("viewer", 5, undefined, "en", "3")).notifications[0],
+    ).toMatchObject({ kind: "group_membership_changed" });
+    expect(readImage).toHaveBeenCalledExactlyOnceWith(note);
+  } finally {
+    readImage.mockRestore();
+  }
 });

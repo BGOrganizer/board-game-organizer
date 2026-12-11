@@ -1,6 +1,7 @@
-import type {
-  NotificationChangeRow,
-  NotificationChangesScope,
+import {
+  type NotificationChangeRow,
+  type NotificationChangesScope,
+  TABLE_ACTIVITY_NOTIFICATION_KINDS,
 } from "@board-game-organizer/schemas";
 
 export type {
@@ -16,15 +17,22 @@ export const notificationChangeFieldTabs = {
     dates: "details",
     location: "details",
     locations: "details",
+    proposal: "details",
+    table: "tables",
     tables: "tables",
   },
-  table: { overview: "details", game: "details", games: "details", invitation: "participants" },
+  table: {
+    overview: "details",
+    game: "details",
+    games: "details",
+    proposal: "details",
+    invitation: "participants",
+    participant: "participants",
+  },
 } as const;
 export const notificationParticipationKinds = [
-  "table_invitation",
+  ...TABLE_ACTIVITY_NOTIFICATION_KINDS,
   "event_booking_requested",
-  "event_booking_confirmed",
-  "event_booking_removed",
   "event_demonstrator",
 ] as const;
 /** Canonical identity wins over stale section metadata. Table participation never belongs to Details. */
@@ -33,6 +41,7 @@ export function notificationChangeTab(
   kind: string,
   itemId?: string,
 ): Exclude<NotificationChangesScope["tab"], "none" | "all"> | null {
+  if (kind === "event_results_available" && scope.kind === "table") return "results";
   if (itemId) {
     try {
       const [owner, id, field] = JSON.parse(itemId) as string[];
@@ -60,6 +69,7 @@ export function notificationChangeTab(
     [
       "group_membership_requested",
       "group_membership_updated",
+      "group_membership_changed",
       "group_invitation_accepted",
     ].includes(kind)
   )
@@ -85,6 +95,7 @@ export function notificationChangeMessage(
 
   if (itemId) {
     const field = (JSON.parse(itemId) as string[])[2];
+    if (field === "table") return "tables";
     if (
       ["date", "dates", "location", "locations", "game", "games", "tables", "invitation"].includes(
         field,
@@ -92,6 +103,7 @@ export function notificationChangeMessage(
     )
       return field as NotificationChangeRow["messageCode"];
     if (field === "member" || field === "members") return "member_update";
+    if (field === "participant") return "participation";
     if (scope.kind === "table") return "table_settings";
     if (scope.kind === "group") return "group_info";
   }

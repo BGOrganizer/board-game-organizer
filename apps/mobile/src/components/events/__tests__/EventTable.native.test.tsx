@@ -88,6 +88,7 @@ let pendingEvent: Promise<Response> | undefined;
 let changes: NotificationChangeRow[];
 let detailsCount: number;
 let participantsCount: number;
+const itemCounts = new Map<string, number>();
 const reads: { url: URL; authorization: string | null }[] = [];
 const writes: { path: string; method: string }[] = [];
 const asOf = "2030-06-01T10:00:00.000Z";
@@ -170,6 +171,7 @@ beforeEach(async () => {
   pendingTable = pendingEvent = undefined;
   changes = [];
   detailsCount = participantsCount = 0;
+  itemCounts.clear();
   reads.length = writes.length = 0;
   roster = [
     { ...seat("owner"), id: ownId, seatIndex: 0 },
@@ -267,7 +269,9 @@ beforeEach(async () => {
                   ? participantsCount
                   : target.kind === "item" && target.id === notificationItemId(table.id, "games")
                     ? detailsCount
-                    : 0;
+                    : target.kind === "item"
+                      ? (itemCounts.get(target.id) ?? 0)
+                      : 0;
             return { target, count, direct: 0, events: 0, sections: zeros };
           }),
         });
@@ -398,7 +402,7 @@ it("updates a retained hidden overview and roster from fresh authoritative serve
   });
   expect(await screen.findByRole("header", { name: "Table #1" })).toBeVisible();
   expect(screen.queryByText("Current server legacy name")).toBeNull();
-  expect(screen.getByText("Current server game")).toBeVisible();
+  expect(await screen.findByText("Current server game")).toBeVisible();
   await select("participants");
   expect(await screen.findByText("@new-guest-handle")).toBeVisible();
   expect(screen.queryByText("@guest")).toBeNull();
@@ -482,6 +486,22 @@ it("reconciles supplied tab counts from an ordinary source snapshot without inte
   expect(
     within(screen.getByTestId("table-participants-tab")).getByLabelText("Needs attention"),
   ).toBeVisible();
+  expect(writes).toHaveLength(0);
+});
+
+it("shows one indicator for a waiting player with both an accepted invitation and a booking", async () => {
+  const itemId = notificationItemId(table.id, "participant", "queued", "table");
+  itemCounts.set(itemId, 2);
+  participantsCount = 2;
+  await render(<Fixture />);
+  await ready();
+  await select("participants");
+  const queued = within(await screen.findByTestId(`table-participant-${waitingId}`));
+  expect(await queued.findByLabelText("Unread updates")).toBeVisible();
+  expect(queued.getAllByLabelText("Unread updates")).toHaveLength(1);
+  expect(
+    within(screen.getByTestId(`table-participant-${ownId}`)).queryByLabelText("Unread updates"),
+  ).toBeNull();
   expect(writes).toHaveLength(0);
 });
 

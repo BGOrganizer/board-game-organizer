@@ -74,7 +74,9 @@ it("places the GPS action on the map above attribution and leaves the search cle
     if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(ast) === "SearchInput") {
       search++;
       expect(node.getText(ast)).not.toContain("clearButtonStyle");
-      expect(node.getText(ast)).not.toContain("inputStyle");
+      expect(node.getText(ast)).toContain(
+        "inputStyle={headerSearch.active ? { flex: 1 } : undefined}",
+      );
     }
     ts.forEachChild(node, visit);
   }

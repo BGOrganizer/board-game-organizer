@@ -1,7 +1,19 @@
 import { developmentInviteAppLink } from "@board-game-organizer/shared";
+import { ObjectId } from "mongodb";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as claimPOST } from "@/app/api/invites/claim/route";
 import { POST } from "@/app/api/invites/route";
+import { RelationshipRepository } from "@/app/lib/contacts/relationship.repository";
+import { ensureCurrentUser } from "@/app/lib/ensureCurrentUser";
+import { NotificationsRepository } from "@/app/lib/notifications/notifications.repository";
+
+const pushes = vi.hoisted(() => ({ after: vi.fn(), dispatch: vi.fn() }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: pushes.after,
+}));
+vi.mock("@/app/lib/notifications/push", () => ({ dispatchNotifications: pushes.dispatch }));
+vi.mock("@/app/lib/ensureCurrentUser", () => ({ ensureCurrentUser: vi.fn(async () => undefined) }));
 
 vi.mock("@/app/lib/invites/development-invite-publication", () => ({
   developmentInvitePublication: vi.fn().mockResolvedValue("eligible"),
@@ -24,6 +36,7 @@ vi.mock("@/app/lib/db", () => ({
           updateOne: vi.fn(async () => ({ acknowledged: true })),
           insertOne: vi.fn(async () => ({ insertedId: "id" })),
           find: vi.fn(() => ({
+            toArray: vi.fn(async () => []),
             sort: vi.fn(() => ({ limit: vi.fn(() => ({ toArray: async () => [] })) })),
           })),
           updateMany: vi.fn(async () => ({ modifiedCount: 0 })),
@@ -125,6 +138,10 @@ describe("POST /api/invites", () => {
 
 describe("POST /api/invites/claim", () => {
   it("claims a pending invite and connects as mutual followers/friends", async () => {
+    const notificationId = new ObjectId();
+    const notify = vi
+      .spyOn(NotificationsRepository.prototype, "notify")
+      .mockResolvedValueOnce(notificationId);
     authMock.mockResolvedValueOnce({ userId: "claimer_1" });
     repoMock.findByToken.mockResolvedValueOnce(fakeInvite({ inviterUserId: "inviter_1" }));
     repoMock.claim.mockResolvedValueOnce(
@@ -146,7 +163,43 @@ describe("POST /api/invites/claim", () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(body.autoAccepted).toBeUndefined();
+    expect(ensureCurrentUser).toHaveBeenCalledWith("claimer_1", expect.any(Object));
     expect(repoMock.claim).toHaveBeenCalledWith("tok1234567890", "claimer_1");
+    expect(notify).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledWith({
+      kind: "friend_invitation_accepted",
+      actorUserId: "claimer_1",
+      recipientUserId: "inviter_1",
+      resourceName: "",
+      resourceHref: "/contacts?tab=connections",
+    });
+    expect(pushes.dispatch).not.toHaveBeenCalled();
+    await pushes.after.mock.lastCall?.[0]();
+    expect(pushes.dispatch).toHaveBeenCalledExactlyOnceWith([notificationId]);
+    notify.mockRestore();
+  });
+
+  it("claims a link already used between friends without a duplicate friendship notice", async () => {
+    const friendship = vi
+      .spyOn(RelationshipRepository.prototype, "becomeFriends")
+      .mockResolvedValueOnce(false);
+    const notify = vi.spyOn(NotificationsRepository.prototype, "notify");
+    authMock.mockResolvedValueOnce({ userId: "claimer_1" });
+    repoMock.findByToken.mockResolvedValueOnce(fakeInvite());
+    repoMock.claim.mockResolvedValueOnce(fakeInvite({ status: "claimed" }));
+    getDbMock.mockResolvedValueOnce({
+      collection: vi.fn(() => ({ findOne: vi.fn(async () => null) })),
+    });
+    const response = await claimPOST(
+      new Request("http://x/api/invites/claim", {
+        method: "POST",
+        body: JSON.stringify({ token: "tok1234567890" }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(notify).not.toHaveBeenCalled();
+    friendship.mockRestore();
+    notify.mockRestore();
   });
 
   it("returns 404 for an unknown token", async () => {
@@ -319,6 +372,7 @@ it("supports legacy claim CORS preflight", async () => {
 });
 
 afterEach(() => {
+  vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });

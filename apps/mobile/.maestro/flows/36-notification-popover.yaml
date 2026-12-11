@@ -1,5 +1,5 @@
 appId: com.bgo.boardgameorganizer.dev
-name: Resource notification popover reads information while preserving pending invitations
+name: Resource notification popover acknowledges notices while preserving pending invitations
 tags: [manual, notifications]
 ---
 - assertTrue: ${typeof NOTIFICATION_ACK === 'string' && NOTIFICATION_ACK === 'owned-disposable-notifications'}
@@ -24,11 +24,21 @@ tags: [manual, notifications]
       - assertTrue: ${typeof NOTIFICATION_EXPECTED_DESCRIPTION === 'string' && NOTIFICATION_EXPECTED_DESCRIPTION.length > 0}
       - assertVisible: ${NOTIFICATION_EXPECTED_TITLE}
       - assertVisible: ${NOTIFICATION_EXPECTED_DESCRIPTION}
+      - runFlow:
+          when:
+            true: ${typeof NOTIFICATION_CAPTURE_ARTWORK === 'string' && NOTIFICATION_CAPTURE_ARTWORK === '1'}
+          commands:
+            - takeScreenshot: notification-detail-artwork
       - back
       - openLink: bgo-dev:///notifications
       - extendedWaitUntil:
           visible: ${NOTIFICATION_EXPECTED_TITLE + '. ' + NOTIFICATION_EXPECTED_DESCRIPTION}
           timeout: 60000
+      - runFlow:
+          when:
+            true: ${typeof NOTIFICATION_CAPTURE_ARTWORK === 'string' && NOTIFICATION_CAPTURE_ARTWORK === '1'}
+          commands:
+            - takeScreenshot: notification-inbox-artwork
       - openLink: "${NOTIFICATION_KIND === 'group' ? 'bgo-dev:///group/' + NOTIFICATION_ID : NOTIFICATION_KIND === 'event' ? 'bgo-dev:///event/' + NOTIFICATION_ID : 'bgo-dev:///event/table?eventId=' + NOTIFICATION_EVENT_ID + '&tableId=' + NOTIFICATION_ID}"
       - tapOn: "${NOTIFICATION_LOCALE === 'it' ? 'Aggiornamenti' : 'New changes'}"
       - extendedWaitUntil:
@@ -63,6 +73,13 @@ tags: [manual, notifications]
       - assertVisible:
           id: notification-changes-read
           enabled: false
+- runFlow:
+    when:
+      true: ${NOTIFICATION_KIND === 'table' && NOTIFICATION_CASE === 'read' && typeof NOTIFICATION_PENDING_ACTION === 'string' && NOTIFICATION_PENDING_ACTION.length > 0}
+    commands:
+      - back
+      - openLink: "${'bgo-dev:///event/table?eventId=' + NOTIFICATION_EVENT_ID + '&tableId=' + NOTIFICATION_ID + '&tab=participants'}"
+      - assertVisible: ${NOTIFICATION_PENDING_ACTION}
 - runFlow:
     when:
       true: ${NOTIFICATION_CASE === 'read-error'}

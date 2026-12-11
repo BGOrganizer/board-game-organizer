@@ -121,20 +121,28 @@ test("owned admin saves editable scores across reloads; excluded Tables never bl
   await page.goto(`/events/${eventId}/tables/${tableId}`);
   await expect(page.getByRole("tab", { name: "Ranking", exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: labels.results, exact: true }).click();
+  const firstPlayer = players[0];
+  if (!firstPlayer) throw new Error("Missing first frozen player");
   const firstRatingName = formatUsername(
-    players[0]!.username,
-    players[0]!.name ?? players[0]!.userId,
+    firstPlayer.username,
+    firstPlayer.name ?? firstPlayer.userId,
   );
-  await page
+  const currentResult = page
     .getByRole("button", {
-      name: `${it ? "Ranking globale" : "Global ranking"}: ${firstRatingName}`,
-      exact: true,
+      name: new RegExp(`^${it ? "Dettagli del rating" : "Rating details"}.*${labels.score}.*ND$`),
     })
-    .click();
-  await expect(
-    page.getByRole("dialog").getByText(it ? "Ranking globale" : "Global ranking", { exact: true }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
+    .filter({ hasText: firstRatingName });
+  await expect(currentResult).toBeVisible();
+  await expect(currentResult.getByRole("img", { name: /^(Position|Posizione):/ })).toHaveCount(0);
+  await expect(currentResult).toHaveAttribute("aria-expanded", "false");
+  await currentResult.click();
+  const currentRatings = page
+    .getByRole("group")
+    .filter({ has: page.getByText(it ? "Globale" : "Global", { exact: true }) });
+  await expect(currentRatings.getByText(it ? "Globale" : "Global", { exact: true })).toBeVisible();
+  await expect(currentRatings.getByText(/^(Rating change|Variazione ranking)$/)).toHaveCount(0);
+  await currentResult.click();
+  await expect(currentResult).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("tab", { name: it ? "Dettagli" : "Details", exact: true }).click();
   await page.getByRole("link", { name: labels.register, exact: true }).click();
   await expect(page.getByRole("heading", { name: labels.register, exact: true })).toBeVisible();
@@ -210,6 +218,16 @@ test("owned admin saves editable scores across reloads; excluded Tables never bl
   await page.getByRole("tab", { name: labels.results, exact: true }).click();
   await expect(page.getByRole("tab", { name: "Ranking", exact: true })).toHaveCount(0);
   const ratings = page.getByRole("region", { name: labels.results, exact: true });
+  const finishedGame = table.gamesDetail.find((game) => game.id === table.confirmed?.gameId);
+  if (!finishedGame) throw new Error("Expected the completed game in the table projection");
+  await ratings
+    .getByRole("button", {
+      name: `${it ? "Informazioni sul gioco" : "Game information"}: ${finishedGame.name}`,
+      exact: true,
+    })
+    .click();
+  await expect(page.getByRole("dialog", { name: finishedGame.name, exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   const resultRow = ratings.getByRole("listitem").filter({
     has: page.getByText(firstRatingName, { exact: true }),
   });

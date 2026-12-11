@@ -47,6 +47,8 @@ export type EventProposalResponse = Omit<EventProposal, "requestHash" | "payload
     status: EventProposal["status"];
   }[];
   groupRevision?: string;
+  /** Stable row identity for a pending choice in the authorized manager review list. */
+  attentionItemId?: string;
 };
 export type EventProposalsResponse = CommunityPageResponse<EventProposalResponse> & {
   eventId: string;

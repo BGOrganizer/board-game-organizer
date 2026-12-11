@@ -103,6 +103,27 @@ describe("notificationChangeReconciliation transaction-owned union effects", () 
     });
     expect(notificationChangesReadEffect(after, before).unread).toBe(0);
   });
+  it.each([
+    [undefined, 2, 0],
+    [2, undefined, 2],
+    [3, 1, 2],
+  ])(
+    "reconciles omitted or present Results counts in older and newer receipts (%s → %s)",
+    (oldResults, newResults, delta) => {
+      const before = {
+        ...receipt,
+        tabCounts: { ...tabs, ...(oldResults === undefined ? {} : { results: oldResults }) },
+      };
+      const after = {
+        ...receipt,
+        tabCounts: { ...tabs, ...(newResults === undefined ? {} : { results: newResults }) },
+      };
+      expect(notificationChangesReadEffect(before, after).tabCounts).toEqual({
+        ...tabs,
+        results: delta,
+      });
+    },
+  );
   it("leaves absent/unowned/fresher changes caches alone and subtracts only the selected tab effect", () => {
     expect(reconcile(undefined)).toBeUndefined();
     const data = {

@@ -167,6 +167,8 @@ function setup(value = event(), approved: GroupRecord | null = null) {
     lock: vi.fn(async (_id: string): Promise<GroupRecord | null> => approved),
     ban: vi.fn(async (_id: string, _user: string) => null),
     membership: vi.fn(async (_id: string, _user: string): Promise<GroupMembership | null> => null),
+    managerIds: vi.fn(async () => [owner]),
+    memberIds: vi.fn(async (): Promise<string[]> => []),
   };
   const games = {
     namesByIds: vi.fn(async () => [{ id: 1, name: "Known game" }]),

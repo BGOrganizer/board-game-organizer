@@ -5,6 +5,7 @@ import { Collection, ListLayout, Virtualizer } from "@heroui/react/rac";
 import { useLingui } from "@lingui/react/macro";
 import { X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { usePickerSearchDock } from "@/lib/usePickerSearchDock";
 import { LeaderboardGameCover } from "./LeaderboardGameCover";
 
 /** Presentation only: GLOBAL personal games and GROUP games keep their own query ownership. */
@@ -17,6 +18,7 @@ export function RatingGameSelect({
   children,
   footer,
   empty,
+  focusUnderHeader = false,
 }: {
   value?: ProfileRatingGame | null;
   selectedId: number | null;
@@ -26,17 +28,22 @@ export function RatingGameSelect({
   children: ReactNode;
   footer?: ReactNode;
   empty?: ReactNode;
+  focusUnderHeader?: boolean;
 }) {
   const { t } = useLingui();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const openRef = useRef(false);
+  const dock = usePickerSearchDock(focusUnderHeader);
   const changeOpen = (next: boolean) => {
     // Overlay dismissal and search Escape can request the same transition before React commits.
     if (openRef.current === next) return;
     openRef.current = next;
     setOpen(next);
-    if (!next) onClose?.();
+    if (!next) {
+      dock.reset();
+      onClose?.();
+    }
   };
   const handleEscape = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "Escape") {
@@ -94,8 +101,15 @@ export function RatingGameSelect({
         data-input-scope
         data-input-overlay
         className="flex w-(--trigger-width) max-w-[calc(100vw-2rem)] flex-col overflow-hidden"
+        data-ranking-search-docked={dock.active || undefined}
+        style={dock.style}
       >
-        <div className="flex min-h-0 flex-col overflow-hidden" onKeyDownCapture={handleEscape}>
+        <div
+          className="flex min-h-0 flex-col overflow-hidden"
+          onKeyDownCapture={handleEscape}
+          onFocusCapture={dock.onFocus}
+          onBlurCapture={dock.onBlur}
+        >
           {children}
           <Virtualizer layout={ListLayout} shouldObserveItemSize>
             <ListBox

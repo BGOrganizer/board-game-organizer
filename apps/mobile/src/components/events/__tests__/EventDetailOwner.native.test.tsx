@@ -38,7 +38,9 @@ import {
 } from "../../../../../web/src/test-fixtures/eventRecords";
 import type { EventDetail } from "../EventDetail";
 
-const RouteParams = createContext<Partial<ComponentProps<typeof EventDetail>>>({});
+const RouteParams = createContext<Partial<ComponentProps<typeof EventDetail>> & { tab?: string }>(
+  {},
+);
 
 const API = "https://event-detail-owner-native.test";
 const boundary = vi.hoisted(() => ({
@@ -64,9 +66,11 @@ vi.mock("@clerk/expo", () => ({
     getToken: options().getToken,
   }),
 }));
+const navigation = { getState: () => ({ type: "stack" }), setOptions: vi.fn() };
 vi.mock("expo-router", () => ({
   useRouter: () => ({ push: boundary.push }),
-  useNavigation: () => ({ getState: () => ({ type: "stack" }) }),
+  useNavigation: () => navigation,
+  useFocusEffect: () => undefined,
   useLocalSearchParams: () => useContext(RouteParams),
   Stack: {
     Screen: ({ options: config }: { options: { headerRight?: () => ReactNode } }) => (
@@ -266,7 +270,7 @@ afterEach(async () => {
 function Fixture({
   locale = "en",
   ...props
-}: Partial<ComponentProps<typeof EventDetail>> & { locale?: "en" | "it" }) {
+}: Partial<ComponentProps<typeof EventDetail>> & { locale?: "en" | "it"; tab?: string }) {
   return (
     <QueryClientProvider client={client}>
       <NativeTestProviders locale={locale}>
@@ -910,4 +914,30 @@ it("requests event notices in Italian and opens edit without a foreign group con
     params: { eventId: event.id },
   });
   expect(writes).toEqual([]);
+});
+
+it.each([
+  ["tables", "Tables"],
+  ["details", "Details"],
+  ["unknown", "Details"],
+] as const)(
+  "opens the canonical Event %s destination without acknowledging its notices",
+  async (tab, selected) => {
+    await render(<Fixture tab={tab} />);
+    await ready();
+    expect(screen.getByRole("tab", { name: tabName(selected) })).toBeSelected();
+    expect(writes).toHaveLength(0);
+  },
+);
+
+it("selects a newly requested canonical Event tab after local navigation without reading it", async () => {
+  const view = await render(<Fixture tab="tables" />);
+  await ready();
+  await select("Details");
+  await view.rerender(<Fixture tab="details" />);
+  await ready();
+  await view.rerender(<Fixture tab="tables" />);
+  await ready();
+  expect(screen.getByRole("tab", { name: tabName("Tables") })).toBeSelected();
+  expect(writes).toHaveLength(0);
 });

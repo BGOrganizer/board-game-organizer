@@ -1,24 +1,30 @@
 "use client";
 
-import type { PlannedTableResponse } from "@board-game-organizer/schemas";
+import type { BggSearchItem, PlannedTableResponse } from "@board-game-organizer/schemas";
 import {
   eventTablePeople,
   formatUsername,
   type tablePlayerRatingRows,
 } from "@board-game-organizer/shared";
-import { Avatar, Button } from "@heroui/react";
+import { Button } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { Dices, Trophy } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Trophy } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
 import { EmptyList } from "@/components/common/ui/EmptyList";
-import { SectionHeaderCard } from "@/components/common/ui/SectionHeaderCard";
-import { EventFinalResultRow } from "./EventFinalResultRow";
+import { EventResultGameCard } from "./EventResultGameCard";
+import { EventTableResultRow } from "./EventTableResultRow";
 
 type FinalTable = Parameters<typeof eventTablePeople>[0] &
   Parameters<typeof tablePlayerRatingRows>[0] &
   Pick<PlannedTableResponse, "gamesDetail">;
 
-export function EventFinalResults({ table }: { table: FinalTable }) {
+export function EventFinalResults({
+  table,
+  renderGameMetadata,
+}: {
+  table: FinalTable;
+  renderGameMetadata: (game: BggSearchItem) => ReactNode;
+}) {
   const { t } = useLingui();
   const rows = useMemo(() => eventTablePeople(table, []), [table]);
   const [count, setCount] = useState(8);
@@ -28,23 +34,11 @@ export function EventFinalResults({ table }: { table: FinalTable }) {
 
   return (
     <section aria-label={t`Results`} className="space-y-3">
-      {game ? (
-        <SectionHeaderCard
-          title={game.name}
-          leading={
-            <Avatar size="md" className="shrink-0 rounded-xl">
-              <Avatar.Image src={game.imageUrl ?? undefined} alt="" />
-              <Avatar.Fallback>
-                <Dices aria-hidden className="size-4" />
-              </Avatar.Fallback>
-            </Avatar>
-          }
-        />
-      ) : null}
+      {game ? <EventResultGameCard game={game} metadata={renderGameMetadata(game)} /> : null}
       {rows.length ? (
         <ol className="space-y-2">
           {rows.slice(0, count).map((player) => (
-            <EventFinalResultRow
+            <EventTableResultRow
               key={player.key}
               table={table}
               player={player}

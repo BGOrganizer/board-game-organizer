@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   closeSync,
+  constants,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -16,6 +17,7 @@ import { createRequire } from "node:module";
 import { hostname } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { confirmedResultRowReplay } from "./confirmed-result-row-replay.mjs";
 
 const initialMain = "466220e26f672ad8de644e0a2c2ce223f02879df";
 const legacyWebBaselines = new Set([
@@ -308,6 +310,15 @@ export function runRenderPair(argv, execute = command) {
       delete prepared[phase];
     }
   }
+  const replay = confirmedResultRowReplay;
+  const replayFixture =
+    options.app === "mobile" &&
+    prepared.baseline?.commitHash === replay.baseline &&
+    prepared.baseline.scenarioNames?.includes(replay.previous) &&
+    prepared.current?.scenarioNames?.includes(replay.scenario)
+      ? join(prepared.current.root, replay.fixture)
+      : undefined;
+  if (replayFixture) prepared.baseline.scenarioNames.push(replay.scenario);
   for (const phase of ["baseline", "current"]) {
     const entry = prepared[phase];
     if (!entry) continue;
@@ -336,9 +347,20 @@ export function runRenderPair(argv, execute = command) {
     };
     proof[phase] = phaseProof;
     let attempted = false;
+    let injectedReplay;
     try {
       verifyCheckout(entry.root, entry.commitHash, execute);
       phaseProof.sourceChecks.before = true;
+      if (replayFixture && phase === "baseline") {
+        const destination = join(entry.root, replay.fixture);
+        const archive = join(output, replay.archive);
+        copyFileSync(replayFixture, archive, constants.COPYFILE_EXCL);
+        copyFileSync(archive, destination, constants.COPYFILE_EXCL);
+        injectedReplay = destination;
+        phaseProof.confirmedResultRowFixtureSha256 = fileHash(archive);
+      }
+      if (replayFixture && phase === "current")
+        phaseProof.confirmedResultRowFixtureSha256 = fileHash(replayFixture);
       const generated = join(entry.appRoot, ".reassure");
       if (existsSync(generated))
         for (const file of readdirSync(generated))
@@ -373,9 +395,29 @@ export function runRenderPair(argv, execute = command) {
       results[phase] = { ...results[phase], status: 1, error: error.message };
     } finally {
       phaseProof.finishedAt = new Date().toISOString();
+      if (injectedReplay) {
+        try {
+          ensure(
+            fileHash(injectedReplay) === phaseProof.confirmedResultRowFixtureSha256,
+            "The historical replay fixture changed during measurement",
+          );
+        } catch (error) {
+          errors.push(`${phase}: ${error.message}`);
+        }
+        try {
+          rmSync(injectedReplay, { force: true });
+        } catch (error) {
+          errors.push(`${phase}: could not remove the injected replay: ${error.message}`);
+        }
+      }
       if (attempted) {
         try {
           verifyCheckout(entry.root, entry.commitHash, execute);
+          if (replayFixture && phase === "current")
+            ensure(
+              fileHash(replayFixture) === phaseProof.confirmedResultRowFixtureSha256,
+              "The current replay fixture changed during measurement",
+            );
           phaseProof.sourceChecks.after = true;
         } catch (error) {
           errors.push(`${phase}: source changed during measurement: ${error.message}`);

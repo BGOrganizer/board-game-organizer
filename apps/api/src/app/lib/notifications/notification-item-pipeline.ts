@@ -1,3 +1,4 @@
+import { EVENT_NAVIGATION_NOTIFICATION_KINDS } from "@board-game-organizer/schemas";
 import type { Document } from "mongodb";
 
 /** Decode only canonical resource identity, never notification text or cross-entity ancestry. */
@@ -51,7 +52,18 @@ export function ownerListTargets(events: string, groups: string) {
       {
         $cond: [
           { $gt: [{ $size: events }, 0] },
-          { $ifNull: [{ $arrayElemAt: ["$_event.lists", 0] }, []] },
+          {
+            $filter: {
+              input: { $ifNull: [{ $arrayElemAt: ["$_event.lists", 0] }, []] },
+              as: "list",
+              cond: {
+                $or: [
+                  { $not: [{ $or: ["$_tableNotice", "$_proposalNotice"] }] },
+                  { $eq: ["$$list.id", "mine"] },
+                ],
+              },
+            },
+          },
           [],
         ],
       },
@@ -105,7 +117,11 @@ export function itemFacet(id: string): { total: Document[]; effects: Document[] 
       $set: {
         _afterTables: { $setIntersection: [itemOwnerIds("$_afterItems", "table"), "$_tableIds"] },
         _afterEvents: {
-          $setIntersection: [itemOwnerIds("$_afterItems", "event"), "$_ownerEvents"],
+          $cond: [
+            { $and: ["$_tableNotice", { $gt: [{ $size: "$_afterItems" }, 0] }] },
+            "$_ownerEvents",
+            { $setIntersection: [itemOwnerIds("$_afterItems", "event"), "$_ownerEvents"] },
+          ],
         },
         _afterGroups: {
           $setIntersection: [itemOwnerIds("$_afterItems", "group"), "$_ownerGroups"],
@@ -154,20 +170,9 @@ export function itemFacet(id: string): { total: Document[]; effects: Document[] 
           tables: {
             $sum: {
               $cond: [
-                lost(
-                  {
-                    $setIntersection: [
-                      "$_tableIds",
-                      { $ifNull: [{ $arrayElemAt: ["$_event.personalTableIds", 0] }, []] },
-                    ],
-                  },
-                  {
-                    $setIntersection: [
-                      "$_afterTables",
-                      { $ifNull: [{ $arrayElemAt: ["$_event.personalTableIds", 0] }, []] },
-                    ],
-                  },
-                ),
+                lost("$_historyTableIds", {
+                  $setIntersection: ["$_afterTables", "$_historyTableIds"],
+                }),
                 1,
                 0,
               ],
@@ -179,7 +184,12 @@ export function itemFacet(id: string): { total: Document[]; effects: Document[] 
                 {
                   $and: [
                     lost("$_ownerEvents", "$_afterEvents"),
-                    { $gt: [{ $size: mainEventLists("$_lists") }, 0] },
+                    {
+                      $or: [
+                        { $gt: [{ $size: mainEventLists("$_lists") }, 0] },
+                        { $in: ["$kind", [...EVENT_NAVIGATION_NOTIFICATION_KINDS]] },
+                      ],
+                    },
                   ],
                 },
                 1,

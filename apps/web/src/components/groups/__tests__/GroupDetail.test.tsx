@@ -1,3 +1,7 @@
+import {
+  type NotificationAttentionTarget,
+  notificationItemId,
+} from "@board-game-organizer/schemas";
 import { groupRecordKeys } from "@board-game-organizer/shared";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
@@ -181,6 +185,22 @@ it("opens the contextual Events tab directly without the main Events destination
   );
   mount("events");
   await screen.findByRole("tab", { name: "Events", selected: true });
+  const search = screen.getByRole("searchbox", { name: "Filter" });
+  expect(screen.queryByRole("button", { name: "Planning", pressed: true })).toBeNull();
+  expect(screen.getByRole("button", { name: "Sort by Date" })).toBeVisible();
+  fireEvent.focus(search);
+  expect(screen.queryByRole("tablist", { name: "Group sections" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Back" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: groupRecord.name })).toBeNull();
+  expect(screen.getByRole("button", { name: "Planning", pressed: true })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Sort by Date" }));
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Name" }));
+  expect(await screen.findByRole("button", { name: "Sort by Name" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("button", { name: "Sort by Name" })).toBeVisible();
+  expect(screen.getByRole("searchbox", { name: "Filter" })).toBe(search);
+  expect(screen.getByRole("tab", { name: "Events", selected: true })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Back" })).toBeVisible();
 });
 it("keeps accepted member departure in the danger page action and preserves explicit confirmation", async () => {
   let current = {
@@ -489,6 +509,79 @@ it("loads the Group members from a moderation deep link after an explicit retry"
   expect(
     fetcher.mock.calls.filter(([url]) => new URL(url).pathname === `/api/groups/${group.id}`),
   ).toHaveLength(2);
+});
+
+it("opens Members for a Group notice and marks the requesting member without responding", async () => {
+  const userId = "user_requester";
+  const group = { ...groupRecord, pendingRequestCount: 1 };
+  const itemId = notificationItemId(group.id, "member", userId);
+  const fetcher = vi.fn(async (input: string, init?: RequestInit) => {
+    const contacts = contactReadResponse(input, init);
+    if (contacts) return contacts;
+    const url = new URL(input);
+    if (url.pathname === `/api/groups/${group.id}`) return Response.json(group);
+    if (url.pathname === `/api/groups/${group.id}/members`)
+      return Response.json({
+        items: [
+          {
+            userId,
+            name: "Requester",
+            username: "requester",
+            avatarUrl: null,
+            isAdmin: false,
+            ban: null,
+            membership: {
+              id: group.id,
+              groupId: group.id,
+              userId,
+              role: "MEMBER",
+              kind: "REQUEST",
+              status: "PENDING",
+              version: 1,
+              createdAt: group.createdAt,
+              updatedAt: group.updatedAt,
+            },
+          },
+        ],
+        nextCursor: null,
+      });
+    if (url.pathname === "/api/notifications/changes")
+      return Response.json({
+        asOf: group.createdAt,
+        changes: [],
+        nextCursor: null,
+        tabCounts: { details: 0, members: 1, tables: 0, participants: 0 },
+      });
+    const targets: NotificationAttentionTarget[] = JSON.parse(
+      url.searchParams.get("targets") ?? "[]",
+    );
+    const sections = { connections: 0, requests: 0, search: 0 };
+    return Response.json({
+      asOf: group.createdAt,
+      unreadCount: 1,
+      summary: { tables: 0, events: 0, contacts: 0, groups: 1, sections },
+      targets: targets.map((target) => {
+        const count = Number(target.kind === "item" && target.id === itemId);
+        return { target, count, direct: count, events: 0, sections };
+      }),
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const client = mount(
+    "members",
+    await GroupPage({
+      params: Promise.resolve({ groupId: group.id }),
+      searchParams: Promise.resolve({ tab: "members", attention: itemId }),
+    }),
+  );
+  const selected = await screen.findByRole("tab", { name: /Members/, selected: true });
+  expect(await within(selected).findByRole("img", { name: "Needs attention" })).toBeVisible();
+  const requester = (await screen.findByText("@requester")).closest("li");
+  if (!requester) throw new Error("Expected a Group member row");
+  const marker = await within(requester).findByRole("img", { name: "Unread updates" });
+  expect(marker.parentElement?.id).toBe(`attention-${itemId}`);
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+  client.clear();
 });
 
 it("shows Details when a deep link asks for the Events tab on a group the viewer may not browse", async () => {

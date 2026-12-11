@@ -15,8 +15,14 @@ import {
 } from "@board-game-organizer/shared";
 import { useAppStore } from "@board-game-organizer/store";
 import { measureRenders } from "@callstack/reassure-measure";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  defaultScheduler,
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { type EffectCallback, useEffect } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ProfileScreen from "@/app/profile";
 import UserProfileScreen from "@/app/user/[userId]/index";
@@ -59,7 +65,10 @@ vi.mock("expo-constants", () => ({
     },
   },
 }));
+const searchNavigation = { setOptions: vi.fn() };
 vi.mock("expo-router", () => ({
+  useNavigation: () => searchNavigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
   useRouter: () => ({ push: boundary.push, replace: boundary.replace }),
   useLocalSearchParams: () => ({ userId: OWNER }),
 }));
@@ -230,6 +239,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  notifyManager.setScheduler(defaultScheduler);
   client?.clear();
   useAppStore.getState().clearProfileViews();
   vi.restoreAllMocks();
@@ -265,7 +275,20 @@ function assertNoWrites() {
   expect(boundary.signOut).not.toHaveBeenCalled();
 }
 
+async function expectCollectionObserver(query: string, types: "all" | "games") {
+  await waitFor(() =>
+    expect(
+      client
+        .getQueryCache()
+        .find({ queryKey: queryKey("snapshot-one", query, types), exact: true })
+        ?.getObserversCount(),
+    ).toBe(1),
+  );
+}
+
 it("actual Profile: cached Activity Player Collection entry and reentry preserve independent drafts without HTTP", async () => {
+  // Deliver cached Query observer updates in the same act turn as each gesture.
+  notifyManager.setScheduler(queueMicrotask);
   const result = await measureRenders(<Root direct />, {
     beforeEach: resetRun,
     afterEach: () => {
@@ -282,21 +305,17 @@ it("actual Profile: cached Activity Player Collection entry and reentry preserve
       await draft("player draft");
       await tab("collection");
       const filter = screen.getByTestId("profile-collection-filter");
-      await fireEvent.changeText(filter, "Chess");
+      await fireEvent(filter, "focus");
       await userEvent.setup().press(screen.getByTestId("list-filter-expansions"));
-      await waitFor(() =>
-        expect(
-          client
-            .getQueryCache()
-            .find({
-              queryKey: queryKey("snapshot-one", "Chess", "games"),
-              exact: true,
-            })
-            ?.getObserversCount(),
-        ).toBe(1),
-      );
+      expect(screen.queryByText("Expansion benchmark")).toBeNull();
+      // Check each cache transition before moving on to the next gesture.
+      await expectCollectionObserver("", "games");
+      await fireEvent.changeText(filter, "Chess");
+      await expectCollectionObserver("Chess", "games");
       expect(screen.getByText("Chess benchmark")).toBeVisible();
       expect(screen.getByTestId("list-filter-expansions")).not.toBeSelected();
+      await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+      await expectCollectionObserver("", "all");
       await tab("activity");
       await expectDraft("activity draft");
       await tab("player");
@@ -304,8 +323,8 @@ it("actual Profile: cached Activity Player Collection entry and reentry preserve
       expect(screen.getByText("Current rating: 33.25")).toBeVisible();
       await tab("collection");
       expect(screen.getByTestId("profile-collection-filter")).toBe(filter);
-      expect(filter).toHaveDisplayValue("Chess");
-      expect(screen.getByTestId("list-filter-expansions")).not.toBeSelected();
+      expect(filter).toHaveDisplayValue("");
+      expect(screen.queryByTestId("list-filter-expansions")).toBeNull();
       expect(
         client
           .getQueryCache()

@@ -1,7 +1,9 @@
 import {
   type NotificationAttentionTarget,
   notificationItemId,
+  PROPOSAL_NOTIFICATION_KINDS,
 } from "@board-game-organizer/schemas";
+import { GROUP_ACCESS_LOSS_NOTICE_KINDS } from "@board-game-organizer/shared";
 import { type ClientSession, type Db, type Document, ObjectId } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COLLECTIONS } from "../../db";
@@ -314,10 +316,15 @@ describe("NotificationAttentionRepository with real repository routing", () => {
             _items: { $size: 0 },
             kind: {
               $nin: [
+                "group_invitation",
+                "group_banned",
+                "group_membership_rejected",
                 "group_membership_requested",
                 "group_review_requested",
                 "event_agreement_ready",
                 "event_proposal_created",
+                ...GROUP_ACCESS_LOSS_NOTICE_KINDS,
+                ...PROPOSAL_NOTIFICATION_KINDS,
               ],
             },
           },

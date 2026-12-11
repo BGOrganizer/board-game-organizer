@@ -17,6 +17,7 @@ import { EmptyList } from "@/components/common/ui/EmptyList";
 import { GroupedList } from "@/components/common/ui/GroupedList";
 import { GameListRow } from "@/components/games/GameListRow";
 import { LocationListRow } from "@/components/locations/LocationListRow";
+import { NotificationAttentionScope } from "@/components/notifications/NotificationAttentionScope";
 import { useT } from "@/lib/i18n";
 import { useCommunityApi } from "@/lib/useCommunityApi";
 import { EventDateTimeField } from "./EventDateTimeField";
@@ -40,6 +41,14 @@ export function EventProposalSection({
     router = useRouter(),
     s = useEventProposalSection(o, event, kind, table, disabled),
     accentForeground = useThemeColor("accent-foreground");
+  const targets =
+    s.manager && !disabled
+      ? s.q.items.flatMap((row) =>
+          row.status === "PENDING" && row.attentionItemId
+            ? [{ kind: "item" as const, id: row.attentionItemId }]
+            : [],
+        )
+      : [];
   const openEditor = (draftId?: string) =>
     router.push({
       pathname: "/event/proposal",
@@ -143,66 +152,68 @@ export function EventProposalSection({
         </View>
       ) : null}
       {/* Five source rows per page; never nest a virtualized feed inside the parent list. */}
-      <GroupedList>
-        {s.q.items.map((row) => {
-          const label = eventProposalLabel(row.payload, row.label, i18n.locale);
-          const ReviewIcon =
-            row.status === "PENDING"
-              ? ClipboardCheck
-              : row.status === "ACCEPTED"
-                ? CircleCheck
-                : CircleX;
-          return (
-            <EventProposalItem
-              key={row.id}
-              row={row}
-              actions={
-                s.manager ? (
-                  <View
-                    style={{
-                      width: 44,
-                      height: 44,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="primary"
-                      className="rounded-full"
-                      style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, padding: 0 }}
-                      hitSlop={4}
-                      accessibilityLabel={`${row.status === "PENDING" ? t("Review proposal") : t("Proposal details")}: ${label}`}
-                      isDisabled={
-                        disabled ||
-                        !s.q.hasVerifiedBase ||
-                        s.actions.busy ||
-                        Boolean(row.clientAction)
-                      }
-                      onPress={() => s.open(row)}
+      <NotificationAttentionScope options={o} targets={targets}>
+        <GroupedList>
+          {s.q.items.map((row) => {
+            const label = eventProposalLabel(row.payload, row.label, i18n.locale);
+            const ReviewIcon =
+              row.status === "PENDING"
+                ? ClipboardCheck
+                : row.status === "ACCEPTED"
+                  ? CircleCheck
+                  : CircleX;
+            return (
+              <EventProposalItem
+                key={row.id}
+                row={row}
+                actions={
+                  s.manager ? (
+                    <View
+                      style={{
+                        width: 44,
+                        height: 44,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
                     >
-                      <ReviewIcon size={16} color={accentForeground} accessible={false} />
-                    </Button>
-                  </View>
-                ) : null
-              }
-            >
-              {row.clientAction || row.status !== "PENDING" ? (
-                <Typography accessibilityLiveRegion="polite" className="text-sm text-muted">
-                  {row.clientAction
-                    ? row.clientAction === "accept"
-                      ? t("Accepting proposal")
-                      : t("Rejecting proposal")
-                    : row.status === "ACCEPTED"
-                      ? t("Accepted")
-                      : t("Rejected")}
-                </Typography>
-              ) : null}
-            </EventProposalItem>
-          );
-        })}
-      </GroupedList>
+                      <Button
+                        isIconOnly
+                        size="sm"
+                        variant="primary"
+                        className="rounded-full"
+                        style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, padding: 0 }}
+                        hitSlop={4}
+                        accessibilityLabel={`${row.status === "PENDING" ? t("Review proposal") : t("Proposal details")}: ${label}`}
+                        isDisabled={
+                          disabled ||
+                          !s.q.hasVerifiedBase ||
+                          s.actions.busy ||
+                          Boolean(row.clientAction)
+                        }
+                        onPress={() => s.open(row)}
+                      >
+                        <ReviewIcon size={16} color={accentForeground} accessible={false} />
+                      </Button>
+                    </View>
+                  ) : null
+                }
+              >
+                {row.clientAction || row.status !== "PENDING" ? (
+                  <Typography accessibilityLiveRegion="polite" className="text-sm text-muted">
+                    {row.clientAction
+                      ? row.clientAction === "accept"
+                        ? t("Accepting proposal")
+                        : t("Rejecting proposal")
+                      : row.status === "ACCEPTED"
+                        ? t("Accepted")
+                        : t("Rejected")}
+                  </Typography>
+                ) : null}
+              </EventProposalItem>
+            );
+          })}
+        </GroupedList>
+      </NotificationAttentionScope>
       {s.q.canPrevious || s.q.data?.nextCursor ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Button

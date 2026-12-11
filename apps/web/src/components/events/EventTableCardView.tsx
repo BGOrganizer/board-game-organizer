@@ -1,6 +1,6 @@
 "use client";
 
-import type { PlannedTableResponse } from "@board-game-organizer/schemas";
+import { notificationItemId, type PlannedTableResponse } from "@board-game-organizer/schemas";
 import { useNotificationAttentionContext } from "@board-game-organizer/shared";
 import { Skeleton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
@@ -30,7 +30,15 @@ export function EventTableCardView({
   const { getTableTitle } = useTableTitle();
   const title = getTableTitle(table);
   const attention = useNotificationAttentionContext();
-  const count = attention?.get({ kind: "table", id: table.id })?.count;
+  const tableCount = attention?.get({ kind: "table", id: table.id })?.count ?? 0;
+  const eventCount =
+    context === "event"
+      ? (attention?.get({
+          kind: "item",
+          id: notificationItemId(table.eventId, "table", table.id),
+        })?.count ?? 0)
+      : 0;
+  const count = tableCount + eventCount;
   return (
     <LinkedListCardLayout
       renderNavigation={renderNavigation}

@@ -4,6 +4,7 @@ import type {
   NotificationAttentionSnapshot,
   NotificationAttentionTarget,
 } from "@board-game-organizer/schemas";
+import { notificationItemId } from "@board-game-organizer/schemas";
 import { describe, expect, it } from "vitest";
 import {
   attentionKey,
@@ -59,6 +60,15 @@ function snapshot(): NotificationAttentionSnapshot {
   };
 }
 
+it("adds the Scheduled dot for an event notice with legacy attention and no item list", () => {
+  expect(
+    attentionReference({
+      kind: "event_confirmed",
+      href: `/events/${eventId}`,
+      attention: { target: target("event", eventId) },
+    }),
+  ).toEqual({ target: target("event", eventId), eventNavigation: true });
+});
 it("subtracts navigation dots only from their actual source lists, retaining unknown legacy totals", () => {
   const summary = { ...emptyAttentionSummary(), events: 5, tables: 5 };
   const reference = {
@@ -123,6 +133,58 @@ it("prunes History ownership when its only Table item has already been read", ()
   expect(attentionReference({ ...notice, attentionItems: [] })?.historyTableIds).toEqual([tableId]);
 });
 
+it("keeps the authoritative Event and Scheduled indicators until the last Table point is read", () => {
+  const eventTarget = target("event", eventId);
+  const tableTarget = target("table", tableId);
+  const groupTarget = target("group", groupId);
+  const first = { id: notificationItemId(tableId, "game", 8), revision: 1, readAt: null };
+  const second = { id: notificationItemId(tableId, "game", 9), revision: 1, readAt: null };
+  const readAt = "2030-01-01T00:00:00.000Z";
+  const scheduled = { kind: "event-list", id: "mine" } as const;
+  const notice: Parameters<typeof attentionReference>[0] = {
+    kind: "table_game_added",
+    href: `/events/${eventId}/tables/${tableId}`,
+    attention: {
+      ...table,
+      containers: [tableTarget, groupTarget, eventTarget],
+      lists: [scheduled],
+    },
+    attentionItems: [{ ...first, readAt }, second],
+  };
+  expect(attentionReference(notice)).toMatchObject({
+    containers: [tableTarget, eventTarget],
+    lists: [scheduled],
+    itemIds: [second.id],
+  });
+  expect(attentionReference({ ...notice, attentionItems: [{ ...second, readAt }] })).toMatchObject({
+    containers: [],
+    lists: [],
+    itemIds: [],
+  });
+  expect(
+    attentionReference({
+      ...notice,
+      attention: { ...table, containers: [tableTarget, groupTarget], lists: [scheduled] },
+    }),
+  ).toMatchObject({ containers: [tableTarget], lists: [], itemIds: [second.id] });
+  expect(
+    attentionReference({
+      ...notice,
+      attention: {
+        ...table,
+        containers: [tableTarget, target("event", groupId)],
+        lists: [scheduled],
+      },
+    }),
+  ).toMatchObject({ containers: [tableTarget], lists: [] });
+});
+
+it("keeps a legacy Group ban in the global inbox when it has no canonical Group href", () => {
+  expect(
+    attentionReference({ kind: "group_banned", href: "/groups", attention: null }),
+  ).toBeUndefined();
+});
+
 describe("notification attention entity ownership", () => {
   it("uses explicit server references first and never guesses parents or actor IDs", () => {
     expect(attentionReference({ kind: "table_invitation", href: "/wrong", attention: table })).toBe(
@@ -150,10 +212,66 @@ describe("notification attention entity ownership", () => {
       target: target("event", eventId),
       eventId,
     });
-    for (const path of ["groups", "moderation"])
-      expect(
-        attentionReference({ kind: "group_review_requested", href: `/${path}/${groupId}` }),
-      ).toEqual({ target: target("group", groupId), groupId });
+    expect(
+      attentionReference({ kind: "group_review_requested", href: `/groups/${groupId}` }),
+    ).toEqual({ target: target("group", groupId), groupId });
+  });
+  it("isolates moderation from Groups and keeps an inaccessible ban visible in navigation", () => {
+    const moderation = attentionReference({
+      kind: "group_review_requested",
+      href: `/moderation/${groupId}`,
+    });
+    expect(attentionMatches(moderation, { kind: "moderation", id: groupId })).toBe(true);
+    expect(attentionMatches(moderation, { kind: "moderation", id: "groups" })).toBe(true);
+    expect(attentionMatches(moderation, { kind: "moderation", id: eventId })).toBe(false);
+    expect(attentionMatches(moderation, { kind: "group", id: groupId })).toBe(false);
+    const ban = attentionReference({
+      kind: "group_banned",
+      href: `/groups/${groupId}`,
+      attention: null,
+    });
+    expect(attentionMatches(ban, { kind: "group", id: groupId })).toBe(false);
+    if (!ban || !moderation) throw new Error("Expected both notification references");
+    const summary = { ...emptyAttentionSummary(), groups: 1 };
+    expect(subtractAttention(summary, ban, 1).groups).toBe(0);
+    expect(subtractAttention(summary, moderation, 1).groups).toBe(1);
+  });
+  it("clears the Events tab for an Event-wide notice without broadening list or proposal ownership", () => {
+    const notice = {
+      href: `/events/${eventId}`,
+      attention: {
+        target: { kind: "event" as const, id: eventId },
+        containers: [target("event", eventId)],
+      },
+    };
+    const event = attentionReference({ ...notice, kind: "event_terminated" });
+    const proposal = attentionReference({ ...notice, kind: "event_proposal_created" });
+    if (!event || !proposal) throw new Error("Expected both notification references");
+    const summary = { ...emptyAttentionSummary(), events: 1 };
+    expect(subtractAttention(summary, event, 1).events).toBe(0);
+    expect(subtractAttention(summary, proposal, 1).events).toBe(1);
+    expect(attentionMatches(event, { kind: "event-list", id: "terminated" })).toBe(false);
+    expect(
+      attentionReference({ ...notice, kind: "event_terminated", attention: null }),
+    ).toBeUndefined();
+    expect(
+      attentionReference({
+        ...notice,
+        kind: "event_date_added",
+        attentionItems: [
+          { id: notificationItemId(eventId, "date", tableId), readAt: null, revision: 1 },
+        ],
+      }),
+    ).toMatchObject({ eventNavigation: true, containers: [target("event", eventId)] });
+    expect(
+      attentionReference({
+        ...notice,
+        kind: "event_terminated",
+        attention: { target: table.target },
+      }),
+    ).not.toHaveProperty("eventNavigation");
+  });
+  it("preserves safe fallbacks for unsupported or foreign paths", () => {
     for (const href of [
       "/groups",
       "/events",

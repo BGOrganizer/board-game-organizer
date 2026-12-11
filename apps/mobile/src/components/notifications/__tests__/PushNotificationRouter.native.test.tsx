@@ -186,6 +186,24 @@ it("routes a pending table invitation through the real helper and clears only th
 
 it.each([
   { data: { href: "/contacts", kind: "friend_request" }, href: "/contacts?tab=requests" },
+  { data: { href: "/contacts", kind: "follow" }, href: "/contacts?tab=connections" },
+  {
+    data: { href: `/groups/${eventId}`, kind: "group_membership_accepted" },
+    href: `/group/${eventId}?tab=info`,
+  },
+  {
+    data: { href: `/groups/${eventId}`, kind: "group_membership_requested" },
+    href: `/group/${eventId}?tab=members`,
+  },
+  { data: { href: `/groups/${eventId}`, kind: "group_banned" }, href: "/groups" },
+  {
+    data: { href: `/events/${eventId}?tab=tables`, kind: "event_table_added" },
+    href: `/event/${eventId}?tab=tables`,
+  },
+  {
+    data: { href: `/events/${eventId}`, kind: "event_date_removed", tab: "details" },
+    href: `/event/${eventId}?tab=details`,
+  },
   {
     data: { href: "https://untrusted.invalid/groups/private", kind: "group_invitation" },
     href: "/notifications",

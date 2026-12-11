@@ -43,10 +43,20 @@ tags: [manual, events, forms]
     id: event-group-select
 - extendedWaitUntil:
     visible:
-      id: list-search-input
+      id: event-group-search-input
     timeout: 30000
 - tapOn:
-    id: list-search-input
+    id: event-group-search-input
+- inputText: ${output.formRules.groupQuery}
+- tapOn:
+    text: "^(Back|Indietro)$"
+    childOf:
+      id: event-group-select-popover
+- assertNotVisible:
+    id: event-group-search-input
+    text: ${output.formRules.group}
+- tapOn:
+    id: event-group-search-input
 - inputText: ${output.formRules.groupQuery}
 - hideKeyboard
 - extendedWaitUntil:

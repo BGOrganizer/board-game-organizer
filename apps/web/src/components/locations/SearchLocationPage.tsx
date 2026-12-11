@@ -11,9 +11,10 @@ import { Button, Input, Label, ListBox, Select, Skeleton, TextField } from "@her
 import { useLingui } from "@lingui/react/macro";
 import type { Map as MapTilerMap, Marker as MapTilerMarker } from "@maptiler/sdk";
 import { ArrowLeft, Check, Heart, LocateFixed, MapPin } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { SearchInput } from "@/components/common/ui/SearchInput";
+import { useListSearchHeader } from "@/lib/useListSearchHeader";
 import { LocationListRow } from "./LocationListRow";
 import "@maptiler/sdk/dist/maptiler-sdk.css";
 
@@ -63,6 +64,19 @@ export function SearchLocationPage({
   const [results, setResults] = useState<Result[]>([]);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
+  const beforeSearch = useRef("");
+  const resetSearch = useCallback(() => {
+    setQuery(beforeSearch.current);
+    setResults([]);
+    setSearching(false);
+    setError("");
+  }, []);
+  const headerSearch = useListSearchHeader(resetSearch);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const closeSearch = () => {
+    searchInput.current?.blur();
+    headerSearch.close();
+  };
   const [locating, setLocating] = useState(false);
   const locationRequest = useRef(0);
   const { lookup, cancel } = useCurrentLocationAddress({
@@ -128,7 +142,7 @@ export function SearchLocationPage({
 
   useEffect(() => {
     if (query.trim().length < 4 || selected?.address === query.trim()) {
-      setResults([]);
+      setResults((current) => (current.length ? [] : current));
       setSearching(false);
       return;
     }
@@ -169,6 +183,7 @@ export function SearchLocationPage({
 
   const choose = (result: Result) => {
     cancelLocate();
+    if (headerSearch.active) closeSearch();
     selectedRef.current = result;
     setSelected(result);
     setFavoriteKey(null);
@@ -229,123 +244,125 @@ export function SearchLocationPage({
       data-location-picker
       className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4"
     >
-      <div className="flex items-center gap-3">
-        <Button isIconOnly variant="secondary" aria-label={t`Back`} onPress={onClose}>
-          <ArrowLeft />
-        </Button>
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <MapPin aria-hidden="true" className="h-5 w-5" />
-          {t`Select location`}
-        </h2>
-      </div>
-      <div
-        ref={mapNode}
-        role="img"
-        aria-label={t`Location map`}
-        className="h-72 w-full rounded-lg bg-default"
-      />
-      {!process.env.NEXT_PUBLIC_MAPTILER_API_KEY && <p role="alert">{t`Map unavailable`}</p>}
-      <TextField fullWidth value={name} onChange={setName} isInvalid={attempted && invalidName}>
-        <Label className="flex items-center gap-2">
-          <MapPin aria-hidden="true" className="size-4" />
-          {t`Location name`}
-        </Label>
-        <Input name="locationName" autoComplete="off" maxLength={120} />
-        {attempted && invalidName ? (
-          <p
-            role="alert"
-            className="text-danger"
-          >{t`Enter a location name between 4 and 120 characters.`}</p>
-        ) : null}
-      </TextField>
-      {favorites.list.isPending ? (
-        <Skeleton className="h-12 w-full rounded-lg" />
-      ) : (
-        <Select
-          fullWidth
-          placeholder={
-            favorites.list.isError || favorites.items.length
-              ? t`Select a favorite location`
-              : t`No favorite locations`
-          }
-          value={favoriteKey}
-          isDisabled={!favorites.items.length}
-          onChange={(value) => {
-            const item = favorites.items.find((item) => item.key === value);
-            if (!item) return;
-            choose(item.location);
-            setFavoriteKey(item.key);
-            setName(item.location.name);
-          }}
-        >
+      <div hidden={headerSearch.active} className={headerSearch.active ? "hidden" : "contents"}>
+        <div className="flex items-center gap-3">
+          <Button isIconOnly variant="secondary" aria-label={t`Back`} onPress={onClose}>
+            <ArrowLeft />
+          </Button>
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <MapPin aria-hidden="true" className="h-5 w-5" />
+            {t`Select location`}
+          </h2>
+        </div>
+        <div
+          ref={mapNode}
+          role="img"
+          aria-label={t`Location map`}
+          className="h-72 w-full rounded-lg bg-default"
+        />
+        {!process.env.NEXT_PUBLIC_MAPTILER_API_KEY && <p role="alert">{t`Map unavailable`}</p>}
+        <TextField fullWidth value={name} onChange={setName} isInvalid={attempted && invalidName}>
           <Label className="flex items-center gap-2">
-            <Heart className="size-4" aria-hidden="true" />
-            {t`Favorite locations`}
+            <MapPin aria-hidden="true" className="size-4" />
+            {t`Location name`}
           </Label>
-          <Select.Trigger>
-            <Select.Value />
-            <Select.Indicator />
-          </Select.Trigger>
-          <Select.Popover>
-            <ListBox
-              aria-label={t`Favorite locations`}
-              renderEmptyState={() =>
-                !favorites.list.isError ? (
-                  <EmptyList
-                    icon={<Heart className="size-7" />}
-                  >{t`No favorite locations`}</EmptyList>
-                ) : null
-              }
-              className="max-h-64 overflow-y-auto"
-              onScroll={(event) => {
-                const list = event.currentTarget;
-                if (
-                  list.scrollHeight - list.scrollTop - list.clientHeight < 64 &&
-                  favorites.list.hasNextPage &&
-                  !favorites.list.isFetchingNextPage &&
-                  !favorites.list.isError
-                )
-                  void favorites.list.fetchNextPage();
-              }}
-            >
-              {favorites.items.map(({ key, location }) => (
-                <ListBox.Item
-                  key={key}
-                  id={key}
-                  textValue={`${location.name} · ${location.address}`}
-                  className="[content-visibility:auto] [contain-intrinsic-size:4rem]"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="break-words font-semibold">{location.name}</p>
-                    <p
-                      className="line-clamp-2 break-words text-sm text-muted"
-                      title={location.address}
-                    >
-                      {formatLocationAddress(location.address)}
-                    </p>
-                  </div>
-                  <ListBox.ItemIndicator />
-                </ListBox.Item>
-              ))}
-            </ListBox>
-            {favorites.list.isFetchingNextPage && <Skeleton className="h-12 w-full rounded-xl" />}
-            {favorites.list.isError && (
-              <p role="alert" className="text-danger">{t`Could not load favorite locations`}</p>
-            )}
-          </Select.Popover>
-        </Select>
-      )}
-      {favorites.list.hasNextPage && (
-        <Button
-          size="sm"
-          variant="secondary"
-          isDisabled={favorites.list.isFetchingNextPage}
-          onPress={() => void favorites.list.fetchNextPage()}
-        >{t`Load more favorite locations`}</Button>
-      )}
-      {favorites.list.isError && (
-        <p role="alert" className="text-danger">{t`Could not load favorite locations`}</p>
-      )}
+          <Input name="locationName" autoComplete="off" maxLength={120} />
+          {attempted && invalidName ? (
+            <p
+              role="alert"
+              className="text-danger"
+            >{t`Enter a location name between 4 and 120 characters.`}</p>
+          ) : null}
+        </TextField>
+        {favorites.list.isPending ? (
+          <Skeleton className="h-12 w-full rounded-lg" />
+        ) : (
+          <Select
+            fullWidth
+            placeholder={
+              favorites.list.isError || favorites.items.length
+                ? t`Select a favorite location`
+                : t`No favorite locations`
+            }
+            value={favoriteKey}
+            isDisabled={!favorites.items.length}
+            onChange={(value) => {
+              const item = favorites.items.find((item) => item.key === value);
+              if (!item) return;
+              choose(item.location);
+              setFavoriteKey(item.key);
+              setName(item.location.name);
+            }}
+          >
+            <Label className="flex items-center gap-2">
+              <Heart className="size-4" aria-hidden="true" />
+              {t`Favorite locations`}
+            </Label>
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox
+                aria-label={t`Favorite locations`}
+                renderEmptyState={() =>
+                  !favorites.list.isError ? (
+                    <EmptyList
+                      icon={<Heart className="size-7" />}
+                    >{t`No favorite locations`}</EmptyList>
+                  ) : null
+                }
+                className="max-h-64 overflow-y-auto"
+                onScroll={(event) => {
+                  const list = event.currentTarget;
+                  if (
+                    list.scrollHeight - list.scrollTop - list.clientHeight < 64 &&
+                    favorites.list.hasNextPage &&
+                    !favorites.list.isFetchingNextPage &&
+                    !favorites.list.isError
+                  )
+                    void favorites.list.fetchNextPage();
+                }}
+              >
+                {favorites.items.map(({ key, location }) => (
+                  <ListBox.Item
+                    key={key}
+                    id={key}
+                    textValue={`${location.name} · ${location.address}`}
+                    className="[content-visibility:auto] [contain-intrinsic-size:4rem]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words font-semibold">{location.name}</p>
+                      <p
+                        className="line-clamp-2 break-words text-sm text-muted"
+                        title={location.address}
+                      >
+                        {formatLocationAddress(location.address)}
+                      </p>
+                    </div>
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+              {favorites.list.isFetchingNextPage && <Skeleton className="h-12 w-full rounded-xl" />}
+              {favorites.list.isError && (
+                <p role="alert" className="text-danger">{t`Could not load favorite locations`}</p>
+              )}
+            </Select.Popover>
+          </Select>
+        )}
+        {favorites.list.hasNextPage && (
+          <Button
+            size="sm"
+            variant="secondary"
+            isDisabled={favorites.list.isFetchingNextPage}
+            onPress={() => void favorites.list.fetchNextPage()}
+          >{t`Load more favorite locations`}</Button>
+        )}
+        {favorites.list.isError && (
+          <p role="alert" className="text-danger">{t`Could not load favorite locations`}</p>
+        )}
+      </div>
       <div data-form-field>
         <SearchInput
           isInvalid={attempted && !validPoint}
@@ -353,16 +370,52 @@ export function SearchLocationPage({
           onChange={(value) => {
             cancelLocate();
             setQuery(value);
-            selectedRef.current = null;
-            marker.current?.remove();
-            marker.current = null;
-            setSelected(null);
-            setFavoriteKey(null);
+            if (!headerSearch.active) {
+              selectedRef.current = null;
+              marker.current?.remove();
+              marker.current = null;
+              setSelected(null);
+              setFavoriteKey(null);
+            }
             setResults([]);
           }}
-          label={<Label>{t`Search address/place`}</Label>}
+          label={
+            <Label
+              className={headerSearch.active ? "sr-only" : undefined}
+            >{t`Search address/place`}</Label>
+          }
+          leading={
+            headerSearch.active ? (
+              <Button
+                slot={null}
+                isIconOnly
+                variant="ghost"
+                size="sm"
+                aria-label={t`Back`}
+                onPress={closeSearch}
+              >
+                <ArrowLeft className="size-5" aria-hidden />
+              </Button>
+            ) : undefined
+          }
           placeholder={t`Search address/place`}
-          inputProps={{ className: "min-w-0", name: "address", autoComplete: "off" }}
+          inputProps={{
+            ref: searchInput,
+            className: "min-w-0",
+            name: "address",
+            autoComplete: "off",
+            onFocus: () => {
+              if (headerSearch.active) return;
+              beforeSearch.current = query;
+              headerSearch.open();
+            },
+            onKeyDown: (event) => {
+              if (!headerSearch.active || event.key !== "Escape") return;
+              event.preventDefault();
+              event.stopPropagation();
+              closeSearch();
+            },
+          }}
         >
           <Button
             slot={null}
@@ -407,28 +460,30 @@ export function SearchLocationPage({
           {error}
         </p>
       )}
-      <Button
-        variant="primary"
-        data-form-submit
-        className="mt-auto shrink-0"
-        isDisabled={locating || !process.env.NEXT_PUBLIC_MAPTILER_API_KEY}
-        onPress={() => {
-          if (locating || !process.env.NEXT_PUBLIC_MAPTILER_API_KEY) return;
-          setAttempted(true);
-          if (selected && validPoint && !invalidName)
-            onSelect({
-              id: initial?.id ?? crypto.randomUUID(),
-              name: name.trim(),
-              address: selected.address,
-              longitude: selected.longitude,
-              latitude: selected.latitude,
-              timeZone: selected.timeZone,
-            });
-        }}
-      >
-        <Check aria-hidden="true" className="size-5" />
-        {t`Confirm Location`}
-      </Button>
+      {!headerSearch.active ? (
+        <Button
+          variant="primary"
+          data-form-submit
+          className="mt-auto shrink-0"
+          isDisabled={locating || !process.env.NEXT_PUBLIC_MAPTILER_API_KEY}
+          onPress={() => {
+            if (locating || !process.env.NEXT_PUBLIC_MAPTILER_API_KEY) return;
+            setAttempted(true);
+            if (selected && validPoint && !invalidName)
+              onSelect({
+                id: initial?.id ?? crypto.randomUUID(),
+                name: name.trim(),
+                address: selected.address,
+                longitude: selected.longitude,
+                latitude: selected.latitude,
+                timeZone: selected.timeZone,
+              });
+          }}
+        >
+          <Check aria-hidden="true" className="size-5" />
+          {t`Confirm Location`}
+        </Button>
+      ) : null}
     </div>
   );
 }

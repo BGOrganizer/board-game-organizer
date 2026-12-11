@@ -19,6 +19,7 @@ import { EmptyList } from "@/components/common/ui/EmptyList";
 import { NotificationCountBadge } from "@/components/common/ui/NotificationCountBadge";
 import { NotificationKindIcon } from "@/components/notifications/NotificationKindIcon";
 import { getWebPushToken, isWebPushConfigured } from "@/lib/notifications/webPush";
+import { NotificationArtwork } from "./NotificationArtwork";
 
 function apiUrl(): string {
   return resolveApiUrl(process.env.NEXT_PUBLIC_API_URL);
@@ -172,23 +173,31 @@ export function NotificationBell() {
               textValue={`${notification.title} ${notification.description}`}
               onAction={() => openNotification(notification)}
             >
-              <span className="flex min-w-0 flex-col gap-0.5 py-1">
-                <span className="flex items-center gap-2">
-                  <NotificationKindIcon
-                    kind={notification.kind}
-                    className="size-4 shrink-0 text-muted"
-                  />
-                  <span className="truncate text-sm font-medium">{notification.title}</span>
-                  {!notification.readAt && (
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-                  )}
-                </span>
-                <span className="line-clamp-2 text-xs text-muted">{notification.description}</span>
-                <span className="text-[11px] text-muted">
-                  {new Intl.DateTimeFormat(i18n.locale, {
-                    dateStyle: "short",
-                    timeStyle: "short",
-                  }).format(new Date(notification.createdAt))}
+              <span className="flex min-w-0 items-start gap-2 py-1">
+                {notification.image ? <NotificationArtwork image={notification.image} /> : null}
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="flex items-center gap-2">
+                    <NotificationKindIcon
+                      kind={notification.kind}
+                      className="size-4 shrink-0 text-muted"
+                    />
+                    <span className="truncate text-sm font-medium">{notification.title}</span>
+                    {!notification.readAt && (
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full bg-danger"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </span>
+                  <span className="line-clamp-2 text-xs text-muted">
+                    {notification.description}
+                  </span>
+                  <span className="text-[11px] text-muted">
+                    {new Intl.DateTimeFormat(i18n.locale, {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    }).format(new Date(notification.createdAt))}
+                  </span>
                 </span>
               </span>
             </Dropdown.Item>

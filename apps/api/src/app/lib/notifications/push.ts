@@ -5,12 +5,17 @@ import { notificationDestination } from "@board-game-organizer/shared";
 import type { ObjectId } from "mongodb";
 import { COLLECTIONS, getDb } from "@/app/lib/db";
 import { PushSubscriptionsRepository } from "@/app/lib/notifications/push-subscriptions.repository";
+import { NotificationAttentionRepository } from "./notification-attention.repository";
 import { localizedNotificationText } from "./notification-copy";
+import { notificationPushImageUrl } from "./notification-image-token";
+import { hasNotificationImageSource } from "./notification-images";
+import { notificationVisibilityFilter } from "./notification-visibility";
 
 function notificationPushTarget(notification: Notification) {
   const target = notificationDestination({
     href: notification.href,
     kind: notification.kind,
+    groupAttentionType: notification.groupAttentionType,
     attentionItems: notification.attentionItems?.map((item) => ({
       id: item.id,
       revision: item.revision,
@@ -79,6 +84,7 @@ async function sendFcm(
   subscription: PushSubscription,
   notification: Notification,
   unreadCount: number,
+  image?: string,
 ): Promise<"sent" | "invalid" | "skipped"> {
   const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
   const accessToken = await getGoogleAccessToken();
@@ -93,14 +99,18 @@ async function sendFcm(
   };
   const message =
     subscription.platform === "web"
-      ? { token: subscription.token, data, webpush: { headers: { Urgency: "high" } } }
+      ? {
+          token: subscription.token,
+          data: { ...data, ...(image ? { image } : {}) },
+          webpush: { headers: { Urgency: "high" } },
+        }
       : {
           token: subscription.token,
           notification: { title: notification.title, body: notification.description },
           data,
           android: {
             priority: "high" as const,
-            notification: { notification_count: unreadCount },
+            notification: { notification_count: unreadCount, ...(image ? { image } : {}) },
           },
         };
   const response = await fetch(
@@ -146,6 +156,7 @@ async function sendApns(
   subscription: PushSubscription,
   notification: Notification,
   unreadCount: number,
+  image?: string,
 ): Promise<"sent" | "invalid" | "skipped"> {
   const token = getApnsToken();
   const topic = process.env.APNS_BUNDLE_ID?.trim();
@@ -208,9 +219,11 @@ async function sendApns(
           alert: { title: notification.title, body: notification.description },
           sound: "default",
           badge: unreadCount,
+          ...(image ? { "mutable-content": 1 } : {}),
         },
         notificationId: notification._id.toHexString(),
         kind: notification.kind,
+        ...(image ? { image } : {}),
         ...notificationPushTarget(notification),
       }),
     );
@@ -222,7 +235,7 @@ export async function dispatchNotifications(ids: ObjectId[]): Promise<void> {
   const db = await getDb();
   const notifications = await db
     .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
-    .find({ _id: { $in: ids } })
+    .find({ $and: [{ _id: { $in: ids } }, notificationVisibilityFilter()] })
     .toArray();
   const subscriptions = new PushSubscriptionsRepository(db);
   const unreadCounts = new Map<string, number>();
@@ -232,12 +245,14 @@ export async function dispatchNotifications(ids: ObjectId[]): Promise<void> {
     if (targets.length === 0) continue;
     let unreadCount = unreadCounts.get(notification.recipientUserId);
     if (unreadCount === undefined) {
-      unreadCount = await db.collection<Notification>(COLLECTIONS.NOTIFICATIONS).countDocuments({
-        recipientUserId: notification.recipientUserId,
-        readAt: { $exists: false },
-      });
+      unreadCount = (
+        await new NotificationAttentionRepository(db).snapshot(notification.recipientUserId)
+      ).snapshot.unreadCount;
       unreadCounts.set(notification.recipientUserId, unreadCount);
     }
+    const image = hasNotificationImageSource(notification)
+      ? notificationPushImageUrl(notification._id.toHexString())
+      : undefined;
     for (const target of targets) {
       try {
         const localized = {
@@ -246,8 +261,8 @@ export async function dispatchNotifications(ids: ObjectId[]): Promise<void> {
         };
         const result =
           target.provider === "apns"
-            ? await sendApns(target, localized, unreadCount)
-            : await sendFcm(target, localized, unreadCount);
+            ? await sendApns(target, localized, unreadCount, image)
+            : await sendFcm(target, localized, unreadCount, image);
         if (result === "invalid") await subscriptions.removeToken(target.token);
       } catch (error) {
         console.error("Push notification delivery failed", {

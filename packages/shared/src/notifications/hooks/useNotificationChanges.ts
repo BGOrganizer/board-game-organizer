@@ -35,6 +35,44 @@ import { readNotificationChangesSnapshot } from "../notificationChangesReadAll";
 export const notificationChangesRoot = (options: Pick<CommunityApiOptions, "apiUrl" | "userId">) =>
   ["notification-changes", options.apiUrl, options.userId] as const;
 type Options = CommunityApiOptions & { locale?: "en" | "it" };
+
+async function fetchChangesPage(
+  options: Options,
+  scope: NotificationChangesScope,
+  limit: number,
+  cursor: string | undefined,
+  signal: AbortSignal,
+) {
+  const params = new URLSearchParams({ ...scope, limit: String(limit) });
+  params.set("locale", options.locale ?? "en");
+  if (cursor) params.set("cursor", cursor);
+  const request = async (version: string) => {
+    params.set("tableLinks", version);
+    const page = await communityRequest(
+      options,
+      `notifications/changes?${params}`,
+      "GET",
+      undefined,
+      signal,
+    );
+    return notificationChangesPageSchema.parse(page);
+  };
+  for (const version of ["4", "3"]) {
+    try {
+      return await request(version);
+    } catch (error) {
+      if (
+        !(error instanceof CommunityApiError) ||
+        error.status !== 400 ||
+        error.code !== "Invalid query" ||
+        signal.aborted
+      )
+        throw error;
+    }
+  }
+  return request("2");
+}
+
 export function notificationChangesQuery(
   options: Options,
   scope: NotificationChangesScope,
@@ -49,20 +87,7 @@ export function notificationChangesQuery(
       options.locale ?? "en",
       limit,
     ],
-    queryFn: async ({ pageParam, signal }) => {
-      const params = new URLSearchParams({ ...scope, limit: String(limit) });
-      params.set("locale", options.locale ?? "en");
-      if (pageParam) params.set("cursor", pageParam);
-      return notificationChangesPageSchema.parse(
-        await communityRequest(
-          options,
-          `notifications/changes?${params}`,
-          "GET",
-          undefined,
-          signal,
-        ),
-      );
-    },
+    queryFn: ({ pageParam, signal }) => fetchChangesPage(options, scope, limit, pageParam, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     staleTime: 30_000,
@@ -217,19 +242,7 @@ export function useNotificationChanges(options: Options, scope: NotificationChan
     try {
       await readNotificationChangesSnapshot(
         first,
-        async (cursor) => {
-          const params = new URLSearchParams({ ...capturedScope, limit: "50", cursor });
-          params.set("locale", capturedOptions.locale ?? "en");
-          return notificationChangesPageSchema.parse(
-            await communityRequest(
-              capturedOptions,
-              `notifications/changes?${params}`,
-              "GET",
-              undefined,
-              controller.signal,
-            ),
-          );
-        },
+        (cursor) => fetchChangesPage(capturedOptions, capturedScope, 50, cursor, controller.signal),
         async (through, references) => {
           if (current())
             await mutation.mutateAsync({

@@ -1,10 +1,16 @@
-import type { PlannedEventResponse, PlannedTableResponse } from "@board-game-organizer/schemas";
+import {
+  type NotificationAttentionTarget,
+  notificationItemId,
+  type PlannedEventResponse,
+  type PlannedTableResponse,
+} from "@board-game-organizer/schemas";
 import { eventRecordKeys } from "@board-game-organizer/shared";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import EventPage from "@/app/(tabs)/events/[eventId]/page";
 import { installBrowserIntersections } from "@/test-fixtures/browserIntersections";
 import { eventId, groupRecord, plannedEvent, plannedTable } from "@/test-fixtures/eventRecords";
 import { renderWithI18n } from "@/test-utils";
@@ -50,6 +56,7 @@ function mount(
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   }),
   locale: "en" | "it" = "en",
+  content = <EventDetail eventId={eventId} />,
 ) {
   renderWithI18n(
     <QueryClientProvider client={client}>
@@ -58,7 +65,7 @@ function mount(
           <EventDetail eventId={eventId} />
         </I18nProvider>
       ) : (
-        <EventDetail eventId={eventId} />
+        content
       )}
     </QueryClientProvider>,
   );
@@ -108,6 +115,38 @@ it("introduces the event sections and places its group after the schedule", asyn
     fireEvent.keyDown(popover, { key: "Escape", code: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   }
+});
+
+it("filters authorized event tables by title and keeps ordering available in header search", async () => {
+  tables = [
+    { ...plannedTable, id: "first", order: 0, seatedCount: 3 },
+    { ...plannedTable, id: "second", order: 1, seatedCount: 1 },
+  ];
+  mount();
+  fireEvent.click(await screen.findByRole("tab", { name: "Tables" }));
+  const filter = screen.getByRole("searchbox", { name: "Filter" });
+  const sort = screen.getByRole("button", { name: "Sort by Name" });
+  expect(screen.getByRole("button", { name: "Event tables help" })).toBeVisible();
+  fireEvent.focus(filter);
+  expect(screen.queryByRole("button", { name: "Event tables help" })).toBeNull();
+  fireEvent.click(sort);
+  expect(await screen.findByRole("menuitemradio", { name: "Name" })).toBeVisible();
+  expect(screen.queryByRole("menuitemradio", { name: "Date" })).toBeNull();
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Number of players" }));
+  expect(await screen.findByRole("button", { name: "Sort by Number of players" })).toBeVisible();
+  const sorted = await screen.findAllByRole("link", { name: /^Open table:/ });
+  expect(sorted.map((link) => link.getAttribute("aria-label"))).toEqual([
+    "Open table: Table #2",
+    "Open table: Table #1",
+  ]);
+  fireEvent.change(filter, { target: { value: "2" } });
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: "Open table: Table #1" })).toBeNull(),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /^Back$/ }));
+  expect(filter).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Sort by Number of players" })).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Open table: Table #1" })).toBeVisible();
 });
 
 it("explains final eligibility in the Italian sections of a shared event", async () => {
@@ -442,6 +481,59 @@ it("opens the participant tab without inventing owner attendance and keeps editi
   expect(fetcher.mock.calls.some(([url]) => url.includes("/participants?"))).toBe(true);
   fireEvent.click(screen.getByRole("tab", { name: "Details" }));
   expect(screen.getByRole("link", { name: "Edit event" })).toBeTruthy();
+  client.clear();
+});
+it("opens Tables from an Event notice and marks only its added Table card", async () => {
+  tables = [
+    plannedTable,
+    { ...plannedTable, id: "99999999-9999-4999-8999-999999999999", order: 1 },
+  ];
+  const itemId = notificationItemId(eventId, "table", plannedTable.id);
+  const original = fetcher.getMockImplementation();
+  if (!original) throw new Error("Missing adapter");
+  fetcher.mockImplementation(async (input, init) => {
+    const url = new URL(input);
+    const asOf = "2030-01-01T00:00:00.000Z";
+    if (url.pathname === "/api/notifications/changes")
+      return Response.json({
+        asOf,
+        changes: [],
+        nextCursor: null,
+        tabCounts: { details: 0, members: 0, participants: 0, tables: 1 },
+      });
+    if (url.pathname === "/api/notifications/attention") {
+      const targets: NotificationAttentionTarget[] = JSON.parse(
+        url.searchParams.get("targets") ?? "[]",
+      );
+      const sections = { connections: 0, requests: 0, search: 0 };
+      return Response.json({
+        asOf,
+        unreadCount: 1,
+        summary: { tables: 0, events: 1, groups: 0, contacts: 0, sections },
+        targets: targets.map((target) => {
+          const count = Number(target.kind === "item" && target.id === itemId);
+          return { target, count, direct: count, events: 0, sections };
+        }),
+      });
+    }
+    return original(input, init);
+  });
+  const client = mount(
+    undefined,
+    "en",
+    await EventPage({
+      params: Promise.resolve({ eventId }),
+      searchParams: Promise.resolve({ tab: "tables", attention: itemId }),
+    }),
+  );
+  const selected = await screen.findByRole("tab", { name: /Tables/, selected: true });
+  expect(await within(selected).findByRole("img", { name: "Needs attention" })).toBeVisible();
+  const added = await screen.findByRole("link", { name: "Open table: Table #1" });
+  await waitFor(() => expect(added).toHaveAttribute("aria-description", "Unread updates"));
+  expect(added.closest('[id^="attention-"]')?.id).toBe(`attention-${itemId}`);
+  const existing = screen.getByRole("link", { name: "Open table: Table #2" });
+  expect(existing).not.toHaveAttribute("aria-description");
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
   client.clear();
 });
 it("does not retain forbidden cached Table cards or submit their IDs for attention counts", async () => {

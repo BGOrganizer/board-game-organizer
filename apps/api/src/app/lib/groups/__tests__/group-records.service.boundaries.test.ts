@@ -87,7 +87,11 @@ function setup(type: "PRIVATE" | "PUBLIC" = "PRIVATE") {
     create: vi.fn(async (value: GroupRecord) => {
       state.group = value;
     }),
-    remove: vi.fn(async (_id: string) => ({ id, eventIds: [] })),
+    remove: vi.fn(async (_id: string) => ({
+      id,
+      eventIds: [] as string[],
+      futureEvents: false,
+    })),
     saveMembership: vi.fn(async (value: GroupMembership) => {
       memberships.set(value.userId, value);
       return value;
@@ -103,12 +107,14 @@ function setup(type: "PRIVATE" | "PUBLIC" = "PRIVATE") {
     countEvents: vi.fn(async (_id: string) => 2),
     countPendingRequests: vi.fn(async (_id: string, _now: string) => 1),
     managerIds: vi.fn(async (_group: GroupRecord) => ["owner", "owner", "moderator"]),
+    memberIds: vi.fn(async (_group: GroupRecord) => ["owner"]),
     list: vi.fn(
       async (
         _user: string,
         _scope: string,
         _page: GroupRecordPage,
         _now: string,
+        _friendIds?: readonly string[],
       ): Promise<GroupRecord[]> => (state.group ? [state.group] : []),
     ),
     members: vi.fn(async (_id: string, status: GroupMembership["status"], _page: GroupRecordPage) =>
@@ -136,6 +142,10 @@ function setup(type: "PRIVATE" | "PUBLIC" = "PRIVATE") {
     moderatorIds: vi.fn(async () => ["reviewer", "reviewer"]),
   };
   const relationships = {
+    getBlockedUserIds: vi.fn(async (_viewer: string) => ["blocked"]),
+    listFriends: vi.fn(async (_viewer: string, _excluded: string[]) => [
+      { fromUserId: "guest", toUserId: "owner", status: "accepted" },
+    ]),
     isFriend: vi.fn(async (_actor: string, _target: string) => true),
     isBlocked: vi.fn(async (_actor: string, _target: string) => false),
     memberStates: vi.fn(
@@ -211,6 +221,30 @@ it("fails closed for absent records and pins delete authority/version before rem
   ).rejects.toMatchObject({ status: 404, code: "GROUP_NOT_FOUND" });
 });
 
+it("notifies remaining members after deletion with one group-scoped future-event summary", async () => {
+  const f = setup("PUBLIC");
+  f.groups.memberIds.mockResolvedValue(["owner", "member", "moderator"]);
+  f.groups.remove.mockResolvedValue({ id, eventIds: [logo], futureEvents: true });
+  await expect(f.service.remove("owner", id, { version: 1, deleteEvents: true })).resolves.toEqual({
+    id,
+    eventIds: [logo],
+  });
+  expect(f.groups.memberIds).toHaveBeenCalledWith(f.state.group);
+  expect(f.notifications.notifyMany).toHaveBeenCalledExactlyOnceWith(
+    ["member", "moderator"].map((recipientUserId) =>
+      expect.objectContaining({
+        kind: "group_deleted",
+        actorUserId: "owner",
+        recipientUserId,
+        resourceName: approved.name,
+        resourceHref: `/groups/${id}`,
+        groupAttentionType: "PUBLIC",
+        details: { futureEvents: true },
+      }),
+    ),
+  );
+});
+
 it("requires fresh provider moderation authority and refuses private records on moderation endpoints", async () => {
   const f = setup();
   provider.getUser.mockResolvedValueOnce({ publicMetadata: { bgoRole: "MEMBER" } });
@@ -282,14 +316,32 @@ it.each(["approve", "reject"] as const)(
     }
     expect(f.notifications.notifyMany).toHaveBeenCalledWith([
       expect.objectContaining({
-        kind: "group_reviewed",
+        kind: decision === "approve" ? "group_review_approved" : "group_changes_rejected",
         recipientUserId: "owner",
         actorUserId: "reviewer",
       }),
-      expect.objectContaining({ kind: "group_reviewed", recipientUserId: "moderator" }),
+      expect.objectContaining({
+        kind: decision === "approve" ? "group_review_approved" : "group_changes_rejected",
+        recipientUserId: "moderator",
+      }),
     ]);
   },
 );
+
+it("distinguishes rejection of the first approval from rejection of later edits", async () => {
+  const f = setup("PUBLIC");
+  if (!f.state.group) throw new Error("Missing Group fixture");
+  const { approved: _approved, ...pending } = f.state.group;
+  f.state.group = pending;
+  await f.service.review("reviewer", id, {
+    decision: "reject",
+    version: 1,
+    reason: "Venue details require correction",
+  });
+  expect(f.notifications.notifyMany).toHaveBeenCalledWith(
+    expect.arrayContaining([expect.objectContaining({ kind: "group_review_rejected" })]),
+  );
+});
 
 it.each(["stale", "already-reviewed", "no-proposal"] as const)(
   "refuses %s public moderation without saving or notifying",
@@ -479,6 +531,80 @@ it.each(["accept", "decline"] as const)(
       true,
     );
     expect(f.departure).not.toHaveBeenCalled();
+    expect(f.notifications.notifyMany).toHaveBeenCalledExactlyOnceWith(
+      ["owner", "moderator"].map((recipientUserId) =>
+        expect.objectContaining({
+          kind: action === "accept" ? "group_invitation_accepted" : "group_invitation_declined",
+          actorUserId: "guest",
+          recipientUserId,
+          ...(action === "accept"
+            ? {
+                attentionItems: [
+                  {
+                    id: notificationItemId(id, "member", "guest"),
+                    sectionId: notificationItemId(id, "members"),
+                    revision: 2,
+                    groupId: id,
+                  },
+                ],
+              }
+            : {}),
+        }),
+      ),
+    );
+  },
+);
+
+it.each(["approve", "reject"] as const)(
+  "keeps a Group request point on Members and acknowledges only the acting manager on %s",
+  async (action) => {
+    const f = setup("PUBLIC");
+    const request = await f.service.request("guest", id);
+    expect(f.notifications.notifyMany).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        recipientUserId: "owner",
+        kind: "group_membership_requested",
+        attentionItems: [
+          {
+            id: notificationItemId(id, "member", "guest"),
+            sectionId: notificationItemId(id, "members"),
+            revision: request.version,
+            groupId: id,
+          },
+        ],
+      }),
+      expect.objectContaining({ recipientUserId: "moderator", kind: "group_membership_requested" }),
+    ]);
+    const through = new Date().toISOString();
+    await f.service.membershipAction("owner", id, "guest", {
+      action,
+      version: request.version,
+      attentionThrough: through,
+    });
+    expect(f.notifications.acknowledgeItems).toHaveBeenCalledExactlyOnceWith(
+      "owner",
+      [notificationItemId(id, "member", "guest")],
+      through,
+      true,
+      { kind: "group_membership_requested", revision: request.version },
+    );
+    expect(f.notifications.notifyMany).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        kind: action === "approve" ? "group_membership_accepted" : "group_membership_rejected",
+        recipientUserId: "guest",
+        ...(action === "approve"
+          ? {
+              attentionItems: [
+                {
+                  id: notificationItemId(id, "overview", undefined, "group"),
+                  revision: request.version + 1,
+                  groupId: id,
+                },
+              ],
+            }
+          : {}),
+      }),
+    ]);
   },
 );
 
@@ -523,6 +649,7 @@ it.each([
   },
   { actor: "guest", action: "cancel", status: "PENDING", code: "MEMBERSHIP_ACTION_FORBIDDEN" },
   { actor: "other", action: "cancel", status: "ACCEPTED", code: "MEMBERSHIP_ACTION_FORBIDDEN" },
+  { actor: "other", action: "remove", status: "ACCEPTED", code: "GROUP_ADMIN_REQUIRED" },
   { actor: "other", action: "remove", status: "ACCEPTED", code: "GROUP_MANAGER_PROTECTED" },
   { actor: "owner", action: "remove", status: "LEFT", code: "MEMBERSHIP_CHANGED" },
 ] as const)("rejects invalid membership $action by $actor with $code", async (testCase) => {
@@ -548,6 +675,15 @@ it.each([
   expect(f.departure).not.toHaveBeenCalled();
 });
 
+it("does not notify anyone when a manager tries to remove an unknown membership", async () => {
+  const f = setup();
+  await expect(
+    f.service.membershipAction("owner", id, "guest", { action: "remove", version: 1 }),
+  ).rejects.toMatchObject({ status: 404, code: "MEMBERSHIP_NOT_FOUND" });
+  expect(f.groups.saveMembership).not.toHaveBeenCalled();
+  expect(f.notifications.notifyMany).not.toHaveBeenCalled();
+});
+
 it("lets the requester withdraw a pending public request and leaves invitation attention untouched", async () => {
   const f = setup("PUBLIC");
   const pending = await f.service.request("guest", id);
@@ -561,6 +697,81 @@ it("lets the requester withdraw a pending public request and leaves invitation a
     version: pending.version + 1,
   });
   expect(f.departure).toHaveBeenCalledExactlyOnceWith(id, "guest", "LEFT");
+  expect(f.notifications.acknowledgeItems).not.toHaveBeenCalled();
+  expect(f.notifications.notifyMany).toHaveBeenLastCalledWith(
+    ["owner", "moderator"].map((recipientUserId) =>
+      expect.objectContaining({
+        kind: "group_membership_withdrawn",
+        actorUserId: "guest",
+        recipientUserId,
+        groupAttentionType: "PUBLIC",
+      }),
+    ),
+  );
+});
+
+it.each([
+  {
+    action: "cancel",
+    actor: "guest",
+    status: "ACCEPTED",
+    notice: "group_member_left",
+    recipients: ["owner", "moderator"],
+  },
+  {
+    action: "remove",
+    actor: "owner",
+    status: "ACCEPTED",
+    notice: "group_member_removed",
+    recipients: ["guest"],
+  },
+  {
+    action: "remove",
+    actor: "owner",
+    status: "PENDING",
+    notice: "group_invitation_revoked",
+    recipients: ["guest"],
+  },
+] as const)(
+  "notifies the matching audience for $notice",
+  async ({ action, actor, status, notice, recipients }) => {
+    const f = setup();
+    f.memberships.set("guest", member("guest", { status }));
+    await f.service.membershipAction(actor, id, "guest", { action, version: 1 });
+    expect(f.notifications.notifyMany).toHaveBeenCalledExactlyOnceWith(
+      recipients.map((recipientUserId) =>
+        expect.objectContaining({
+          kind: notice,
+          actorUserId: actor,
+          recipientUserId,
+          groupAttentionType: "PRIVATE",
+        }),
+      ),
+    );
+    if (notice === "group_invitation_revoked")
+      expect(f.notifications.acknowledgeItems).toHaveBeenCalledWith(
+        "guest",
+        [notificationItemId(id, "invitation")],
+        expect.any(String),
+        true,
+      );
+  },
+);
+
+it("reports a removed public join request as rejected and preserves invitation attention", async () => {
+  const f = setup("PUBLIC");
+  f.memberships.set("guest", member("guest", { kind: "REQUEST", status: "PENDING" }));
+  await expect(
+    f.service.membershipAction("owner", id, "guest", { action: "remove", version: 1 }),
+  ).resolves.toMatchObject({ status: "LEFT", version: 2 });
+  expect(f.notifications.notifyMany).toHaveBeenCalledExactlyOnceWith([
+    expect.objectContaining({
+      kind: "group_membership_rejected",
+      actorUserId: "owner",
+      recipientUserId: "guest",
+      groupAttentionType: "PUBLIC",
+    }),
+  ]);
   expect(f.notifications.acknowledgeItems).not.toHaveBeenCalled();
 });
 
@@ -587,6 +798,27 @@ it("blocks enrollment while a public group awaits its first approval", async () 
   expect(f.groups.saveMembership).not.toHaveBeenCalled();
   expect(f.notifications.notifyMany).not.toHaveBeenCalled();
   expect(await f.service.moderationDetail("reviewer", id)).toMatchObject({ proposal: proposed });
+});
+
+it("uses the current viewer's reciprocal, unblocked friendships only when requested", async () => {
+  const f = setup("PUBLIC");
+  const criteria = { limit: 20, friends: true as const, nearLat: 41.9, nearLng: 12.5 };
+  await f.service.list("guest", "public", criteria);
+  expect(f.relationships.getBlockedUserIds).toHaveBeenCalledExactlyOnceWith("guest");
+  expect(f.relationships.listFriends).toHaveBeenCalledExactlyOnceWith("guest", ["blocked"]);
+  expect(f.groups.list).toHaveBeenLastCalledWith("guest", "public", criteria, expect.any(String), [
+    "owner",
+  ]);
+
+  await f.service.list("guest", "public", { limit: 20 });
+  expect(f.relationships.listFriends).toHaveBeenCalledTimes(1);
+  expect(f.groups.list).toHaveBeenLastCalledWith(
+    "guest",
+    "public",
+    { limit: 20 },
+    expect.any(String),
+    undefined,
+  );
 });
 
 it("requires moderation authority to list proposals and rejects stale group edits", async () => {

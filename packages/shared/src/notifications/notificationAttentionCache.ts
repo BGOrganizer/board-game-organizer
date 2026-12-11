@@ -5,12 +5,14 @@ import type {
   NotificationChangesPage,
   NotificationListResponse,
 } from "@board-game-organizer/schemas";
+import { PROPOSAL_NOTIFICATION_KINDS } from "@board-game-organizer/schemas";
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 import type { CommunityApiOptions } from "../community/communityApi";
 import {
   attentionKey,
   attentionMatches,
   attentionReference,
+  GROUP_ACCESS_LOSS_NOTICE_KINDS,
   projectAttentionSnapshot,
   subtractAttention,
 } from "./notificationAttention";
@@ -64,6 +66,8 @@ function genericInformation(notification: NotificationListResponse["notification
       "group_review_requested",
       "event_agreement_ready",
       "event_proposal_created",
+      ...GROUP_ACCESS_LOSS_NOTICE_KINDS,
+      ...PROPOSAL_NOTIFICATION_KINDS,
     ].includes(notification.kind)
   );
 }

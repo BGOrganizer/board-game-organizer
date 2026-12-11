@@ -4,7 +4,7 @@ import { operations } from "../operations";
 
 const api = new URL("../../../api/", import.meta.url);
 const outsideUserApi =
-  /^(?:admin\/|webhooks\/|health\/|inngest\/|event-bookings\/|group-invitations\/|matches\/|match-invitations\/|organization-assets\/|organizations\/)|\/tables\/\[tableId\]\/bookings\//;
+  /^(?:admin\/|webhooks\/|health\/|inngest\/|notifications\/image\/|event-bookings\/|group-invitations\/|matches\/|match-invitations\/|organization-assets\/|organizations\/)|\/tables\/\[tableId\]\/bookings\//;
 
 it("keeps every active user-facing API method available through its own tool", () => {
   const currentRoutes = readdirSync(api, { recursive: true, encoding: "utf8" })

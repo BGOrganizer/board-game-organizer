@@ -194,7 +194,10 @@ const groupTargets: NotificationAttentionTarget[] = [
 const eventTargets: NotificationAttentionTarget[] = [
   { kind: "event", id: event.id },
   ...eventItemTargets(event),
-  ...tables.map((row) => ({ kind: "table" as const, id: row.id })),
+  ...tables.flatMap((row) => [
+    { kind: "table" as const, id: row.id },
+    { kind: "item" as const, id: notificationItemId(event.id, "table", row.id) },
+  ]),
 ];
 const tableTargets: NotificationAttentionTarget[] = [
   { kind: "table", id: table.id },

@@ -80,6 +80,8 @@ test("only mobile runtime and linked packages rebuild APK", () => {
     "apps/web/src/app/page.tsx",
     "apps/api/src/app/api/matches/route.ts",
     "apps/mobile/.maestro/flows/test.yaml",
+    "apps/mobile/performance/tab-layout.perf.tsx",
+    "apps/mobile/performance/detailNoticeFixtures.ts",
     "apps/mobile/src/lib/__tests__/prefs.test.ts",
     "packages/shared/src/__tests__/api.test.ts",
     "apps/mobile/README.md",

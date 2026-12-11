@@ -69,6 +69,18 @@ function Fixture({ state, active = true }: { state: Model; active?: boolean }) {
 beforeEach(installNativePopoverMeasurements);
 afterEach(() => vi.restoreAllMocks());
 const open = async () => pressMeasuredPopover(screen.getByRole("button", { name: "New changes" }));
+it("leaves the Event bell clear when only the Tables tab has unread activity", async () => {
+  await render(
+    <Fixture
+      state={model({
+        changes: [],
+        tabCounts: { details: 0, members: 0, tables: 1, participants: 0 },
+      })}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "New changes" })).toBeOnTheScreen();
+  expect(screen.queryByLabelText("Unread updates")).toBeNull();
+});
 async function measureContent(height: number) {
   const list = screen.getByTestId("notification-changes-list");
   const content = list.queryAll((node) => typeof node.props.onLayout === "function")[0];
@@ -90,6 +102,26 @@ it("shows exact current change text and only marks changes read through the expl
   expect(state.markDisplayedAsRead).not.toHaveBeenCalled();
   await userEvent.setup().press(screen.getByRole("button", { name: "Mark all changes as read" }));
   expect(state.markAllAsRead).toHaveBeenCalledOnce();
+  expect(state.markDisplayedAsRead).not.toHaveBeenCalled();
+});
+
+it("shows the authorized proposal cover in the native detail bell and preserves unread state", async () => {
+  const uri = "https://img.test/proposed-game.png";
+  const state = model({
+    changes: [{ ...change(), title: "New game proposed", image: { type: "game", url: uri } }],
+  });
+  await render(<Fixture state={state} />);
+  await open();
+  expect(screen.getByText("New game proposed")).toBeVisible();
+  const images = screen
+    .getByTestId("notification-changes-list")
+    .queryAll((node) => node.type === "RCTImageView");
+  expect(images).toHaveLength(1);
+  expect(images[0]).toHaveProp(
+    "source",
+    expect.arrayContaining([expect.objectContaining({ uri })]),
+  );
+  expect(state.markAllAsRead).not.toHaveBeenCalled();
   expect(state.markDisplayedAsRead).not.toHaveBeenCalled();
 });
 

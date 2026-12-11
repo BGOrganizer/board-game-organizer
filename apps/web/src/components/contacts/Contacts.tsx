@@ -3,19 +3,20 @@
 import {
   type ContactUser,
   contactConnections,
+  contactDiscoveryFilter,
   formatUsername,
   hasContactRelationship,
   reportPresence,
   resolveApiUrl,
   useContacts,
   useNotificationAttentionContext,
-  useReadNotificationAttention,
 } from "@board-game-organizer/shared";
 import { useAuth } from "@clerk/nextjs";
-import { Card, Chip, Label, Skeleton, Tabs } from "@heroui/react";
+import { Button, Card, Chip, Label, Skeleton, Tabs } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import type { LucideIcon } from "lucide-react";
 import {
+  ArrowLeft,
   Ban,
   BookUser,
   Mail,
@@ -26,12 +27,12 @@ import {
   UserRoundPlus,
   UsersRound,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { HEADER_ICON_CLASS, headerButtonProps } from "@/components/common/layout/headerStyles";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { GroupedList } from "@/components/common/ui/GroupedList";
 import { HelpSectionCard } from "@/components/common/ui/HelpSectionCard";
 import { IconBadge } from "@/components/common/ui/IconBadge";
-import { NotificationCountBadge } from "@/components/common/ui/NotificationCountBadge";
 import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 import { SearchInput } from "@/components/common/ui/SearchInput";
 import { TabBar } from "@/components/common/ui/TabBar";
@@ -41,7 +42,9 @@ import { UserRelationshipBadge } from "@/components/common/ui/UserRelationshipBa
 import { ContactLegend } from "@/components/contacts/ContactLegend";
 import { type UserActionKey, UserMenu } from "@/components/contacts/UserMenu";
 import { NotificationAttentionScope } from "@/components/notifications/NotificationAttentionScope";
+import { NotificationTabBadge } from "@/components/notifications/NotificationTabBadge";
 import { useInfiniteScroll } from "@/lib/useInfiniteScroll";
+import { useListSearchHeader } from "@/lib/useListSearchHeader";
 import { useMutationFeedback } from "@/lib/useMutationFeedback";
 
 function apiUrl(): string {
@@ -54,8 +57,9 @@ function protectionBypass(): string | undefined {
   return process.env.NEXT_PUBLIC_VERCEL_PROTECTION_BYPASS;
 }
 
+type ContactTab = "connections" | "requests" | "search";
+
 function ContactCard({
-  userId,
   name,
   username,
   avatarUrl,
@@ -63,13 +67,14 @@ function ContactCard({
   menu,
   badge,
   user,
+  section,
 }: {
   user: ContactUser;
-  userId: string;
   name: string;
   username?: string | null;
   avatarUrl: string | null;
   online: boolean;
+  section?: Exclude<ContactTab, "search">;
   menu?: React.ReactNode;
   badge?: {
     icon: LucideIcon;
@@ -88,7 +93,9 @@ function ContactCard({
       secondary={handle}
       titleAccessory={
         <NotificationUnreadDot
-          active={Boolean(attention?.get({ kind: "contact", id: userId })?.count)}
+          active={Boolean(
+            section && attention?.get({ kind: "contact", id: user.id })?.sections[section],
+          )}
         />
       }
       badge={
@@ -127,7 +134,7 @@ function ContactListSkeleton({ count = 4 }: { count?: number }) {
   );
 }
 
-export function Contacts() {
+export function Contacts({ initialTab = "connections" }: { initialTab?: ContactTab }) {
   const { getToken, isLoaded, isSignedIn, userId } = useAuth();
   const { t } = useLingui();
   const mutationFeedback = useMutationFeedback();
@@ -139,13 +146,11 @@ export function Contacts() {
     protectionBypass: protectionBypass(),
     feedback: mutationFeedback,
   };
-  const attentionRead = useReadNotificationAttention(attentionOptions);
-  const readSection = (id: "connections" | "requests" | "search") =>
-    attentionRead.read({ kind: "contacts", id });
   const [token, setToken] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState("connections");
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [tab, setTab] = useState<ContactTab>(initialTab);
+  const [submittedQuery, setSubmittedQuery] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -200,6 +205,16 @@ export function Contacts() {
     mutationFeedback,
     tab,
   );
+  const resetSearch = useCallback(() => {
+    searchInput.current?.blur();
+    setQuery("");
+    setSubmittedQuery("");
+    contacts.runSearch("");
+  }, [contacts.runSearch]);
+  const headerSearch = useListSearchHeader(resetSearch);
+  const validQuery = query.trim().length >= 4;
+  const searchPending =
+    validQuery && (query.trim() !== submittedQuery || contacts.search.isLoading);
   const connectionPages = [
     contacts.friends,
     contacts.following,
@@ -222,8 +237,14 @@ export function Contacts() {
       isFetchNextPageError: nextRequestPage?.isFetchNextPageError,
       fetchNextPage: () => nextRequestPage?.fetchNextPage() ?? Promise.resolve(),
     }),
+    search: useInfiniteScroll({
+      ...contacts.search,
+      hasNextPage: headerSearch.active && !searchPending && contacts.search.hasNextPage,
+      fetchNextPage: () => contacts.search.fetchNextPage(),
+    }),
     suggestions: useInfiniteScroll({
       ...contacts.suggestions,
+      hasNextPage: !headerSearch.active && contacts.suggestions.hasNextPage,
       fetchNextPage: () => contacts.suggestions.fetchNextPage(),
     }),
   };
@@ -252,25 +273,14 @@ export function Contacts() {
     // profile: not implemented yet — no-op.
   };
 
-  // Auto-search on input: fires 300ms after the user stops typing, only when
-  // at least 4 characters are present (min prefix length per product spec).
   useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (query.trim().length < 4) {
-      debounceRef.current = null;
-      return;
-    }
-    debounceRef.current = setTimeout(() => {
-      // If the session token is not ready yet (Clerk client still booting),
-      // skip: the token effect below re-runs the pending search once the
-      // token arrives, so the search is never silently lost.
-      if (!token) return;
+    if (!headerSearch.active || !validQuery || !token) return;
+    const timer = setTimeout(() => {
       contacts.runSearch(query);
+      setSubmittedQuery(query.trim());
     }, 300);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [contacts.runSearch, query, token]);
+    return () => clearTimeout(timer);
+  }, [contacts.runSearch, headerSearch.active, query, token, validQuery]);
 
   const followingRows = contacts.following.data ?? [];
   const followersRows = contacts.followers.data ?? [];
@@ -283,7 +293,11 @@ export function Contacts() {
 
   const blockedRows = contacts.blocked.data ?? [];
   const suggestions = contacts.suggestions.data?.users ?? [];
-  const searchResults = query.trim().length >= 4 ? (contacts.search.data?.users ?? []) : [];
+  const showInSearch = contactDiscoveryFilter(contacts.knownConnectionIds, pendingRows, sentRows);
+  const searchResults =
+    headerSearch.active && validQuery && !searchPending
+      ? (contacts.search.data?.users ?? []).filter(showInSearch)
+      : [];
 
   const connections = contactConnections(
     friendsRows,
@@ -292,8 +306,8 @@ export function Contacts() {
     suggestions,
     blockedRows,
     contacts.knownConnectionIds,
-  );
-  const bgoContacts = suggestions;
+  ).filter((section) => section.key !== "device");
+  const bgoContacts = suggestions.filter(showInSearch);
   const connectionLabels = {
     friends: t`Friends`,
     following: t`Following`,
@@ -327,11 +341,12 @@ export function Contacts() {
       description?: string;
       color: "accent" | "success" | "warning" | "danger";
     },
+    section?: Exclude<ContactTab, "search">,
   ) => (
     <ContactCard
       user={user}
       key={`${friendRequest ?? "contact"}-${user.id}`}
-      userId={user.id}
+      section={section}
       name={user.name}
       username={user.username}
       avatarUrl={user.avatarUrl}
@@ -356,13 +371,9 @@ export function Contacts() {
       targets={[
         { kind: "contacts", id: "connections" },
         { kind: "contacts", id: "requests" },
-        { kind: "contacts", id: "search" },
         ...[
           ...connections.flatMap((section) => section.users),
-          ...bgoContacts,
-          ...searchResults,
           ...pendingRows.flatMap((row) => (row.profile ? [row.profile] : [])),
-          ...sentRows.flatMap((row) => (row.profile ? [row.profile] : [])),
         ].map((user) => ({ kind: "contact" as const, id: user.id })),
       ]}
     >
@@ -377,122 +388,127 @@ export function Contacts() {
           aria-label={t`Contacts`}
           selectedKey={tab}
           onSelectionChange={(key) => {
-            setTab(String(key));
-            if (key === "connections" || key === "requests" || key === "search") readSection(key);
+            if (key === "connections" || key === "requests" || key === "search") setTab(key);
           }}
         >
-          <TabBar label={t`Contacts`}>
-            <TabTrigger
-              icon={UsersRound}
-              id="connections"
-              className="relative"
-              onPress={() => readSection("connections")}
-            >
-              {t`Connections`}
-              <ContactSectionBadge
-                section="connections"
-                userIds={connections
-                  .filter((row) => row.key !== "device")
-                  .flatMap((row) => row.users.map((user) => user.id))}
-              />
-            </TabTrigger>
-            <TabTrigger
-              icon={UserRoundPlus}
-              id="requests"
-              className="relative"
-              onPress={() => readSection("requests")}
-            >
-              {t`Requests`}
-              <ContactSectionBadge
-                section="requests"
-                userIds={[...pendingRows, ...sentRows].flatMap((row) =>
-                  row.profile ? [row.profile.id] : [],
-                )}
-              />
-            </TabTrigger>
-            <TabTrigger icon={BookUser} id="device" className="relative">
-              {t`Contacts`}
-              <ContactSectionBadge section="device" userIds={bgoContacts.map((user) => user.id)} />
-            </TabTrigger>
-            <TabTrigger
-              icon={Search}
-              id="search"
-              className="relative"
-              onPress={() => readSection("search")}
-            >
-              {t`Search`}
-              <ContactSectionBadge
-                section="search"
-                userIds={searchResults.map((user) => user.id)}
-              />
-            </TabTrigger>
-          </TabBar>
+          <div hidden={headerSearch.active}>
+            <TabBar label={t`Contacts`}>
+              <TabTrigger icon={UsersRound} id="connections">
+                {t`Connections`}
+                <NotificationTabBadge target={{ kind: "contacts", id: "connections" }} />
+              </TabTrigger>
+              <TabTrigger icon={UserRoundPlus} id="requests">
+                {t`Requests`}
+                <NotificationTabBadge target={{ kind: "contacts", id: "requests" }} />
+              </TabTrigger>
+              <TabTrigger icon={Search} id="search">
+                {t`Search`}
+              </TabTrigger>
+            </TabBar>
+          </div>
 
-          <Tabs.Panel id="device" className="space-y-3 pt-4">
-            <HelpSectionCard title={t`Contacts`} icon={BookUser} label={t`Contacts help`}>
-              <p>{t`Sync your address book from the mobile app to see friend suggestions here.`}</p>
-              <p>{t`Send a friend request to connect with a contact who already uses Board Game Organizer.`}</p>
-            </HelpSectionCard>
-            <section className="space-y-2" aria-label={t`Device Contacts`}>
-              {contacts.suggestions.isLoading ? <ContactListSkeleton count={2} /> : null}
-              {contacts.suggestions.isError ? (
-                <p role="alert" className="text-sm text-danger">{t`Could not load contacts`}</p>
-              ) : null}
-              {!contacts.suggestions.isLoading &&
-              !contacts.suggestions.isError &&
-              !contacts.suggestions.hasNextPage &&
-              bgoContacts.length === 0 ? (
-                <EmptyList icon={<BookUser className="size-7" />}>
-                  {t`No contacts to invite`}
-                </EmptyList>
-              ) : null}
-              <GroupedList style={{ overflow: "visible" }}>
-                {bgoContacts.map((user) => contactCard(user))}
-              </GroupedList>
-              <div ref={endRefs.suggestions} aria-hidden="true" />
-              {contacts.suggestions.isFetchNextPageError ? (
-                <button
-                  type="button"
-                  className="text-sm text-link"
-                  onClick={() => void contacts.suggestions.fetchNextPage()}
-                >{t`Retry`}</button>
-              ) : null}
-            </section>
-          </Tabs.Panel>
-
-          <Tabs.Panel id="search" className="space-y-3 pt-4">
-            <HelpSectionCard title={t`Search`} icon={Search} label={t`Contact search help`}>
-              <p>{t`Find people on Board Game Organizer by entering their name or email address.`}</p>
-              <p>{t`Type at least 4 characters to search`}</p>
-            </HelpSectionCard>
+          <Tabs.Panel id="search" className={headerSearch.active ? "space-y-3" : "space-y-3 pt-4"}>
+            {!headerSearch.active ? (
+              <HelpSectionCard title={t`Search`} icon={Search} label={t`Contact search help`}>
+                <p>{t`Find BGO users by first name, last name, email, or username, including people outside your contacts.`}</p>
+                <p>{t`Type at least 4 characters to search`}</p>
+                <p>{t`People already in Connections or Requests appear in those tabs.`}</p>
+                <p>{t`Sync your address book from the mobile app to see friend suggestions here.`}</p>
+                <p>{t`Send a friend request to connect with a contact who already uses Board Game Organizer.`}</p>
+              </HelpSectionCard>
+            ) : null}
             <SearchInput
               value={query}
               onChange={(value) => {
                 setQuery(value);
-                if (value.trim().length < 4) contacts.runSearch("");
+                if (value.trim().length < 4) {
+                  setSubmittedQuery("");
+                  contacts.runSearch("");
+                }
               }}
               placeholder={t`Search users`}
-              label={<Label className="sr-only">{t`Search users by name or email`}</Label>}
+              label={
+                <Label className="sr-only">{t`Search users by name, email, or username`}</Label>
+              }
+              leading={
+                headerSearch.active ? (
+                  <Button
+                    {...headerButtonProps}
+                    slot={null}
+                    variant="ghost"
+                    aria-label={t`Back`}
+                    onPress={headerSearch.close}
+                  >
+                    <ArrowLeft className={HEADER_ICON_CLASS} aria-hidden />
+                  </Button>
+                ) : undefined
+              }
+              inputProps={{
+                ref: searchInput,
+                autoComplete: "off",
+                maxLength: 120,
+                onFocus: headerSearch.open,
+                onKeyDown: (event) => {
+                  if (event.key !== "Escape" || !headerSearch.active) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  headerSearch.close();
+                },
+              }}
             />
-
-            {query.trim().length < 4 && (
-              <EmptyList icon={<Search className="size-7" />}>
-                {t`Type at least 4 characters to search`}
-              </EmptyList>
+            {headerSearch.active ? (
+              <>
+                {!validQuery ? (
+                  <EmptyList icon={<Search className="size-7" />}>
+                    {t`Type at least 4 characters to search`}
+                  </EmptyList>
+                ) : searchPending ? (
+                  <ContactListSkeleton count={2} />
+                ) : contacts.search.isError && !contacts.search.isFetchNextPageError ? (
+                  <p role="alert" className="text-sm text-danger">{t`Could not load contacts`}</p>
+                ) : searchResults.length === 0 && !contacts.search.hasNextPage ? (
+                  <EmptyList icon={<SearchX className="size-7" />}>{t`No users found`}</EmptyList>
+                ) : null}
+                <GroupedList style={{ overflow: "visible" }}>
+                  {searchResults.map((user) => contactCard(user))}
+                </GroupedList>
+                <div ref={endRefs.search} aria-hidden="true" />
+                {contacts.search.isFetchingNextPage ? <ContactListSkeleton count={2} /> : null}
+                {contacts.search.isFetchNextPageError ? (
+                  <button
+                    type="button"
+                    className="text-sm text-link"
+                    onClick={() => void contacts.search.fetchNextPage()}
+                  >{t`Retry`}</button>
+                ) : null}
+              </>
+            ) : (
+              <section className="space-y-2" aria-label={t`Device Contacts`}>
+                {contacts.suggestions.isLoading ? <ContactListSkeleton count={2} /> : null}
+                {contacts.suggestions.isError ? (
+                  <p role="alert" className="text-sm text-danger">{t`Could not load contacts`}</p>
+                ) : null}
+                {!contacts.suggestions.isLoading &&
+                !contacts.suggestions.isError &&
+                !contacts.suggestions.hasNextPage &&
+                bgoContacts.length === 0 ? (
+                  <EmptyList icon={<BookUser className="size-7" />}>
+                    {t`No contacts to invite`}
+                  </EmptyList>
+                ) : null}
+                <GroupedList style={{ overflow: "visible" }}>
+                  {bgoContacts.map((user) => contactCard(user))}
+                </GroupedList>
+                <div ref={endRefs.suggestions} aria-hidden="true" />
+                {contacts.suggestions.isFetchNextPageError ? (
+                  <button
+                    type="button"
+                    className="text-sm text-link"
+                    onClick={() => void contacts.suggestions.fetchNextPage()}
+                  >{t`Retry`}</button>
+                ) : null}
+              </section>
             )}
-            {contacts.search.isLoading && <ContactListSkeleton count={2} />}
-            {query.trim().length >= 4 &&
-              !contacts.search.isLoading &&
-              !contacts.search.isError &&
-              searchResults.length === 0 && (
-                <EmptyList icon={<SearchX className="size-7" />}>{t`No users found`}</EmptyList>
-              )}
-            {contacts.search.isError ? (
-              <p role="alert" className="text-sm text-danger">{t`Could not load contacts`}</p>
-            ) : null}
-            <GroupedList style={{ overflow: "visible" }}>
-              {searchResults.map((user) => contactCard(user))}
-            </GroupedList>
           </Tabs.Panel>
 
           <Tabs.Panel id="requests" className="space-y-3 pt-4">
@@ -529,12 +545,17 @@ export function Contacts() {
             <GroupedList style={{ overflow: "visible" }}>
               {pendingRows.map((row) =>
                 row.profile
-                  ? contactCard(row.profile, "incoming", {
-                      icon: Mail,
-                      label: t`Received`,
-                      description: t`Requests awaiting your reply.`,
-                      color: "accent",
-                    })
+                  ? contactCard(
+                      row.profile,
+                      "incoming",
+                      {
+                        icon: Mail,
+                        label: t`Received`,
+                        description: t`Requests awaiting your reply.`,
+                        color: "accent",
+                      },
+                      "requests",
+                    )
                   : null,
               )}
               {sentRows.map((row) =>
@@ -580,19 +601,18 @@ export function Contacts() {
               <p role="alert" className="text-sm text-danger">{t`Could not load contacts`}</p>
             ) : null}
             {!connectionPages.some((page) => page.isLoading || page.isError || page.hasNextPage) &&
-            connections.every(
-              (section) => section.key === "device" || section.users.length === 0,
-            ) ? (
+            connections.every((section) => section.users.length === 0) ? (
               <EmptyList
                 icon={<UsersRound className="size-7" />}
               >{t`No connections yet`}</EmptyList>
             ) : null}
             <GroupedList style={{ overflow: "visible" }}>
-              {connections
-                .filter((section) => section.key !== "device")
-                .flatMap((section) =>
-                  section.users.map((user) =>
-                    contactCard(user, undefined, {
+              {connections.flatMap((section) =>
+                section.users.map((user) =>
+                  contactCard(
+                    user,
+                    undefined,
+                    {
                       icon: connectionIcons[section.key],
                       label: connectionLabels[section.key],
                       description: connectionDescriptions[section.key],
@@ -604,9 +624,11 @@ export function Contacts() {
                           blocked: "danger",
                         } as const
                       )[section.key],
-                    }),
+                    },
+                    "connections",
                   ),
-                )}
+                ),
+              )}
             </GroupedList>
             <div ref={endRefs.connections} aria-hidden="true" />
             {connectionPages.some((page) => page.isFetchNextPageError) ? (
@@ -630,23 +652,5 @@ export function Contacts() {
         )}
       </div>
     </NotificationAttentionScope>
-  );
-}
-function ContactSectionBadge({
-  section,
-  userIds,
-}: {
-  section: "connections" | "requests" | "search" | "device";
-  userIds: readonly string[];
-}) {
-  const attention = useNotificationAttentionContext();
-  return (
-    <NotificationCountBadge
-      count={
-        (section === "device" ? 0 : attention?.get({ kind: "contacts", id: section })?.count) ||
-        Number(userIds.some((id) => (attention?.get({ kind: "contact", id })?.count ?? 0) > 0))
-      }
-      corner
-    />
   );
 }

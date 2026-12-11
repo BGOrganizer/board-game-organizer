@@ -1,4 +1,9 @@
-import type { GroupBan, GroupMembership, GroupRecord } from "@board-game-organizer/schemas";
+import {
+  type GroupBan,
+  type GroupMembership,
+  type GroupRecord,
+  notificationItemId,
+} from "@board-game-organizer/schemas";
 import { beforeEach, expect, it, vi } from "vitest";
 import { GroupRecordsService } from "../group-records.service";
 
@@ -130,6 +135,22 @@ it("only creator appoints/demotes accepted members with pinned versions and safe
     pendingRequestCount: null,
   });
   expect(f.departure).not.toHaveBeenCalled();
+  for (const [index, kind] of ["group_moderator_promoted", "group_member_demoted"].entries())
+    expect(f.notifications.notifyMany).toHaveBeenNthCalledWith(index + 1, [
+      expect.objectContaining({
+        kind,
+        actorUserId: "owner",
+        recipientUserId: "member",
+        attentionItems: [
+          {
+            id: notificationItemId(id, "member", "member"),
+            sectionId: notificationItemId(id, "members"),
+            revision: index + 2,
+            groupId: id,
+          },
+        ],
+      }),
+    ]);
 });
 it("moderators manage Group content, invitations and ordinary requests without taking ownership", async () => {
   const f = setup();

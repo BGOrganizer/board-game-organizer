@@ -21,6 +21,7 @@ import { AppState, Linking, Pressable, View } from "react-native";
 import { HEADER_ICON_SIZE, headerButtonProps } from "@/components/common/layout/headerStyles";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { NotificationCountBadge } from "@/components/common/ui/NotificationCountBadge";
+import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 import { NotificationKindIcon } from "@/components/notifications/NotificationKindIcon";
 import { useT } from "@/lib/i18n";
 import {
@@ -28,6 +29,7 @@ import {
   registerMobilePush,
   requestMobilePushPermission,
 } from "@/lib/notifications/push-notifications";
+import { NotificationArtwork } from "./NotificationArtwork";
 
 function apiUrl(): string {
   return resolveApiUrl(Constants.expoConfig?.extra?.apiUrl as string | undefined);
@@ -260,13 +262,20 @@ export const NotificationBell = memo(function NotificationBell() {
                 className="rounded-lg p-2 active:bg-muted/20"
                 style={{ flexDirection: "row", gap: 8, width: "100%" }}
               >
-                <NotificationKindIcon kind={notification.kind} size={18} />
+                {notification.image ? (
+                  <NotificationArtwork image={notification.image} />
+                ) : (
+                  <NotificationKindIcon kind={notification.kind} size={18} />
+                )}
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    {notification.image ? (
+                      <NotificationKindIcon kind={notification.kind} size={16} />
+                    ) : null}
                     <Typography className="text-sm font-medium" style={{ flexShrink: 1 }}>
                       {notification.title}
                     </Typography>
-                    {!notification.readAt && <View className="h-2 w-2 rounded-full bg-accent" />}
+                    <NotificationUnreadDot active={!notification.readAt} />
                   </View>
                   <Typography className="text-xs text-muted" numberOfLines={2}>
                     {notification.description}

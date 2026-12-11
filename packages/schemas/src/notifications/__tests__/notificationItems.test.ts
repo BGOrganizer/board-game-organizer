@@ -9,13 +9,48 @@ import { notificationItemId, notificationItemIdSchema } from "../notificationIte
 const scope = "11111111-1111-4111-8111-111111111111",
   option = "22222222-2222-4222-8222-222222222222";
 describe("precise notification item identity", () => {
-  it.each(["date", "location"] as const)("requires a canonical %s option", (field) => {
+  it("separates grouped pending targets from the options that subsequently enter a ballot", () => {
+    const eventProposal = notificationItemId(scope, "proposal", "a".repeat(64));
+    const gameProposal = notificationItemId(scope, "proposal", 12, "table");
+    expect(notificationItemIdSchema.parse(eventProposal)).toBe(eventProposal);
+    expect(notificationItemIdSchema.parse(gameProposal)).toBe(gameProposal);
+    expect(gameProposal).not.toBe(notificationItemId(scope, "game", 12));
+    expect(
+      notificationItemIdSchema.safeParse(notificationItemId(scope, "proposal", option)).success,
+    ).toBe(false);
+    expect(
+      notificationItemIdSchema.safeParse(notificationItemId(scope, "proposal", 12, "group"))
+        .success,
+    ).toBe(false);
+    expect(
+      notificationItemIdSchema.safeParse(
+        notificationItemId(scope, "proposal", "a".repeat(64), "table"),
+      ).success,
+    ).toBe(false);
+  });
+  it.each(["date", "location", "table"] as const)("requires a canonical %s option", (field) => {
     expect(
       notificationItemIdSchema.safeParse(notificationItemId(scope, field, option)).success,
     ).toBe(true);
     expect(notificationItemIdSchema.safeParse(notificationItemId(scope, field)).success).toBe(
       false,
     );
+  });
+  it("admits aggregate and exact Group moderation attention as read-only targets", () => {
+    for (const id of ["groups", scope])
+      expect(notificationAttentionTargetSchema.parse({ kind: "moderation", id })).toEqual({
+        kind: "moderation",
+        id,
+      });
+    expect(
+      notificationAttentionTargetSchema.safeParse({ kind: "moderation", id: "other" }).success,
+    ).toBe(false);
+    expect(
+      readNotificationAttentionSchema.safeParse({
+        target: { kind: "moderation", id: scope },
+        through: "2027-01-01T00:00:00.000Z",
+      }).success,
+    ).toBe(false);
   });
   it("validates numeric games, section/invitation identities and the strict read boundary", () => {
     expect(notificationItemIdSchema.parse(notificationItemId(scope, "game", 1))).toBe(
@@ -125,5 +160,18 @@ describe("precise notification item identity", () => {
         }).success,
       ).toBe(false);
     }
+  });
+  it("scopes a participant point to a Table and a valid user", () => {
+    const point = notificationItemId(scope, "participant", "user_attendee");
+    expect(notificationItemIdSchema.parse(point)).toBe(point);
+    for (const resource of ["group", "event"] as const)
+      expect(
+        notificationItemIdSchema.safeParse(
+          notificationItemId(scope, "participant", "user_attendee", resource),
+        ).success,
+      ).toBe(false);
+    expect(
+      notificationItemIdSchema.safeParse(notificationItemId(scope, "participant")).success,
+    ).toBe(false);
   });
 });

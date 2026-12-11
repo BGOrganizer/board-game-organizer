@@ -1,6 +1,6 @@
 appId: com.bgo.boardgameorganizer.dev
 name: Contacts local tabs and repeated deep links
-# Already authenticated owned Preview session; existing source acknowledgments still apply.
+# Already authenticated owned Preview session; tab navigation leaves notices unread.
 tags: [manual, performance, contacts]
 ---
 - runScript: ../helpers/cached-tab-navigation-inputs.js
@@ -27,7 +27,7 @@ tags: [manual, performance, contacts]
     selected: true
 - openLink: bgo-dev:///contacts?tab=suggestions
 - assertVisible:
-    id: top-tab-device
+    id: top-tab-search
     selected: true
 - openLink: bgo-dev:///contacts?tab=search
 - assertVisible:

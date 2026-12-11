@@ -3,14 +3,18 @@ import type {
   Notification,
   NotificationDto,
   NotificationItem,
+  NotificationKind,
   NotificationListResponse,
   User,
 } from "@board-game-organizer/schemas";
 import { type ClientSession, type Db, ObjectId } from "mongodb";
 import { COLLECTIONS } from "@/app/lib/db";
+import { publicUserName } from "@/app/lib/users/public-user-name";
 import { localizedNotificationText, notificationCopy } from "./notification-copy";
+import { NotificationImages } from "./notification-images";
 import { notificationRequiresResponse } from "./notification-response-protection";
 import { notificationSupersessionPipeline } from "./notification-supersession";
+import { notificationVisibilityFilter } from "./notification-visibility";
 
 export type NotificationEvent =
   | {
@@ -19,6 +23,13 @@ export type NotificationEvent =
       actorUserId: string;
       resourceName: string;
       resourceHref: string;
+      tableNumber?: number;
+      formatVersion?: 2;
+      banUntil?: string;
+      proposal?: NonNullable<Notification["copy"]>["proposal"];
+      details?: NonNullable<Notification["copy"]>["details"];
+      groupAttentionType?: Notification["groupAttentionType"];
+      gameId?: number;
       attentionItems?: NotificationItem[];
     }
   | {
@@ -51,18 +62,100 @@ export type NotificationEvent =
 
 export { notificationCopy } from "./notification-copy";
 
-function toDto(notification: Notification, locale?: "en" | "it"): NotificationDto {
+const legacyKinds: Partial<Record<NotificationKind, NotificationKind>> = {
+  group_membership_accepted: "group_membership_updated",
+  group_membership_rejected: "group_membership_updated",
+  group_membership_changed: "group_membership_updated",
+  group_review_approved: "group_reviewed",
+  group_review_rejected: "group_reviewed",
+  event_date_added: "event_updated",
+  event_date_removed: "event_updated",
+  event_date_updated: "event_updated",
+  event_location_added: "event_updated",
+  event_location_removed: "event_updated",
+  event_location_updated: "event_updated",
+  event_planning_mode_changed: "event_updated",
+  event_player_preference_changed: "event_updated",
+  event_date_proposals_enabled: "event_updated",
+  event_date_proposals_disabled: "event_updated",
+  event_location_proposals_enabled: "event_updated",
+  event_location_proposals_disabled: "event_updated",
+  event_table_added: "event_updated",
+  event_table_removed: "event_updated",
+  table_game_added: "event_updated",
+  table_game_removed: "event_updated",
+  table_game_updated: "event_updated",
+  table_game_proposals_enabled: "event_updated",
+  table_game_proposals_disabled: "event_updated",
+  table_ranking_enabled: "event_updated",
+  table_ranking_disabled: "event_updated",
+  table_player_count_changed: "event_updated",
+  table_invitation_accepted: "event_booking_confirmed",
+  table_invitation_declined: "event_booking_removed",
+};
+
+const legacyProposalKinds: Partial<Record<NotificationKind, NotificationKind>> = {
+  event_date_proposal_created: "event_proposal_created",
+  event_date_proposal_accepted: "event_proposal_accepted",
+  event_date_proposal_rejected: "event_proposal_rejected",
+  event_location_proposal_created: "event_proposal_created",
+  event_location_proposal_accepted: "event_proposal_accepted",
+  event_location_proposal_rejected: "event_proposal_rejected",
+  table_game_proposal_created: "event_proposal_created",
+  table_game_proposal_accepted: "event_proposal_accepted",
+  table_game_proposal_rejected: "event_proposal_rejected",
+};
+
+const updatedKinds: Partial<Record<NotificationKind, NotificationKind>> = {
+  friend_invitation_accepted: "friend_request_accepted",
+  group_moderator_promoted: "group_membership_changed",
+  group_member_demoted: "group_membership_changed",
+  group_member_left: "group_membership_changed",
+  group_membership_withdrawn: "group_membership_changed",
+  group_member_removed: "group_membership_changed",
+  group_invitation_declined: "group_membership_rejected",
+  group_invitation_revoked: "group_membership_rejected",
+  group_deleted: "group_banned",
+  group_changes_rejected: "group_review_rejected",
+  event_group_published: "event_published",
+  event_booking_deadline_changed: "event_updated",
+  event_participation_removed: "event_booking_removed",
+  event_booking_access_lost: "event_booking_removed",
+  table_booking_removed: "event_booking_removed",
+  table_invitation_revoked: "event_booking_removed",
+  table_seat_assigned: "event_booking_confirmed",
+  table_seat_waitlisted: "event_booking_confirmed",
+  table_demonstrator_assigned: "event_demonstrator",
+  table_demonstrator_removed: "event_demonstrator",
+  table_start_time_changed: "event_updated",
+  event_results_available: "event_terminated",
+  event_reminder: "event_confirmed",
+};
+
+type NotificationKindsVersion = "2" | "3" | "4";
+
+function toDto(
+  notification: Notification,
+  locale?: "en" | "it",
+  kinds?: NotificationKindsVersion,
+): NotificationDto {
+  const kind =
+    kinds === "4" ? notification.kind : (updatedKinds[notification.kind] ?? notification.kind);
+  const legacyProposal = kinds === "3" || kinds === "4" ? undefined : legacyProposalKinds[kind];
   return {
     id: notification._id.toHexString(),
-    kind: notification.kind,
+    kind: legacyProposal ?? (kinds ? kind : (legacyKinds[kind] ?? kind)),
     ...localizedNotificationText(notification, locale),
     href: notification.href,
+    ...(notification.groupAttentionType
+      ? { groupAttentionType: notification.groupAttentionType }
+      : {}),
     readAt: notification.readAt?.toISOString() ?? null,
     createdAt: notification.createdAt.toISOString(),
     ...(notification.attentionItems
       ? {
           attentionItems: notification.attentionItems.map((item) => ({
-            id: item.id,
+            id: legacyProposal === "event_proposal_created" ? (item.sectionId ?? item.id) : item.id,
             revision: item.revision,
             ...(item.sectionId ? { sectionId: item.sectionId } : {}),
             ...(item.changedAt ? { changedAt: item.changedAt.toISOString() } : {}),
@@ -88,6 +181,18 @@ export class NotificationsRepository {
     return (await this.notifyMany([event]))[0] ?? null;
   }
 
+  /** Resolve older pending invitations only when the persisted notice names one sender. */
+  async findTableInviter(recipientUserId: string, href: string, from: string) {
+    const actors = await this.db
+      .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
+      .distinct(
+        "actorUserId",
+        { kind: "table_invitation", recipientUserId, href, createdAt: { $gte: new Date(from) } },
+        this.opts,
+      );
+    return actors.length === 1 ? actors[0] : undefined;
+  }
+
   async notifyMany(events: NotificationEvent[]) {
     if (events.length === 0) return [];
     const userIds = [
@@ -103,7 +208,8 @@ export class NotificationsRepository {
       const recipient = usersById.get(event.recipientUserId);
       const actor = usersById.get(event.actorUserId);
       if (!recipient || !actor) return [];
-      const actorName = "resourceName" in event ? (actor.username ?? actor.name) : actor.name;
+      const actorName =
+        "resourceName" in event ? actor.username || publicUserName(actor, "BGO") : actor.name;
       const resourceName =
         "resourceName" in event
           ? event.resourceName
@@ -117,7 +223,19 @@ export class NotificationsRepository {
           recipientUserId: event.recipientUserId,
           actorUserId: event.actorUserId,
           kind: event.kind,
-          copy: { actorName, ...(resourceName === undefined ? {} : { resourceName }) },
+          copy: {
+            actorName,
+            ...(resourceName === undefined ? {} : { resourceName }),
+            ...("tableNumber" in event && event.tableNumber !== undefined
+              ? { tableNumber: event.tableNumber }
+              : {}),
+            ...("formatVersion" in event && event.formatVersion
+              ? { formatVersion: event.formatVersion }
+              : {}),
+            ...("banUntil" in event && event.banUntil ? { banUntil: event.banUntil } : {}),
+            ...("proposal" in event && event.proposal ? { proposal: event.proposal } : {}),
+            ...("details" in event && event.details ? { details: event.details } : {}),
+          },
           ...notificationCopy(event.kind, recipient.preferredLanguage, actorName, resourceName),
           ...("resourceHref" in event
             ? { href: event.resourceHref }
@@ -134,14 +252,38 @@ export class NotificationsRepository {
                 })),
               }
             : {}),
+          ...("groupAttentionType" in event && event.groupAttentionType
+            ? { groupAttentionType: event.groupAttentionType }
+            : {}),
+          ...("gameId" in event && event.gameId !== undefined ? { gameId: event.gameId } : {}),
           createdAt,
         } as Notification,
       ];
     });
     if (rows.length === 0) return [];
-    const result = await this.db
-      .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
-      .insertMany(rows, this.opts);
+    for (const row of rows) {
+      const recipient = usersById.get(row.recipientUserId);
+      if (recipient)
+        Object.assign(row, localizedNotificationText(row, recipient.preferredLanguage));
+    }
+    const collection = this.db.collection<Notification>(COLLECTIONS.NOTIFICATIONS);
+    const result = await collection.insertMany(rows, this.opts);
+    const invited = rows
+      .filter(({ kind }) => kind === "table_invitation")
+      .map(({ recipientUserId, href }) => ({
+        recipientUserId,
+        href: href.split("/tables/")[0],
+      }));
+    if (invited.length)
+      await collection.updateMany(
+        {
+          kind: "event_group_published",
+          readAt: { $exists: false },
+          $or: invited,
+        },
+        { $set: { readAt: createdAt } },
+        this.opts,
+      );
     const insertedIds = Object.values(result.insertedIds);
     this.createdIds?.push(...insertedIds);
     return insertedIds;
@@ -152,6 +294,7 @@ export class NotificationsRepository {
     limit: number,
     cursor?: string,
     locale?: "en" | "it",
+    kinds?: NotificationKindsVersion,
   ): Promise<NotificationListResponse> {
     const asOf = new Date().toISOString();
     let cursorFilter = {};
@@ -159,7 +302,10 @@ export class NotificationsRepository {
       const cursorId = new ObjectId(cursor);
       const cursorRow = await this.db
         .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
-        .findOne({ _id: cursorId, recipientUserId }, this.opts);
+        .findOne(
+          { $and: [{ _id: cursorId, recipientUserId }, notificationVisibilityFilter()] },
+          this.opts,
+        );
       if (!cursorRow) return { notifications: [], unreadCount: 0, nextCursor: null };
       cursorFilter = {
         $or: [
@@ -173,7 +319,11 @@ export class NotificationsRepository {
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
       .aggregate<Notification>(
         [
-          { $match: { recipientUserId, ...cursorFilter } },
+          {
+            $match: {
+              $and: [{ recipientUserId, ...cursorFilter }, notificationVisibilityFilter()],
+            },
+          },
           { $sort: { createdAt: -1, _id: -1 } },
           { $limit: limit + 1 },
           ...notificationSupersessionPipeline(asOf),
@@ -185,7 +335,14 @@ export class NotificationsRepository {
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
       .aggregate<{ count: number }>(
         [
-          { $match: { recipientUserId, readAt: { $exists: false } } },
+          {
+            $match: {
+              $and: [
+                { recipientUserId, readAt: { $exists: false } },
+                notificationVisibilityFilter(),
+              ],
+            },
+          },
           ...notificationSupersessionPipeline(asOf),
           { $match: { readAt: { $exists: false } } },
           { $count: "count" },
@@ -197,20 +354,30 @@ export class NotificationsRepository {
     const hasMore = rows.length > limit;
     const notifications = rows.slice(0, limit);
     return {
-      notifications: await this.withResponseProtection(notifications, locale),
+      notifications: await this.withResponseProtection(notifications, locale, kinds),
       unreadCount,
       nextCursor: hasMore ? (notifications.at(-1)?._id.toHexString() ?? null) : null,
     };
   }
 
-  private async withResponseProtection(rows: Notification[], locale?: "en" | "it") {
+  private async withResponseProtection(
+    rows: Notification[],
+    locale?: "en" | "it",
+    kinds?: NotificationKindsVersion,
+  ) {
     const result: NotificationDto[] = [];
-    for (const row of rows)
+    const images = kinds === "4" ? new NotificationImages(this.db, this.session) : undefined;
+    for (const row of rows) {
+      const image = await images?.read(row);
       result.push({
-        ...toDto(row, locale),
+        ...toDto(row, locale, kinds),
+        ...(image ? { image } : {}),
         requiresResponse:
-          !row.readAt && (await notificationRequiresResponse(this.db, row, this.session)),
+          !row.readAt &&
+          row.kind !== "table_invitation" &&
+          (await notificationRequiresResponse(this.db, row, this.session)),
       });
+    }
     return result;
   }
 
@@ -270,6 +437,7 @@ export class NotificationsRepository {
     itemIds: readonly string[],
     through: string,
     decision = false,
+    source?: { kind: NotificationKind; revision: number },
   ) {
     const cutoff = new Date(Math.min(Date.parse(through), Date.now()));
     let legacyRead = 0;
@@ -343,6 +511,8 @@ export class NotificationsRepository {
     });
     const result = await this.db.collection<Notification>(COLLECTIONS.NOTIFICATIONS).updateMany(
       {
+        $and: [notificationVisibilityFilter()],
+        ...(source ? { kind: source.kind } : {}),
         recipientUserId,
         ...(!decision
           ? {
@@ -366,6 +536,7 @@ export class NotificationsRepository {
               $elemMatch: {
                 $or: [{ id: { $in: [...itemIds] } }, { sectionId: { $in: [...itemIds] } }],
                 readAt: { $exists: false },
+                ...(source ? { revision: source.revision } : {}),
               },
             },
           },
@@ -393,6 +564,7 @@ export class NotificationsRepository {
                         {
                           $lte: [{ $ifNull: ["$$item.changedAt", "$createdAt"] }, cutoff],
                         },
+                        ...(source ? [{ $eq: ["$$item.revision", source.revision] }] : []),
                       ],
                     },
                     { $mergeObjects: ["$$item", { readAt: "$$NOW" }] },
@@ -436,8 +608,13 @@ export class NotificationsRepository {
     };
     const note = await this.db
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
-      .findOne(filter, this.opts);
-    if (!note || (await notificationRequiresResponse(this.db, note, this.session)))
+      .findOne({ $and: [filter, notificationVisibilityFilter()] }, this.opts);
+    if (
+      !note ||
+      (note.kind !== "group_invitation" &&
+        note.kind !== "table_invitation" &&
+        (await notificationRequiresResponse(this.db, note, this.session)))
+    )
       return { modifiedCount: 0 };
     return this.db
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
@@ -448,7 +625,10 @@ export class NotificationsRepository {
     let modifiedCount = 0;
     const cursor = this.db
       .collection<Notification>(COLLECTIONS.NOTIFICATIONS)
-      .find({ recipientUserId, readAt: { $exists: false } }, this.opts)
+      .find(
+        { $and: [{ recipientUserId, readAt: { $exists: false } }, notificationVisibilityFilter()] },
+        this.opts,
+      )
       .batchSize(100);
     for await (const note of cursor) {
       const result = await this.markRead(recipientUserId, note._id.toHexString());

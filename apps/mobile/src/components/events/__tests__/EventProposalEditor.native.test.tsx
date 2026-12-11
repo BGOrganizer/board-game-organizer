@@ -16,9 +16,11 @@ import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-lib
 import {
   type ComponentProps,
   createContext,
+  type EffectCallback,
   type ReactNode,
   type Ref,
   useContext,
+  useEffect,
   useImperativeHandle,
 } from "react";
 import { View } from "react-native";
@@ -60,13 +62,18 @@ vi.mock("@clerk/expo", () => ({
     getToken: boundary.getToken,
   }),
 }));
+const navigation = {
+  getState: () => ({ type: "stack" }),
+  setOptions: vi.fn(),
+};
 vi.mock("expo-router", () => ({
   useRouter: () => ({
     back: boundary.back,
     replace: boundary.replace,
     canGoBack: () => boundary.canGoBack,
   }),
-  useNavigation: () => ({ getState: () => ({ type: "stack" }) }),
+  useNavigation: () => navigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
   useLocalSearchParams: () => useContext(RouteParams),
   Stack: {
     Screen: ({

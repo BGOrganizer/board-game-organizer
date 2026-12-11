@@ -4,6 +4,7 @@ import {
   eventRecordKeys,
   notificationListKey,
   relationshipListKey,
+  useEventReminderPreference,
   useNotifications,
   useRecordTable,
 } from "@board-game-organizer/shared";
@@ -61,6 +62,92 @@ describe("useNotifications", () => {
         );
       }),
     );
+  });
+
+  it.each([
+    ["previous", ["4", "3"]],
+    ["legacy", ["4", "3", "2"]],
+  ] as const)(
+    "keeps the inbox available when the updated client reaches the %s API",
+    async (version, kinds) => {
+      const fetcher = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+      for (const _kind of kinds.slice(1)) {
+        fetcher.mockResolvedValueOnce(Response.json({ error: "Invalid query" }, { status: 400 }));
+      }
+      fetcher.mockResolvedValueOnce(
+        Response.json({ notifications: [item(version)], unreadCount: 1, nextCursor: null }),
+      );
+      vi.stubGlobal("fetch", fetcher);
+      const view = renderHook(() => useNotifications(options, 3), { wrapper: wrapper() });
+      await waitFor(() =>
+        expect(view.result.current.notifications.map(({ id }) => id)).toEqual([version]),
+      );
+      expect(
+        fetcher.mock.calls.map(([url]) => new URL(String(url)).searchParams.get("kinds")),
+      ).toEqual(kinds);
+      expect(options.getToken).toHaveBeenCalledTimes(kinds.length);
+    },
+  );
+
+  it("reports a non-JSON 400 without retrying the previous API format", async () => {
+    const fetcher = vi.fn(async () => new Response("Invalid request", { status: 400 }));
+    vi.stubGlobal("fetch", fetcher);
+    const view = renderHook(() => useNotifications(options, 3), { wrapper: wrapper() });
+    await waitFor(() => expect(view.result.current.list.error?.message).toBe("HTTP 400"));
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("reports an unsupported legacy inbox format once every compatible format is exhausted", async () => {
+    const fetcher = vi.fn(async (_url: RequestInfo | URL) =>
+      Response.json({ error: "Invalid query" }, { status: 400 }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const view = renderHook(() => useNotifications(options, 3), { wrapper: wrapper() });
+    await waitFor(() => expect(view.result.current.list.error?.message).toBe("HTTP 400"));
+    expect(
+      fetcher.mock.calls.map(([url]) => new URL(String(url)).searchParams.get("kinds")),
+    ).toEqual(["4", "3", "2"]);
+  });
+
+  it("loads and saves the owner's event reminder preference with fresh authorization", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+      Response.json({ eventReminders: init?.method === "GET" }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const view = renderHook(() => useEventReminderPreference(options), {
+      wrapper: wrapper(client),
+    });
+    await waitFor(() =>
+      expect(view.result.current.preference.data).toEqual({ eventReminders: true }),
+    );
+    options.getToken.mockResolvedValue("write-token");
+    await act(() => view.result.current.update.mutateAsync(false));
+    const endpoint =
+      "https://api.example.com/api/notifications/preferences?x-vercel-protection-bypass=bypass";
+    expect(fetcher).toHaveBeenNthCalledWith(
+      1,
+      endpoint,
+      expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({ Authorization: "Bearer fresh-token" }),
+      }),
+    );
+    expect(fetcher).toHaveBeenNthCalledWith(
+      2,
+      endpoint,
+      expect.objectContaining({
+        method: "PATCH",
+        body: '{"eventReminders":false}',
+        headers: expect.objectContaining({ Authorization: "Bearer write-token" }),
+      }),
+    );
+    expect(
+      client.getQueryData(["notification-preferences", options.apiUrl, options.userId]),
+    ).toEqual({ eventReminders: false });
+    expect(
+      client.getQueryData(["notification-preferences", options.apiUrl, "another_user"]),
+    ).toBeUndefined();
   });
 
   it("reveals retained inbox pages progressively without rescanning hidden notifications", async () => {
@@ -298,7 +385,7 @@ describe("useNotifications", () => {
     const { result } = renderHook(() => useNotifications(options, 1), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.notifications).toHaveLength(1));
     expect(fetch).toHaveBeenCalledWith(
-      "https://api.example.com/api/notifications?limit=1&navigation=history&x-vercel-protection-bypass=bypass",
+      "https://api.example.com/api/notifications?limit=1&kinds=4&navigation=history&x-vercel-protection-bypass=bypass",
       { headers: { Authorization: "Bearer fresh-token" }, signal: expect.any(AbortSignal) },
     );
     await act(() => result.current.list.fetchNextPage());
@@ -344,7 +431,7 @@ describe("useNotifications", () => {
       client.getQueryData(["notifications", options.apiUrl, options.userId, 3, "en"]),
     ).toMatchObject({ pages: [{ notifications: [{ title: "New friend request" }] }] });
     expect(vi.mocked(fetch).mock.calls.at(-1)).toEqual([
-      "https://api.example.com/api/notifications?limit=3&navigation=history&locale=it&x-vercel-protection-bypass=bypass",
+      "https://api.example.com/api/notifications?limit=3&kinds=4&navigation=history&locale=it&x-vercel-protection-bypass=bypass",
       { headers: { Authorization: "Bearer rotated" }, signal: expect.any(AbortSignal) },
     ]);
   });

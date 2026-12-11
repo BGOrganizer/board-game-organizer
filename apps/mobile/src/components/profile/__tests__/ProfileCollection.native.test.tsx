@@ -15,7 +15,13 @@ import {
   userEvent,
   waitFor,
 } from "@testing-library/react-native";
-import { type ComponentProps, createContext, useContext } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type EffectCallback,
+  useContext,
+  useEffect,
+} from "react";
 import { Text } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
@@ -150,6 +156,8 @@ function accessibilityList() {
   return matches[0];
 }
 async function toggle(key: string) {
+  if (!screen.queryByTestId(`list-filter-${key}`))
+    await fireEvent(screen.getByTestId("profile-collection-filter"), "focus");
   await userEvent.setup().press(screen.getByTestId(`list-filter-${key}`));
 }
 beforeEach(() => {
@@ -387,6 +395,7 @@ it("debounces a one-character collection filter and clears it without catalog di
 it("disables common games without a published viewer collection and performs no common read", async () => {
   await fixture({ subjectId: "other" });
   await screen.findByText("Collection game 1");
+  await fireEvent(screen.getByTestId("profile-collection-filter"), "focus");
   expect(screen.getByTestId("list-filter-common")).toBeDisabled();
   expect(
     screen.getByText("Synchronize your BGG collection to find games in common."),
@@ -526,3 +535,31 @@ it.each([
     // gesture behavior require device acceptance, not a simulated Yoga engine.
   },
 );
+
+const searchNavigation = { setOptions: vi.fn() };
+vi.mock("expo-router", () => ({
+  useNavigation: () => searchNavigation,
+  useFocusEffect: (effect: EffectCallback) => useEffect(effect, [effect]),
+}));
+
+it("restores the header and default filters while preserving ordering on Back", async () => {
+  await fixture();
+  await screen.findByText("Collection game 1");
+  const input = screen.getByTestId("profile-collection-filter");
+  expect(screen.queryByTestId("list-filter-expansions")).toBeNull();
+  await userEvent.setup().press(screen.getByTestId("list-sort-direction"));
+  await waitFor(() => expect(requests.at(-1)?.searchParams.get("direction")).toBe("desc"));
+  await fireEvent(input, "focus");
+  expect(searchNavigation.setOptions).toHaveBeenLastCalledWith({ headerShown: false });
+  await toggle("expansions");
+  await waitFor(() => expect(requests.at(-1)?.searchParams.get("types")).toBe("games"));
+  await fireEvent.changeText(input, "Strategy");
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(searchNavigation.setOptions).toHaveBeenLastCalledWith({ headerShown: true });
+  expect(screen.getByTestId("profile-collection-filter")).toBe(input);
+  expect(input).toHaveDisplayValue("");
+  expect(screen.queryByTestId("list-filter-expansions")).toBeNull();
+  expect(screen.getByTestId("list-sort-direction")).toBeOnTheScreen();
+  await fireEvent(input, "focus");
+  expect(screen.getByTestId("list-filter-expansions")).toBeSelected();
+});

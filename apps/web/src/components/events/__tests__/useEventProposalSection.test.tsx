@@ -73,6 +73,28 @@ it.each(["location", "game"] as const)(
   },
 );
 
+it.each(["CONFIRMED", "TERMINATED"] as const)(
+  "hides proposal categories when the event or its table is %s",
+  (status) => {
+    const view = renderHook(
+      ({ closed }) => ({
+        date: useEventProposalSection(options, closed, "date"),
+        location: useEventProposalSection(options, closed, "location"),
+        game: useEventProposalSection(options, closed, "game", table),
+        tableGame: useEventProposalSection(options, event, "game", {
+          ...table,
+          eventStatus: status,
+        }),
+      }),
+      { initialProps: { closed: { ...event, status } } },
+    );
+    for (const section of Object.values(view.result.current)) {
+      expect(section.visible).toBe(false);
+      expect(section.canPropose).toBe(false);
+    }
+  },
+);
+
 it("rejects disabled submission permissions, invalid input, duplicate sends and detached callbacks", () => {
   const participant = {
     ...event,

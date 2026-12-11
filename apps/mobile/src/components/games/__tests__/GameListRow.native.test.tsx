@@ -2,7 +2,7 @@ import type { BggSearchItem } from "@board-game-organizer/schemas";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { type NativeMethods, Text } from "react-native";
+import { type NativeMethods, StyleSheet, Text } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { InputScrollView } from "@/components/common/ui/InputScrollView";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
@@ -128,12 +128,20 @@ it("preserves row identity and metadata when the cover fails, and separates disc
       name={name}
       imageUrl={artwork}
       onPress={open}
+      coverAccessory={<Text testID="cover-indicator">New game</Text>}
       metadata={<Text>Owned by Pat</Text>}
     />,
     { wrapper: Providers },
   );
   const navigable = screen.getByRole("button", { name });
   expect(screen.getByText("Owned by Pat")).toBeVisible();
+  expect(
+    StyleSheet.flatten(screen.getByTestId("cover-indicator").parent?.props.style),
+  ).toMatchObject({
+    position: "absolute",
+    top: 0,
+    right: 0,
+  });
   const image = navigable.queryAll((node) => typeof node.props.onError === "function");
   expect(image).toHaveLength(1);
   await fireEvent(image[0], "error", { nativeEvent: { error: "Image unavailable" } });

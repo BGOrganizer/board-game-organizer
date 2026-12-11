@@ -4,10 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, vi } from "vitest";
-import { EventPlayerRatingPopover } from "@/components/events/EventPlayerRatingPopover";
+import { EventCardStatusPopover } from "@/components/events/EventCardStatusPopover";
 import { EventProposalSection } from "@/components/events/EventProposalSection";
-import { EventSchedulePopover } from "@/components/events/EventSchedulePopover";
 import { EventTableInvitationActions } from "@/components/events/EventTableInvitationActions";
+import { EventTableResultRow } from "@/components/events/EventTableResultRow";
 import { EventTableSchedulePopover } from "@/components/events/EventTableSchedulePopover";
 import { EventWizardSummary } from "@/components/events/EventWizardSummary";
 import { enterDateTime, readDateTime } from "@/test-fixtures/dateTime";
@@ -154,24 +154,26 @@ const confirmedTable = {
 measureWebFeature(
   "Schedule popovers: present the confirmed event and table venue accurately",
   <>
-    <EventSchedulePopover
+    <EventCardStatusPopover
       event={{
         ...plannedEvent,
         status: "CONFIRMED",
+        cardSummary: { ready: true, tables: [] },
         confirmed: {
           dateId: plannedEvent.dates[0].id,
           locationId: plannedEvent.locations[0].id,
           at: plannedEvent.updatedAt,
         },
       }}
-      kind="locations"
+      roles={[]}
     />
     <EventTableSchedulePopover table={confirmedTable} kind="locations" />
   </>,
   async () => {
-    const event = screen.getByRole("button", { name: `Locations: ${plannedEvent.name}` });
+    const event = screen.getByRole("button", { name: "Confirmed" });
     fireEvent.click(event);
     let dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Date and time:")).toBeVisible();
     expect(within(dialog).getByText(plannedEvent.locations[0].address)).toBeVisible();
     fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -198,17 +200,33 @@ const result = {
   groupRatingChanges: [{ userId: "owner", score: 490, delta: -10, provisional: false }],
 };
 
+// Keep the scenario name for comparison across the Results UI change.
 measureWebFeature(
   "EventPlayerRatingPopover: open historical scope without exposing the other rating",
-  <EventPlayerRatingPopover table={result} userId="owner" name="@owner" />,
+  <ol>
+    <EventTableResultRow
+      table={{ ...result, sharedResultsOnly: true }}
+      player={{
+        userId: "owner",
+        key: "owner",
+        name: "Owner",
+        email: null,
+        avatarUrl: null,
+        profileLoaded: true,
+        rank: 1,
+        score: "8",
+      }}
+      name="@owner"
+    />
+  </ol>,
   async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Global ranking: @owner" }));
-    const global = within(await screen.findByRole("dialog", { name: "Global ranking: @owner" }));
-    expect(global.getByText("Rating before")).toBeVisible();
-    expect(global.getByText("520")).toBeVisible();
-    expect(global.getByText("+20")).toBeVisible();
-    expect(global.queryByText("490")).toBeNull();
-    expect(global.getByRole("img", { name: "Provisional rating" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Rating details.*@owner/ }));
+    const panel = within(await screen.findByRole("group", { name: /Rating details.*@owner/ }));
+    expect(panel.getByText("Rating before:")).toBeVisible();
+    expect(panel.getByText("520")).toBeVisible();
+    expect(panel.getByText("+20")).toBeVisible();
+    expect(panel.queryByText("490")).toBeNull();
+    expect(panel.getByRole("img", { name: "Provisional rating" })).toBeVisible();
   },
 );
 

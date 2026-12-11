@@ -6,15 +6,16 @@ import {
   useGroupRecords,
   useListSearch,
 } from "@board-game-organizer/shared";
-import { Button, ListBox, Select, Skeleton } from "@heroui/react";
+import { Button, Label, ListBox, Select, Skeleton } from "@heroui/react";
 import { Collection, ListLayout, Virtualizer } from "@heroui/react/rac";
 import { useLingui } from "@lingui/react/macro";
 import { CircleOff } from "lucide-react";
-import { useState } from "react";
-import { SearchHelpLabel } from "@/components/common/ui/SearchHelpLabel";
+import { useRef, useState } from "react";
+import { HeaderBackButton } from "@/components/common/layout/HeaderBackButton";
 import { SearchInput } from "@/components/common/ui/SearchInput";
 import { GroupArtwork } from "@/components/groups/GroupArtwork";
 import { useCommunityApi } from "@/lib/useCommunityApi";
+import { usePickerSearchDock } from "@/lib/usePickerSearchDock";
 
 export function EventGroupSelect({
   groupId,
@@ -33,6 +34,16 @@ export function EventGroupSelect({
     options = useCommunityApi();
   const [open, setOpen] = useState(false);
   const search = useListSearch<never>([]);
+  const list = useRef<HTMLDivElement>(null);
+  const dock = usePickerSearchDock();
+  const restoreSearch = () => {
+    dock.reset();
+    search.reset();
+  };
+  const backFromSearch = () => {
+    list.current?.focus();
+    restoreSearch();
+  };
   const groups = useGroupRecords(
     { ...options, enabled: options.enabled !== false && !locked },
     "mine",
@@ -53,7 +64,7 @@ export function EventGroupSelect({
       isOpen={open}
       onOpenChange={(value) => {
         setOpen(value);
-        if (!value) search.setQuery("");
+        if (!value) restoreSearch();
       }}
       onChange={(value) => {
         if (locked || busy || value === null) return;
@@ -70,76 +81,91 @@ export function EventGroupSelect({
         </Select.Value>
         <Select.Indicator />
       </Select.Trigger>
-      <Select.Popover data-input-scope data-input-overlay className="overflow-y-auto">
-        <SearchInput
-          value={search.query}
-          onChange={search.setQuery}
-          placeholder={t`Search groups`}
-          label={
-            <SearchHelpLabel
-              label={t`Search groups`}
-              help={t`Type at least 4 characters to search`}
-            />
-          }
-        />
-        <Virtualizer layout={ListLayout} shouldObserveItemSize>
-          <ListBox
-            data-input-results
-            aria-label={t`Groups`}
-            className="h-[var(--input-results-height,12rem)] max-h-48 min-w-0 max-w-full overflow-y-auto p-0"
-            onScroll={({ currentTarget }) => {
-              if (
-                currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight <
-                  160 &&
-                groups.hasNextPage &&
-                !groups.isFetchingNextPage &&
-                !groups.isFetchNextPageError
-              )
-                void loadMore();
-            }}
-          >
-            <ListBox.Item id="none" textValue={t`No group`}>
-              <CircleOff aria-hidden className="size-5" />
-              <span>{t`No group`}</span>
-              <ListBox.ItemIndicator />
-            </ListBox.Item>
-            <Collection items={rows}>
-              {(row) => (
-                <ListBox.Item id={row.id} textValue={row.name} isDisabled={!row.canInvite}>
-                  <GroupArtwork group={row} size={40} status="none" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{row.name}</span>
-                    <span className="text-xs text-muted">
-                      {row.type === "PUBLIC" ? t`Public` : t`Private`}
+      <Select.Popover
+        data-input-scope
+        data-input-overlay
+        data-event-group-search-docked={dock.active || undefined}
+        className="flex w-(--trigger-width) max-w-[calc(100vw-2rem)] flex-col overflow-hidden"
+        style={dock.style}
+      >
+        <div
+          className="flex min-h-0 flex-col overflow-hidden"
+          onFocusCapture={dock.onFocus}
+          onBlurCapture={dock.onBlur}
+        >
+          <div className="flex items-center gap-1">
+            {dock.active ? <HeaderBackButton onPress={backFromSearch} /> : null}
+            <div className="min-w-0 flex-1">
+              <SearchInput
+                value={search.query}
+                onChange={search.setQuery}
+                placeholder={t`Search groups`}
+                label={<Label className="sr-only">{t`Search groups`}</Label>}
+              />
+            </div>
+          </div>
+          <Virtualizer layout={ListLayout} shouldObserveItemSize>
+            <ListBox
+              ref={list}
+              data-input-results
+              aria-label={t`Groups`}
+              className="h-[var(--input-results-height,12rem)] max-h-48 min-w-0 max-w-full overflow-y-auto p-0"
+              onScroll={({ currentTarget }) => {
+                if (
+                  currentTarget.scrollHeight -
+                    currentTarget.scrollTop -
+                    currentTarget.clientHeight <
+                    160 &&
+                  groups.hasNextPage &&
+                  !groups.isFetchingNextPage &&
+                  !groups.isFetchNextPageError
+                )
+                  void loadMore();
+              }}
+            >
+              <ListBox.Item id="none" textValue={t`No group`}>
+                <CircleOff aria-hidden className="size-5" />
+                <span>{t`No group`}</span>
+                <ListBox.ItemIndicator />
+              </ListBox.Item>
+              <Collection items={rows}>
+                {(row) => (
+                  <ListBox.Item id={row.id} textValue={row.name} isDisabled={!row.canInvite}>
+                    <GroupArtwork group={row} size={40} status="none" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{row.name}</span>
+                      <span className="text-xs text-muted">
+                        {row.type === "PUBLIC" ? t`Public` : t`Private`}
+                      </span>
                     </span>
-                  </span>
-                  <ListBox.ItemIndicator />
-                </ListBox.Item>
-              )}
-            </Collection>
-          </ListBox>
-        </Virtualizer>
-        {groups.isPending || groups.isFetchingNextPage ? (
-          <Skeleton className="h-16 w-full rounded-xl" />
-        ) : null}
-        {groups.isError ? (
-          <div role="alert">
-            <p className="text-danger">{t`Could not load groups`}</p>
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                )}
+              </Collection>
+            </ListBox>
+          </Virtualizer>
+          {groups.isPending || groups.isFetchingNextPage ? (
+            <Skeleton className="h-16 w-full rounded-xl" />
+          ) : null}
+          {groups.isError ? (
+            <div role="alert">
+              <p className="text-danger">{t`Could not load groups`}</p>
+              <Button
+                variant="outline"
+                onPress={() => void (groups.isFetchNextPageError ? loadMore() : groups.refetch())}
+              >{t`Try again`}</Button>
+            </div>
+          ) : !groups.isPending && !rows.length ? (
+            <p className="text-sm text-muted">{t`No groups found`}</p>
+          ) : null}
+          {groups.hasNextPage ? (
             <Button
               variant="outline"
-              onPress={() => void (groups.isFetchNextPageError ? loadMore() : groups.refetch())}
-            >{t`Try again`}</Button>
-          </div>
-        ) : !groups.isPending && !rows.length ? (
-          <p className="text-sm text-muted">{t`No groups found`}</p>
-        ) : null}
-        {groups.hasNextPage ? (
-          <Button
-            variant="outline"
-            isDisabled={groups.isFetchingNextPage}
-            onPress={() => void loadMore()}
-          >{t`Load more groups`}</Button>
-        ) : null}
+              isDisabled={groups.isFetchingNextPage}
+              onPress={() => void loadMore()}
+            >{t`Load more groups`}</Button>
+          ) : null}
+        </div>
       </Select.Popover>
     </Select>
   );

@@ -56,10 +56,15 @@ it("retains the real accepted member's passive canonical marker with no timed/re
     (node) => ts.isJsxAttribute(node) && node.name.getText(file) === "titleAccessory",
   )[0] as ts.JsxAttribute;
   const expression = (title.initializer as ts.JsxExpression).expression as ts.ConditionalExpression;
-  for (const status of ["ACCEPTED", "PENDING", "DECLINED"])
+  for (const [status, kind] of [
+    ["ACCEPTED", "REQUEST"],
+    ["PENDING", "REQUEST"],
+    ["PENDING", "INVITATION"],
+    ["DECLINED", "REQUEST"],
+  ])
     expect(
-      evaluate(expression.condition.getText(file), { person: { membership: { status } } }),
-    ).toBe(status === "ACCEPTED");
+      evaluate(expression.condition.getText(file), { person: { membership: { status, kind } } }),
+    ).toBe(status === "ACCEPTED" || (status === "PENDING" && kind === "REQUEST"));
 });
 it("does not acknowledge on elapsed visibility, app state, focus or scrolling and preserves bounded rendering", () => {
   expect(source).not.toMatch(

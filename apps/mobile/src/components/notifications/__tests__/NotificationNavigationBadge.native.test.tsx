@@ -1,5 +1,9 @@
 import type { NotificationAttentionSummary } from "@board-game-organizer/schemas";
-import { notificationListKey } from "@board-game-organizer/shared";
+import {
+  emptyAttentionSummary,
+  notificationAttentionQuery,
+  notificationListKey,
+} from "@board-game-organizer/shared";
 import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { expect, it } from "vitest";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
@@ -40,5 +44,38 @@ it("follows the active language and displays only the current section's cached a
   expect(screen.getByLabelText("Da verificare")).toBeVisible();
   await act(() => seed("it", { ...zero, groups: 2 }));
   await waitFor(() => expect(screen.queryByLabelText("Da verificare")).toBeNull());
+  expect(listFixture.reads).toEqual([]);
+});
+
+it("uses the complete read-only moderation source independently of ordinary Group counts", async () => {
+  const target = { kind: "moderation" as const, id: "groups" };
+  const key = notificationAttentionQuery({ ...listOptions(), getToken: async () => "token" }, [
+    target,
+  ]).queryKey;
+  const snapshot = (count: number) => ({
+    asOf: "2030-01-01T00:00:00.000Z",
+    unreadCount: count,
+    summary: emptyAttentionSummary(),
+    targets: [
+      {
+        target,
+        count,
+        direct: count,
+        events: 0,
+        sections: { connections: 0, requests: 0, search: 0 },
+      },
+    ],
+  });
+  listFixture.client?.setQueryData(key, snapshot(1));
+  await render(
+    <MainListFixture>
+      <NativeTestProviders>
+        <NotificationNavigationBadge section="moderation" />
+      </NativeTestProviders>
+    </MainListFixture>,
+  );
+  expect(screen.getByLabelText("Needs attention")).toBeVisible();
+  await act(() => listFixture.client?.setQueryData(key, snapshot(0)));
+  await waitFor(() => expect(screen.queryByLabelText("Needs attention")).toBeNull());
   expect(listFixture.reads).toEqual([]);
 });

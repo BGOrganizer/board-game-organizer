@@ -59,6 +59,9 @@ let nextStatus: number;
 let writeStatus: number;
 let pendingRead: Promise<Response> | undefined;
 let pendingWrite: Promise<Response> | undefined;
+let remindersEnabled: boolean | undefined;
+let updateReminders: Promise<Response> | undefined;
+const reminderUpdates: boolean[] = [];
 const reads: URL[] = [];
 const writes: { method: string; path: string }[] = [];
 function list(url: URL, actor: string): NotificationListResponse {
@@ -80,7 +83,8 @@ beforeEach(() => {
   nextCursor = null;
   readStatus = nextStatus = writeStatus = 200;
   pendingRead = pendingWrite = undefined;
-  reads.length = writes.length = 0;
+  remindersEnabled = updateReminders = undefined;
+  reminderUpdates.length = reads.length = writes.length = 0;
   visibility = installBrowserIntersections();
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
@@ -95,6 +99,18 @@ beforeEach(() => {
       expect(authorization).toMatch(/^Bearer token-for-(owner|replacement)$/);
       const actor = authorization?.slice("Bearer token-for-".length) ?? "";
       const method = init?.method ?? "GET";
+      if (url.pathname === "/api/notifications/preferences") {
+        if (method === "GET" && remindersEnabled !== undefined)
+          return Response.json({ eventReminders: remindersEnabled });
+        if (method === "PATCH") {
+          const { eventReminders } = JSON.parse(String(init?.body)) as { eventReminders: boolean };
+          reminderUpdates.push(eventReminders);
+          if (updateReminders) return updateReminders;
+          remindersEnabled = eventReminders;
+          return Response.json({ eventReminders });
+        }
+        return new Response(null, { status: 404 });
+      }
       if (method === "GET" && url.pathname === "/api/notifications") {
         reads.push(url);
         if (pendingRead) return pendingRead;
@@ -154,6 +170,47 @@ function article(title: string) {
   return row;
 }
 
+it("keeps the saved reminder preference after failure and reflects a successful retry", async () => {
+  remindersEnabled = true;
+  let finish: (response: Response) => void = () => {
+    throw new Error("Expected a pending reminder change");
+  };
+  updateReminders = new Promise((resolve) => {
+    finish = resolve;
+  });
+  mount();
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Event reminders" }));
+  const toggle = await screen.findByRole("switch", { name: "Event reminders" });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toBeDisabled());
+  expect(reminderUpdates).toEqual([false]);
+  await act(() => finish(Response.json({ error: "Unavailable" }, { status: 503 })));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not update event reminders");
+  expect(toggle).toBeChecked();
+  expect(toggle).toBeEnabled();
+  updateReminders = undefined;
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).not.toBeChecked());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(reminderUpdates).toEqual([false, false]);
+});
+
+it("keeps the inbox available when reminder settings fail to load and can be reopened", async () => {
+  mount();
+  const settings = screen.getByRole("button", { name: "Event reminders" });
+  fireEvent.click(settings);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByText(first.title)).toBeVisible();
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+  remindersEnabled = false;
+  fireEvent.click(retry);
+  expect(await screen.findByRole("switch", { name: "Event reminders" })).not.toBeChecked();
+  fireEvent.click(settings);
+  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+});
+
 it("distinguishes a pending inbox from empty, exposes the real read error and retries explicitly", async () => {
   let finish: (response: Response) => void = () => {
     throw new Error("Expected pending inbox read");
@@ -206,13 +263,18 @@ it("loads from the actual intersection observer, keeps rows during a pending pag
   expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
 });
 
-it("marks ordinary navigation read but keeps invitation navigation separate from explicit consent", async () => {
+it("links to the correct social and Group tabs while acknowledging only explicit requests", async () => {
   notes = [first, invitation];
   mount();
   await screen.findByText(first.title);
-  fireEvent.click(within(article(invitation.title)).getByRole("link"));
+  const group = within(article(invitation.title)).getByRole("link");
+  const contact = within(article(first.title)).getByRole("link");
+  expect(group).toHaveAttribute("href", `${invitation.href}?tab=info`);
+  expect(contact).toHaveAttribute("href", "/contacts?tab=connections");
+  fireEvent.click(group);
+  fireEvent.click(contact);
   expect(writes).toEqual([]);
-  fireEvent.click(within(article(first.title)).getByRole("link"));
+  fireEvent.click(within(article(first.title)).getByRole("button", { name: "Mark as read" }));
   await waitFor(() =>
     expect(writes).toEqual([{ method: "PATCH", path: `/api/notifications/${first.id}` }]),
   );

@@ -92,7 +92,11 @@ export function GroupMembers({
     <NotificationAttentionScope
       options={options}
       targets={(denied ? [] : list.items)
-        .filter((person) => person.membership?.status === "ACCEPTED")
+        .filter(
+          (person) =>
+            person.membership?.status === "ACCEPTED" ||
+            (person.membership?.status === "PENDING" && person.membership.kind === "REQUEST"),
+        )
         .map((person) => ({
           kind: "item" as const,
           id: notificationItemId(group.id, "member", person.userId),
@@ -165,7 +169,9 @@ export function GroupMembers({
               name={name(person)}
               avatarUrl={person.avatarUrl}
               titleAccessory={
-                person.membership?.status === "ACCEPTED" ? (
+                person.membership?.status === "ACCEPTED" ||
+                (person.membership?.status === "PENDING" &&
+                  person.membership.kind === "REQUEST") ? (
                   <NotificationItem
                     itemId={notificationItemId(group.id, "member", person.userId)}
                   />

@@ -39,7 +39,15 @@ import { EventOverview } from "./EventOverview";
 import { EventParticipants } from "./EventParticipants";
 import { EventProposalSection } from "./EventProposalSection";
 import { EventTables } from "./EventTables";
-export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup?: string }) {
+export function EventDetail({
+  eventId,
+  fromGroup,
+  initialTab = "details",
+}: {
+  eventId: string;
+  fromGroup?: string;
+  initialTab?: "details" | "tables";
+}) {
   const { t, i18n } = useLingui(),
     o = useCommunityApi(),
     q = useEventRecord(o, eventId),
@@ -49,7 +57,8 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
     [error, setError] = useState(false),
     event = communityAccessDenied(q.error) ? undefined : q.data;
   const { getTableTitle, numberedTableTitle } = useTableTitle();
-  const [requestedTab, setTab] = useState("details");
+  const [requestedTab, setTab] = useState<string>(initialTab);
+  const [tableSearchActive, setTableSearchActive] = useState(false);
   const transitionVersion = useRef<number | null>(null);
   const tab =
     (event?.sharedResultsOnly || event?.personalAccessOnly) && requestedTab === "participants"
@@ -136,10 +145,10 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
           : [
               { kind: "event", id: event.id },
               ...eventItemTargets(event),
-              ...(communityAccessDenied(tables.error) ? [] : tables.items).map((row) => ({
-                kind: "table" as const,
-                id: row.id,
-              })),
+              ...(communityAccessDenied(tables.error) ? [] : tables.items).flatMap((row) => [
+                { kind: "table" as const, id: row.id },
+                { kind: "item" as const, id: notificationItemId(event.id, "table", row.id) },
+              ]),
             ]
       }
     >
@@ -147,58 +156,61 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
         className="mx-auto max-w-4xl space-y-4"
         style={hasFloatingActions ? floatingActionContentStyle : undefined}
       >
-        <HeaderActions back={back}>
-          {!event.readOnly && canManageEvent(event, o.userId) && event.status === "PLANNING" ? (
-            <div className="flex items-center gap-1">
-              {confirmationBlocked ? (
-                <HelpPopover
-                  label={t`Confirm event`}
-                  title={t`Confirm event`}
-                  icon={Check}
-                  triggerVariant="primary"
-                  triggerClassName="opacity-60"
-                >
-                  <div className="space-y-2">
-                    <p>{confirmationHint}</p>
-                    {event.agreement?.reasons.map((reason) => {
-                      const table = tables.items.find((row) => row.id === reason.tableId);
-                      return (
-                        <p key={reason.tableId}>
-                          {table ? getTableTitle(table) : numberedTableTitle()}:{" "}
-                          {reason.code === "PENDING_RESERVATIONS"
-                            ? t`Pending invitations still reserve places.`
-                            : reason.code === "GAME_DISAGREEMENT"
-                              ? t`Seated players agree on date and location but not game. Change votes or edit the games; waiting players cannot replace them for this reason.`
-                              : t`No compatible accepted players for this table.`}
-                        </p>
-                      );
-                    })}
-                  </div>
-                </HelpPopover>
-              ) : (
-                <Button
-                  {...headerButtonProps}
-                  variant="primary"
-                  aria-label={t`Confirm event`}
-                  onPress={() => {
-                    setError(false);
-                    transitionVersion.current = event.version;
-                    setConfirm("confirm");
-                  }}
-                >
-                  <Check className={HEADER_ICON_CLASS} aria-hidden />
-                </Button>
-              )}
-              <EventDeleteAction event={event} disabled={q.isPlaceholderData} />
-            </div>
-          ) : null}
-          {!event.readOnly && canManageEvent(event, o.userId) && event.status === "CONFIRMED" ? (
-            <EventFinalizeAction event={event} disabled={q.isPlaceholderData} />
-          ) : null}
-        </HeaderActions>
+        {!tableSearchActive ? (
+          <HeaderActions back={back}>
+            {!event.readOnly && canManageEvent(event, o.userId) && event.status === "PLANNING" ? (
+              <div className="flex items-center gap-1">
+                {confirmationBlocked ? (
+                  <HelpPopover
+                    label={t`Confirm event`}
+                    title={t`Confirm event`}
+                    icon={Check}
+                    triggerVariant="primary"
+                    triggerClassName="opacity-60"
+                  >
+                    <div className="space-y-2">
+                      <p>{confirmationHint}</p>
+                      {event.agreement?.reasons.map((reason) => {
+                        const table = tables.items.find((row) => row.id === reason.tableId);
+                        return (
+                          <p key={reason.tableId}>
+                            {table ? getTableTitle(table) : numberedTableTitle()}:{" "}
+                            {reason.code === "PENDING_RESERVATIONS"
+                              ? t`Pending invitations still reserve places.`
+                              : reason.code === "GAME_DISAGREEMENT"
+                                ? t`Seated players agree on date and location but not game. Change votes or edit the games; waiting players cannot replace them for this reason.`
+                                : t`No compatible accepted players for this table.`}
+                          </p>
+                        );
+                      })}
+                    </div>
+                  </HelpPopover>
+                ) : (
+                  <Button
+                    {...headerButtonProps}
+                    variant="primary"
+                    aria-label={t`Confirm event`}
+                    onPress={() => {
+                      setError(false);
+                      transitionVersion.current = event.version;
+                      setConfirm("confirm");
+                    }}
+                  >
+                    <Check className={HEADER_ICON_CLASS} aria-hidden />
+                  </Button>
+                )}
+                <EventDeleteAction event={event} disabled={q.isPlaceholderData} />
+              </div>
+            ) : null}
+            {!event.readOnly && canManageEvent(event, o.userId) && event.status === "CONFIRMED" ? (
+              <EventFinalizeAction event={event} disabled={q.isPlaceholderData} />
+            ) : null}
+          </HeaderActions>
+        ) : null}
         <EventDetailView
           event={event}
           selectedKey={tab}
+          tableSearchActive={tableSearchActive}
           onSelectionChange={setTab}
           titleAction={
             !event.readOnly && !event.personalAccessOnly && !event.sharedResultsOnly ? (
@@ -254,10 +266,13 @@ export function EventDetail({ eventId, fromGroup }: { eventId: string; fromGroup
             )
           }
           tables={
-            <>
-              <NotificationItem itemId={notificationItemId(event.id, "tables")} />
-              <EventTables query={tables} />
-            </>
+            <EventTables
+              query={tables}
+              onSearchActiveChange={setTableSearchActive}
+              header={
+                <NotificationItem itemId={notificationItemId(event.id, "tables")} showDot={false} />
+              }
+            />
           }
         />
         {canManageEvent(event, o.userId) && event.status === "CONFIRMED" && event.canReplan ? (

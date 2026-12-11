@@ -106,6 +106,9 @@ const it = locale === "it",
     pending: it ? "In attesa" : "Pending",
     action: input.mode === "accept" ? (it ? "Accetta" : "Accept") : it ? "Rifiuta" : "Reject",
     reviewAction: it ? "Valuta proposta" : "Review proposal",
+    unread: it ? "Novità non lette" : "Unread updates",
+    updates: it ? "Aggiornamenti" : "New changes",
+    newGameNotice: it ? "Nuovo gioco proposto" : "New game proposed",
     result:
       input.mode === "accept" ? (it ? "Accettato" : "Accepted") : it ? "Rifiutata" : "Rejected",
   };
@@ -325,7 +328,15 @@ test("real private proposal or current-manager decision; cancel writes nothing",
       await expect(page.getByRole("button", { name: labels.send, exact: true })).toHaveCount(0);
     };
     await openPicker();
-    await page.getByRole("button", { name: labels.back, exact: true }).click();
+    const search = page.getByPlaceholder(labels.search, { exact: true });
+    const sort = page.getByRole("button", { name: it ? "Ordina per Nome" : "Sort by Name" });
+    const back = page.getByRole("button", { name: labels.back, exact: true });
+    await expect(sort).toBeVisible();
+    await back.click();
+    await expect(search).toBeEmpty();
+    await expect(sort).toBeVisible();
+    await back.click();
+    await expect(search).toHaveCount(0);
     expect(writes).toEqual([]);
     expect((await read<EventProposalsResponse>(page, base + "&mode=mine&limit=5")).items).toEqual(
       [],
@@ -399,6 +410,18 @@ test("real private proposal or current-manager decision; cancel writes nothing",
       exact: true,
     });
     await expect(action).toBeVisible();
+    const pendingRow = region.getByTestId(`event-proposal-${target.id}`);
+    const marker = pendingRow.getByRole("img", { name: labels.unread, exact: true });
+    await expect(marker).toBeVisible();
+    await page.getByRole("button", { name: labels.updates, exact: true }).click();
+    const bell = page.getByRole("dialog", { name: labels.updates, exact: true });
+    await expect(bell.getByText(labels.newGameNotice, { exact: true })).toBeVisible();
+    await expect(marker).toHaveCount(1);
+    await bell.getByTestId("notification-changes-read").click();
+    await expect(bell.getByText(labels.newGameNotice, { exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(marker).toHaveCount(0);
+    await expect(action).toBeEnabled();
     await expect(action).toHaveClass(/button--primary/);
     await expect(action).toHaveClass(/button--sm/);
     await expect(action).toHaveClass(/rounded-full/);

@@ -65,7 +65,10 @@ These logs do not relax any consent, membership, transaction, duplicate or overl
 ## Event deadlines
 
 The API enforces registration cutoffs on each relevant request. Event confirmation requires an
-explicit manager action. `/api/inngest` verifies provider requests and registers no domain functions.
+explicit manager action. `/api/inngest` verifies provider requests and registers the opted-in
+confirmed Event reminder job. It uses the current deployment's Inngest environment and MongoDB
+database. Verify the canonical API registration and scheduler before verifying reminder delivery.
+The legacy automatic booking and confirmation workers remain retired.
 
 ## Infisical and deployment isolation
 
@@ -181,10 +184,12 @@ reviews, unrelated protections and rollback evidence; use the procedure below.
 
 ### CI script ownership and cleanup safety
 
-Deploy composites own their minimal tool setup; native builds own dependency installation unless
-APK cache inspection has already installed the same checkout. EAS publication also installs locked
-workspace dependencies to resolve Expo config plugins; notification-only helpers need just tooling. Unit/integration/build jobs keep
-their locked workspace installation and the two publication lanes remain independent.
+Deploy composites own their minimal tool setup. Native builds install dependencies unless APK cache
+inspection has already installed the same checkout. APK builds prepare Android CMake before Gradle
+starts and retry transient Android SDK download failures. EAS publication installs locked workspace
+dependencies to resolve Expo config plugins. Notification-only helpers need just tooling.
+Unit, integration and build jobs keep their locked workspace installation. The two publication
+lanes remain independent.
 
 Per-run cleanup deletes explicit provisioned IDs and/or the exact run/attempt username namespace;
 it never falls through to an age sweep. The scheduled sweep requires a development Clerk key,
@@ -264,9 +269,10 @@ Run the regression suite with `node --test .github/scripts/__tests__/*.test.mjs`
 
 Mobile change detection compares against the last successful PR workflow run on the branch, not the
 PR base. Mobile code, related workspace packages, compiled localization and changes to the mobile
-lockfile dependency graph trigger APK rebuilds. Web/API-only, Maestro-only, unit-test-only and
-unrelated lockfile changes do not. Compare each reusable artifact's own source commit with the PR
-head, and verify its checksum/size and matching API/environment inputs before reuse.
+lockfile dependency graph trigger APK rebuilds. Changes limited to Web, API, Maestro, Reassure,
+unit tests or unrelated lockfile entries remain eligible for APK reuse. Compare each reusable
+artifact's own source commit with the PR head, and verify its checksum, size and matching
+API/environment inputs before reuse.
 The distributed Development workflow reuses a fresh-build artifact from the same trusted PR.
 It compares the original build merge tree with the current merge, including base-branch changes,
 and checks the original producer head, APK checksum, API URL, channel and configuration digest.

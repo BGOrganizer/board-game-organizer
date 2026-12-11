@@ -64,12 +64,17 @@ it("retains the real accepted member's passive canonical marker with no timed/re
     (node) => ts.isJsxAttribute(node) && node.name.getText(file) === "titleAccessory",
   )[0] as ts.JsxAttribute;
   const expression = (title.initializer as ts.JsxExpression).expression as ts.ConditionalExpression;
-  for (const status of ["ACCEPTED", "PENDING", "DECLINED"])
+  for (const [status, kind] of [
+    ["ACCEPTED", "REQUEST"],
+    ["PENDING", "REQUEST"],
+    ["PENDING", "INVITATION"],
+    ["DECLINED", "REQUEST"],
+  ])
     expect(
       evaluate(expression.condition.getText(file), {
-        person: { membership: { status } },
+        person: { membership: { status, kind } },
       }),
-    ).toBe(status === "ACCEPTED");
+    ).toBe(status === "ACCEPTED" || (status === "PENDING" && kind === "REQUEST"));
 });
 it("does not acknowledge on elapsed visibility, app state, focus or scrolling and preserves bounded rendering", () => {
   expect(source).not.toMatch(
@@ -104,12 +109,15 @@ it("keeps the card marker after its shrinkable title and precise markers outside
   expect(title.indexOf("{title}")).toBeLessThan(title.indexOf("<NotificationUnreadDot"));
   expect(title).toContain("flexShrink: 1");
   expect(title).not.toContain("numberOfLines={1}");
-  for (const row of ["games/GameListRow", "locations/LocationListRow"]) {
-    const code = componentSource(row);
-    expect(code).toContain("{titleAccessory}");
-    expect(code).toContain("flexShrink: 1");
-    expect(code).toContain("minWidth: 0");
-  }
+  const location = componentSource("locations/LocationListRow");
+  expect(location).toContain("{titleAccessory}");
+  expect(location).toContain("flexShrink: 1");
+  expect(location).toContain("minWidth: 0");
+  const game = componentSource("games/GameListRow");
+  expect(game).toContain("{coverAccessory}");
+  expect(game).toContain('pointerEvents="none"');
+  expect(game).toContain('position: "absolute", top: 0, right: 0');
+  expect(game).toContain("minWidth: 0");
   const marker = componentSource("notifications/NotificationItem");
   expect(marker).toContain("<NotificationUnreadDot");
   expect(marker).toContain("measureLayout");
@@ -124,7 +132,8 @@ it("keeps ordinary contact selection local and source-specific without opt-in re
     "utf8",
   );
   expect(contacts).not.toContain("readOnOpen=");
-  expect(contacts).toContain("readSection(next)");
+  expect(contacts).not.toContain("readSection(next)");
+  expect(contacts).not.toContain("useReadNotificationAttention");
   expect(contacts).toContain("setTab(next)");
 });
 

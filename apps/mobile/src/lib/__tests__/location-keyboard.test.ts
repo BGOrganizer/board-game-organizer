@@ -86,7 +86,9 @@ it("keeps map/name/favorites/search in one local keyboard-aware virtualized owne
     ),
   ).toHaveLength(0);
   expect(picker.text).toContain("<FormInteractionScope");
-  expect(prop(picker, "KeyboardAvoidingView", "keyboardVerticalOffset")).toBe("headerHeight");
+  const gap = prop(picker, "KeyboardAvoidingView", "keyboardVerticalOffset");
+  expect(evaluate(gap, { headerSearch: { active: true }, headerHeight: 56 })).toBe(0);
+  expect(evaluate(gap, { headerSearch: { active: false }, headerHeight: 56 })).toBe(56);
   expect(
     evaluate(prop(picker, "KeyboardAvoidingView", "behavior"), { Platform: { OS: "ios" } }),
   ).toBe("padding");
@@ -94,7 +96,7 @@ it("keeps map/name/favorites/search in one local keyboard-aware virtualized owne
     evaluate(prop(picker, "KeyboardAvoidingView", "behavior"), { Platform: { OS: "android" } }),
   ).toBeUndefined();
 });
-it("never hides, dims or repositions the same mounted 240-point map on input focus", () => {
+it("keeps the mounted map geometry inside normal location mode", () => {
   const maps = nodes(
     picker,
     (node) => ts.isJsxOpeningElement(node) && node.tagName.getText(picker) === "MapLibreMap",
@@ -109,16 +111,32 @@ it("never hides, dims or repositions the same mounted 240-point map on input foc
   });
   expect(frame.getText(picker)).toContain("collapsable={false}");
   expect(frame.getText(picker)).not.toMatch(/opacity|pointerEvents|accessibilityElementsHidden/);
-  expect(picker.text).not.toContain("searchMode");
+  let normalMode: ts.Node | undefined = frame.parent;
+  while (
+    normalMode &&
+    !(
+      ts.isJsxElement(normalMode) &&
+      normalMode.openingElement
+        .getText(picker)
+        .includes('headerSearch.active ? { display: "none" }')
+    )
+  )
+    normalMode = normalMode.parent;
+  expect(normalMode?.getText(picker)).toContain("<LocationFavoriteSelect");
   expect(map.getText(picker)).toContain("attribution");
   expect(map.getText(picker)).toContain("logo");
   expect(prop(picker, "Camera", "initialViewState")).toBe("initialViewState");
 });
-it("keeps controlled name/favorites and confirmation visible, with validation attempts instead of invalid-field disabling", () => {
+it("keeps controlled name, favorites and confirmation in normal mode with validation on submit", () => {
   expect(element(picker, "FormSubmitButton")).toBeDefined();
   expect(prop(picker, "Input", "value")).toBe("name");
   expect(prop(picker, "LocationFavoriteSelect", "selectedKey")).toBe("favoriteKey");
-  expect(picker.text).not.toContain('display: "none"');
+  const submit = element(picker, "FormSubmitButton");
+  let owner: ts.Node | undefined = submit.parent;
+  while (owner && !ts.isConditionalExpression(owner)) owner = owner.parent;
+  expect(owner && ts.isConditionalExpression(owner) && owner.condition.getText(picker)).toBe(
+    "!headerSearch.active",
+  );
   expect(picker.text).not.toContain("accessibilityElementsHidden");
   const disabled = prop(picker, "FormSubmitButton", "isDisabled");
   expect(evaluate(disabled, { locating: false, mapStyle: "verified-style" })).toBe(false);
@@ -198,5 +216,5 @@ it("forwards native search focus through the shared owner and keeps licensed att
   expect(picker.text).toContain("https://www.openstreetmap.org/copyright");
   expect(picker.text).toContain('t("© OpenStreetMap contributors")');
   expect(picker.text).toContain('t("Map by MapTiler")');
-  expect(picker.text).not.toContain("searchMode &&");
+  expect(picker.text).toContain("<HeaderBackButton onPress={headerSearch.close} />");
 });

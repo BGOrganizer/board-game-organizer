@@ -1,5 +1,6 @@
 "use client";
 
+import type { NotificationAttentionTarget } from "@board-game-organizer/schemas";
 import type { ClientGroupRecord } from "@board-game-organizer/shared";
 import { useNotificationAttentionContext } from "@board-game-organizer/shared";
 import { Button } from "@heroui/react";
@@ -19,19 +20,23 @@ export function GroupCardView({
   href = `/groups/${group.id}`,
   onVerify,
   checking = false,
+  attentionTarget,
   renderNavigation,
 }: {
   group: ClientGroupRecord;
   href?: string;
   onVerify?: () => void;
   checking?: boolean;
+  attentionTarget?: NotificationAttentionTarget;
   renderNavigation: CardNavigation;
 }) {
   const { t, i18n } = useLingui();
   const attention = useNotificationAttentionContext();
   const local = group.optimistic,
     status = useClientRecordStatus(local?.phase);
-  const count = local ? undefined : attention?.get({ kind: "group", id: group.id })?.count;
+  const count = local
+    ? undefined
+    : attention?.get(attentionTarget ?? { kind: "group", id: group.id })?.count;
   const target = local
     ? local.phase === "failed"
       ? `/groups/new?draftId=${encodeURIComponent(local.draftId)}`

@@ -40,6 +40,7 @@ import { RetainedTabPanel } from "@/components/common/ui/RetainedTabPanel";
 import { ScrollTargetContext } from "@/components/common/ui/ScrollTargetContext";
 import { UserListRow } from "@/components/common/ui/UserListRow";
 import { UserRoleBadge } from "@/components/common/ui/UserRoleBadge";
+import { NotificationAttentionScope } from "@/components/notifications/NotificationAttentionScope";
 import { NotificationItem } from "@/components/notifications/NotificationItem";
 import { useT } from "@/lib/i18n";
 import { useListActivity } from "@/lib/listActivity";
@@ -52,6 +53,13 @@ import { EventSeatListHeading } from "./EventSeatListHeading";
 import { EventSeatOrderEditor } from "./EventSeatOrderEditor";
 import { EventTableInvitationActions } from "./EventTableInvitationActions";
 import { EventTableParticipantsHelp } from "./EventTableParticipantsHelp";
+
+function participantNoticeId(tableId: string, row: TableSeatResponse) {
+  return row.kind !== "GUEST" && row.status === "ACCEPTED"
+    ? notificationItemId(tableId, "participant", row.userId, "table")
+    : undefined;
+}
+
 export function EventTableSeats({
   table,
   header,
@@ -59,12 +67,14 @@ export function EventTableSeats({
   onRemove,
   hasJoinedEvent,
   active = true,
+  hasParticipantChanges = false,
 }: {
   table: PlannedTableResponse;
   header: ReactNode;
   overview?: ReactNode;
   active?: boolean;
   hasJoinedEvent?: boolean;
+  hasParticipantChanges?: boolean;
   onRemove: (row: TableSeatResponse, own: boolean) => void;
 }) {
   const isActive = useListActivity();
@@ -81,6 +91,13 @@ export function EventTableSeats({
   const order = useTableSeatOrder(o, table);
   const roster = useEventTableRoster(o, table),
     closed = useEventCutoff(table.bookingClosesAt, table.groupType === "PUBLIC");
+  const participantTargets =
+    active && hasParticipantChanges && !table.readOnly && !order.editing
+      ? roster.rows.flatMap((row) => {
+          const id = row.kind === "player" && participantNoticeId(table.id, row.user);
+          return id ? [{ kind: "item" as const, id }] : [];
+        })
+      : [];
   const scroll = useRef<ScrollView>(null);
   const infoScrollTargetRef = useRef<ScrollView>(null);
   const infoLayout = useFloatingActionLayout(false);
@@ -135,223 +152,234 @@ export function EventTableSeats({
       >
         <ScrollTargetContext.Provider value={scroll}>
           <View style={{ flex: 1 }}>
-            {order.editing ? (
-              <EventSeatOrderEditor
-                model={order}
-                header={participantsHeader}
-                demonstratorUserId={table.demonstratorUserId}
-              />
-            ) : (
-              <SectionList
-                ref={(node) => {
-                  scroll.current = node?.getScrollResponder() as ScrollView | null;
-                }}
-                sections={[
-                  { key: "seats", title: t("Seats list"), data: roster.seatRows },
-                  { key: "waiting", title: t("Waiting list"), data: roster.waitingRows },
-                ]}
-                stickySectionHeadersEnabled={false}
-                keyExtractor={(row) => row.key}
-                contentContainerStyle={{
-                  padding: 20,
-                  paddingTop: 12,
-                  gap: 8,
-                  paddingBottom: layout.paddingBottom,
-                }}
-                keyboardShouldPersistTaps="handled"
-                ListHeaderComponent={participantsHeader}
-                renderSectionHeader={({ section }) => (
-                  <EventSeatListHeading waiting={section.key === "waiting"} />
-                )}
-                renderSectionFooter={({ section }) =>
-                  section.key === "waiting" &&
-                  !section.data.length &&
-                  !roster.isPending &&
-                  !roster.isError &&
-                  (!roster.queueOpen || !roster.hasNextPage) ? (
-                    <EmptyList icon={<Clock3 size={28} color={muted} />}>
-                      {t("No players waiting")}
-                    </EmptyList>
-                  ) : null
-                }
-                renderItem={({ item }) => {
-                  if (item.kind === "pending") {
-                    const label =
-                      item.phase === "verifying"
-                        ? t("Checking saved changes")
-                        : item.action === "join"
-                          ? t("Joining table")
-                          : item.action === "accept"
-                            ? t("Accepting invitation")
-                            : t("Sending invitation");
+            <NotificationAttentionScope options={o} targets={participantTargets}>
+              {order.editing ? (
+                <EventSeatOrderEditor
+                  model={order}
+                  header={participantsHeader}
+                  demonstratorUserId={table.demonstratorUserId}
+                />
+              ) : (
+                <SectionList
+                  ref={(node) => {
+                    scroll.current = node?.getScrollResponder() as ScrollView | null;
+                  }}
+                  sections={[
+                    { key: "seats", title: t("Seats list"), data: roster.seatRows },
+                    { key: "waiting", title: t("Waiting list"), data: roster.waitingRows },
+                  ]}
+                  stickySectionHeadersEnabled={false}
+                  keyExtractor={(row) => row.key}
+                  contentContainerStyle={{
+                    padding: 20,
+                    paddingTop: 12,
+                    gap: 8,
+                    paddingBottom: layout.paddingBottom,
+                  }}
+                  keyboardShouldPersistTaps="handled"
+                  ListHeaderComponent={participantsHeader}
+                  renderSectionHeader={({ section }) => (
+                    <EventSeatListHeading waiting={section.key === "waiting"} />
+                  )}
+                  renderSectionFooter={({ section }) =>
+                    section.key === "waiting" &&
+                    !section.data.length &&
+                    !roster.isPending &&
+                    !roster.isError &&
+                    (!roster.queueOpen || !roster.hasNextPage) ? (
+                      <EmptyList icon={<Clock3 size={28} color={muted} />}>
+                        {t("No players waiting")}
+                      </EmptyList>
+                    ) : null
+                  }
+                  renderItem={({ item }) => {
+                    if (item.kind === "pending") {
+                      const label =
+                        item.phase === "verifying"
+                          ? t("Checking saved changes")
+                          : item.action === "join"
+                            ? t("Joining table")
+                            : item.action === "accept"
+                              ? t("Accepting invitation")
+                              : t("Sending invitation");
+                      return (
+                        <GroupedList>
+                          <UserListRow
+                            name={formatUsername(item.username, item.name || t("You"))}
+                            avatarUrl={item.avatarUrl}
+                            secondary={label}
+                            badge={{ icon: item.action ? Clock3 : Mail, label, color: "warning" }}
+                          />
+                        </GroupedList>
+                      );
+                    }
+                    if (item.kind !== "player") {
+                      const reserved = item.kind === "reserved",
+                        label = reserved
+                          ? t("Reserved place")
+                          : item.queue
+                            ? t("Join waiting list")
+                            : t("Free place");
+                      return (
+                        <AddUserRow
+                          label={label}
+                          isDisabled={
+                            reserved ||
+                            item.key !== roster.rows.find((row) => row.kind === "empty")?.key ||
+                            !canAdd ||
+                            a.blocking
+                          }
+                          onPress={() => {
+                            if (table.canInvite || table.groupType === "PRIVATE") setChoose(true);
+                            else void join();
+                          }}
+                        />
+                      );
+                    }
+                    const row = item.user;
+                    const guest = row.kind === "GUEST";
+                    const own = !guest && row.userId === o.userId;
+                    const name = guest
+                      ? (row.guestName ?? t("Guest"))
+                      : formatUsername(
+                          row.username,
+                          own && (!row.name || row.name === o.userId)
+                            ? t("You")
+                            : (row.name ?? row.userId),
+                        );
+                    const pending = row.status === "PENDING";
+                    const roles = tableUserRoles({
+                      ...row,
+                      demonstrator: !guest && table.demonstratorUserId === row.userId,
+                    });
+                    const primary = roles[0];
+                    const status = primary
+                      ? t(RECORD_USER_ROLES[primary].message)
+                      : pending && row.kind === "SELF"
+                        ? t("Participation requested")
+                        : t("Loading…");
                     return (
                       <GroupedList>
                         <UserListRow
-                          name={formatUsername(item.username, item.name || t("You"))}
-                          avatarUrl={item.avatarUrl}
-                          secondary={label}
-                          badge={{ icon: item.action ? Clock3 : Mail, label, color: "warning" }}
+                          testID={`table-participant-${row.id}`}
+                          titleAccessory={
+                            own && pending ? (
+                              <NotificationItem
+                                itemId={notificationItemId(
+                                  table.id,
+                                  "invitation",
+                                  undefined,
+                                  "table",
+                                )}
+                                indicator={false}
+                              />
+                            ) : hasParticipantChanges && !table.readOnly ? (
+                              <NotificationItem itemId={participantNoticeId(table.id, row)} />
+                            ) : undefined
+                          }
+                          name={guest ? formatUsername(row.guestName, name) : name}
+                          avatarUrl={guest ? null : row.avatarUrl}
+                          avatarContent={guest ? <GuestAvatar name={name} /> : undefined}
+                          secondary={guest ? t("Guest") : status}
+                          badgeContent={
+                            guest ? <EventGuestBadge /> : <UserRoleBadge roles={roles} />
+                          }
+                          actions={
+                            <>
+                              {own && table.canRespond && pending && table.myRegistration ? (
+                                <EventTableInvitationActions
+                                  eventId={table.eventId}
+                                  registration={table.myRegistration}
+                                />
+                              ) : null}
+                              {guest && editGuestVotes ? (
+                                <Button
+                                  isIconOnly
+                                  size="sm"
+                                  variant="secondary"
+                                  style={{ minWidth: 44, minHeight: 44 }}
+                                  isDisabled={a.blocking}
+                                  accessibilityLabel={`${t("Edit guest votes")}: ${name}`}
+                                  onPress={() => setGuestVote({ registrationId: row.id, name })}
+                                >
+                                  <Vote size={18} accessible={false} />
+                                </Button>
+                              ) : null}
+                              {(
+                                own
+                                  ? !closed && table.canLeave && row.status === "ACCEPTED"
+                                  : table.canInvite
+                              ) ? (
+                                <Button
+                                  isIconOnly
+                                  size="sm"
+                                  variant="danger-soft"
+                                  style={{ minWidth: 44, minHeight: 44 }}
+                                  isDisabled={a.blocking}
+                                  accessibilityLabel={
+                                    own ? t("Leave table") : `${t("Remove player")}: ${name}`
+                                  }
+                                  onPress={() => onRemove(row, own)}
+                                >
+                                  {own ? (
+                                    <LogOut size={18} color={danger} />
+                                  ) : (
+                                    <UserRoundX size={18} color={danger} />
+                                  )}
+                                </Button>
+                              ) : null}
+                            </>
+                          }
                         />
                       </GroupedList>
                     );
-                  }
-                  if (item.kind !== "player") {
-                    const reserved = item.kind === "reserved",
-                      label = reserved
-                        ? t("Reserved place")
-                        : item.queue
-                          ? t("Join waiting list")
-                          : t("Free place");
-                    return (
-                      <AddUserRow
-                        label={label}
-                        isDisabled={
-                          reserved ||
-                          item.key !== roster.rows.find((row) => row.kind === "empty")?.key ||
-                          !canAdd ||
-                          a.blocking
-                        }
-                        onPress={() => {
-                          if (table.canInvite || table.groupType === "PRIVATE") setChoose(true);
-                          else void join();
-                        }}
-                      />
-                    );
-                  }
-                  const row = item.user;
-                  const guest = row.kind === "GUEST";
-                  const own = !guest && row.userId === o.userId;
-                  const name = guest
-                    ? (row.guestName ?? t("Guest"))
-                    : formatUsername(
-                        row.username,
-                        own && (!row.name || row.name === o.userId)
-                          ? t("You")
-                          : (row.name ?? row.userId),
-                      );
-                  const pending = row.status === "PENDING";
-                  const roles = tableUserRoles({
-                    ...row,
-                    demonstrator: !guest && table.demonstratorUserId === row.userId,
-                  });
-                  const primary = roles[0];
-                  const status = primary
-                    ? t(RECORD_USER_ROLES[primary].message)
-                    : pending && row.kind === "SELF"
-                      ? t("Participation requested")
-                      : t("Loading…");
-                  return (
-                    <GroupedList>
-                      <UserListRow
-                        titleAccessory={
-                          <NotificationItem
-                            itemId={
-                              own && pending
-                                ? notificationItemId(table.id, "invitation", undefined, "table")
-                                : undefined
-                            }
-                          />
-                        }
-                        name={guest ? formatUsername(row.guestName, name) : name}
-                        avatarUrl={guest ? null : row.avatarUrl}
-                        avatarContent={guest ? <GuestAvatar name={name} /> : undefined}
-                        secondary={guest ? t("Guest") : status}
-                        badgeContent={guest ? <EventGuestBadge /> : <UserRoleBadge roles={roles} />}
-                        actions={
-                          <>
-                            {own && table.canRespond && pending && table.myRegistration ? (
-                              <EventTableInvitationActions
-                                eventId={table.eventId}
-                                registration={table.myRegistration}
-                              />
-                            ) : null}
-                            {guest && editGuestVotes ? (
-                              <Button
-                                isIconOnly
-                                size="sm"
-                                variant="secondary"
-                                style={{ minWidth: 44, minHeight: 44 }}
-                                isDisabled={a.blocking}
-                                accessibilityLabel={`${t("Edit guest votes")}: ${name}`}
-                                onPress={() => setGuestVote({ registrationId: row.id, name })}
-                              >
-                                <Vote size={18} accessible={false} />
-                              </Button>
-                            ) : null}
-                            {(
-                              own
-                                ? !closed && table.canLeave && row.status === "ACCEPTED"
-                                : table.canInvite
-                            ) ? (
-                              <Button
-                                isIconOnly
-                                size="sm"
-                                variant="danger-soft"
-                                style={{ minWidth: 44, minHeight: 44 }}
-                                isDisabled={a.blocking}
-                                accessibilityLabel={
-                                  own ? t("Leave table") : `${t("Remove player")}: ${name}`
-                                }
-                                onPress={() => onRemove(row, own)}
-                              >
-                                {own ? (
-                                  <LogOut size={18} color={danger} />
-                                ) : (
-                                  <UserRoundX size={18} color={danger} />
-                                )}
-                              </Button>
-                            ) : null}
-                          </>
-                        }
-                      />
-                    </GroupedList>
-                  );
-                }}
-                onEndReached={() => {
-                  if (
-                    isActive() &&
-                    activePanel.current &&
-                    roster.hasNextPage &&
-                    !roster.isFetchingNextPage &&
-                    !roster.isFetchNextPageError
-                  )
-                    roster.more();
-                }}
-                ListFooterComponent={
-                  <View style={{ gap: 8 }}>
-                    {!roster.rows.length && !roster.isPending && !roster.isError ? (
-                      <EmptyList icon={<UsersRound size={28} color={muted} />}>
-                        {t("No players found")}
-                      </EmptyList>
-                    ) : null}
-                    {roster.isPending || roster.isFetchingNextPage ? (
-                      <Skeleton style={{ width: "100%", height: 64, borderRadius: 12 }} />
-                    ) : null}
-                    {roster.isError ? (
-                      <View>
-                        <Typography accessibilityRole="alert" className="text-danger">
-                          {t("Could not load players")}
-                        </Typography>
-                        <Button onPress={roster.refetch}>
-                          <Button.Label>{t("Try again")}</Button.Label>
+                  }}
+                  onEndReached={() => {
+                    if (
+                      isActive() &&
+                      activePanel.current &&
+                      roster.hasNextPage &&
+                      !roster.isFetchingNextPage &&
+                      !roster.isFetchNextPageError
+                    )
+                      roster.more();
+                  }}
+                  ListFooterComponent={
+                    <View style={{ gap: 8 }}>
+                      {!roster.rows.length && !roster.isPending && !roster.isError ? (
+                        <EmptyList icon={<UsersRound size={28} color={muted} />}>
+                          {t("No players found")}
+                        </EmptyList>
+                      ) : null}
+                      {roster.isPending || roster.isFetchingNextPage ? (
+                        <Skeleton style={{ width: "100%", height: 64, borderRadius: 12 }} />
+                      ) : null}
+                      {roster.isError ? (
+                        <View>
+                          <Typography accessibilityRole="alert" className="text-danger">
+                            {t("Could not load players")}
+                          </Typography>
+                          <Button onPress={roster.refetch}>
+                            <Button.Label>{t("Try again")}</Button.Label>
+                          </Button>
+                        </View>
+                      ) : null}
+                      {roster.hasNextPage ? (
+                        <Button
+                          variant="outline"
+                          isDisabled={roster.isFetchingNextPage}
+                          onPress={roster.more}
+                        >
+                          <Button.Label>
+                            {roster.isFetchNextPageError ? t("Try again") : t("Load more")}
+                          </Button.Label>
                         </Button>
-                      </View>
-                    ) : null}
-                    {roster.hasNextPage ? (
-                      <Button
-                        variant="outline"
-                        isDisabled={roster.isFetchingNextPage}
-                        onPress={roster.more}
-                      >
-                        <Button.Label>
-                          {roster.isFetchNextPageError ? t("Try again") : t("Load more")}
-                        </Button.Label>
-                      </Button>
-                    ) : null}
-                  </View>
-                }
-              />
-            )}
+                      ) : null}
+                    </View>
+                  }
+                />
+              )}
+            </NotificationAttentionScope>
             {!order.editing && table.canManage && table.eventStatus === "PLANNING" ? (
               <FloatingActions label={t("Reorder seats")} onPress={() => void order.start()}>
                 <ArrowUpDown size={20} color={accentForeground} />

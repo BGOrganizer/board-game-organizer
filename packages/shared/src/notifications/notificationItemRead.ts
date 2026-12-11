@@ -69,7 +69,10 @@ export function projectNotificationItemRead(
         ),
         ...(tab && key[3] === kind && key[4] === id && page.asOf <= through
           ? {
-              tabCounts: { ...page.tabCounts, [tab]: Math.max(0, page.tabCounts[tab] - row.count) },
+              tabCounts: {
+                ...page.tabCounts,
+                [tab]: Math.max(0, (page.tabCounts[tab] ?? 0) - row.count),
+              },
             }
           : {}),
       })),

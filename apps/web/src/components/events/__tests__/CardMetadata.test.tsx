@@ -11,6 +11,7 @@ import { messages as en } from "../../../../../../messages/en.js";
 import { messages as itCatalog } from "../../../../../../messages/it.js";
 import { EventCard } from "../EventCard";
 import { EventTableCard } from "../EventTableCard";
+import { EventTableSchedulePopover } from "../EventTableSchedulePopover";
 
 vi.mock("@/lib/useCommunityApi", () => ({ useCommunityApi: () => ({ userId: "owner" }) }));
 function localized(ui: ReactElement, locale: "en" | "it") {
@@ -19,7 +20,7 @@ function localized(ui: ReactElement, locale: "en" | "it") {
   );
 }
 it.each(["en", "it"] as const)(
-  "localizes accepted seat ratios and complete date/location popovers in %s",
+  "localizes confirmed Table cards and standalone schedule popovers in %s",
   async (locale) => {
     const schedule = {
       localStartsAt: "2030-06-03T18:15",
@@ -33,20 +34,16 @@ it.each(["en", "it"] as const)(
       ],
       locations: plannedEvent.locations,
     };
-    localized(
-      <EventTableCard
-        table={{
-          ...plannedTable,
-          groupId: groupRecord.id,
-          groupName: groupRecord.name,
-          seatedCount: 2,
-          eventStatus: "CONFIRMED",
-          confirmed: { gameId: 1, playerIds: ["owner", "guest"], startsAt: "2030-06-03T16:15:00Z" },
-          eventSchedule: schedule,
-        }}
-      />,
-      locale,
-    );
+    const table = {
+      ...plannedTable,
+      groupId: groupRecord.id,
+      groupName: groupRecord.name,
+      seatedCount: 2,
+      eventStatus: "CONFIRMED" as const,
+      confirmed: { gameId: 1, playerIds: ["owner", "guest"], startsAt: "2030-06-03T16:15:00Z" },
+      eventSchedule: schedule,
+    };
+    const card = localized(<EventTableCard table={table} />, locale);
     expect(
       screen.getByText(locale === "it" ? "2/4 partecipanti" : "2/4 participants"),
     ).not.toBeNull();
@@ -58,6 +55,23 @@ it.each(["en", "it"] as const)(
         .getByText(plannedTable.eventName)
         .parentElement?.querySelector("svg.lucide-calendar-days"),
     ).not.toBeNull();
+    const dates = `${locale === "it" ? "Date e Orari" : "Dates and times"}: Chess`;
+    const locations = `${locale === "it" ? "Luoghi" : "Locations"}: Chess`;
+    expect(screen.queryByRole("button", { name: dates })).toBeNull();
+    expect(screen.queryByRole("button", { name: locations })).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: `${locale === "it" ? "Giochi da tavolo" : "Board games"}: Chess`,
+      }),
+    ).toBeVisible();
+    card.unmount();
+    localized(
+      <>
+        <EventTableSchedulePopover table={table} kind="dates" />
+        <EventTableSchedulePopover table={table} kind="locations" />
+      </>,
+      locale,
+    );
     fireEvent.click(
       screen.getByRole("button", {
         name: `${locale === "it" ? "Date e Orari" : "Dates and times"}: Chess`,

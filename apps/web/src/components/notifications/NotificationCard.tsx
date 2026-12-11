@@ -5,6 +5,7 @@ import { Button } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { CheckCheck, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { NotificationArtwork } from "./NotificationArtwork";
 import { NotificationKindIcon } from "./NotificationKindIcon";
 
 export function NotificationCard({
@@ -14,7 +15,10 @@ export function NotificationCard({
   onDelete,
   renderDestination,
 }: {
-  notification: Pick<NotificationDto, "kind" | "title" | "description" | "readAt" | "createdAt">;
+  notification: Pick<
+    NotificationDto,
+    "kind" | "title" | "description" | "readAt" | "createdAt" | "image"
+  >;
   busy?: boolean;
   onRead?: () => void;
   onDelete?: () => void;
@@ -29,15 +33,25 @@ export function NotificationCard({
     >
       {renderDestination(
         <span className="flex items-start gap-3">
-          <NotificationKindIcon
-            kind={notification.kind}
-            className="mt-0.5 size-5 shrink-0 text-muted"
-          />
+          {notification.image ? (
+            <NotificationArtwork image={notification.image} />
+          ) : (
+            <NotificationKindIcon
+              kind={notification.kind}
+              className="mt-0.5 size-5 shrink-0 text-muted"
+            />
+          )}
           <span className="min-w-0">
             <span className="flex items-center gap-2 font-medium">
+              {notification.image ? (
+                <NotificationKindIcon
+                  kind={notification.kind}
+                  className="size-4 shrink-0 text-muted"
+                />
+              ) : null}
               {notification.title}
               {!notification.readAt && (
-                <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+                <span className="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true" />
               )}
             </span>
             <span className="mt-1 block text-sm text-muted">{notification.description}</span>

@@ -33,7 +33,7 @@ Development app. Verify its exact Preview API and account, then set
 Use a fixture with native notification permission already granted, so opening the bell does not
 introduce an OS prompt. It changes all five main tabs, every main HeroUI tab, Profile tabs and the
 notification popover/inbox, then checks Back. It does not grant permissions, generate invitations,
-reset data or provision fixtures. Existing Contacts source-acknowledgment behavior still applies;
+reset data or provision fixtures. Contacts tab changes and source visits leave notices unread;
 the journey never presses mark-read or deletion actions. The collection branch is required when
 that capability exists; an absent collection is
 an explicit fixture limit, not acceptance of a populated collection.
@@ -235,7 +235,9 @@ JSON fields: `eventId`, `groupId` (web), `tableId`, `mode: submit-game|accept|re
 `gameId`, `gameName`, `proposalOffset` (0–24). Submission also needs a unique catalog
 `gameQuery` of at least four characters. Review needs `proposalId` and username-first
 `proposerName`. Names must match the current EN/IT UI, not emails or provider-ID fallbacks.
-Use a fresh pending candidate for each destructive review run. For grouped-game coverage, supply
+Use a fresh pending candidate with an unread proposal notice for each destructive review run.
+Web and native read it from the Table bell and verify that the pending review remains available.
+For grouped-game coverage, supply
 `proposerNames` with every displayed username in source order (at least two); `proposerName` still
 identifies the representative. One Accept/Reject resolves all pending requests for that game/Table,
 not only the representative. Browser readback checks every pending receipt/version; native checks the
@@ -388,7 +390,8 @@ and [operational gates](../../../docs/deployment-operations.md), not this test p
   Native date/time uses Android resource IDs. No coordinates, synthetic visibility
   markers or animation disabling.
 - Contact-search setup uses the existing `contacts?tab=search` route and waits for
-  `contact-search-input`, not a tab label visible on every Contacts view. An existing
+  `contact-search-input`. Focusing it opens the directory in the header. Tap Back before switching
+  to Connections or Requests. An existing
   query is cleared with the real Clear search action; empty state is required before
   typing and the actual input must equal the escaped literal fixture email afterward.
 - Shared subflows contain real operations, not mocked state. Required steps never
@@ -878,3 +881,32 @@ group or standalone event. The table needs one free seat and multiple game optio
 Set `TABLE_GUEST_ACK=owned-disposable-private-planning-table`, `TABLE_GUEST_LOCALE=en|it` and
 `TABLE_GUEST_INPUT` with `eventId`, `tableId`, a fresh guest `name` and the exact title of one
 `game`. Adding the guest and recording a vote both write to that fixture.
+
+
+## Manual notification destinations
+
+`58-notification-targets.yaml` opens a real owned unread inbox notice, verifies its canonical
+Contacts/Group/Event/Table tab (or moderation/Groups/global destination), then reopens the inbox to prove
+navigation did not acknowledge it. Set `NOTIFICATION_TARGET_ACK=owned-disposable-notifications`,
+`NOTIFICATION_TARGET_LOCALE=en|it` and `NOTIFICATION_TARGET_INPUT` JSON with `id` (notice ObjectId),
+`title`, `description`, `destinationText`, `tab` (`connections|requests|info|members|details|tables|table-details|table-participants`
+or empty for a destination without detail tabs), `expectedTabDot` (boolean), `pendingAction`
+(exact invitation action label, or empty), and `mode=passive|read|read-all`. Verify the installed
+Development APK's Preview API/account first. Only the two explicit read modes acknowledge information;
+no mode responds to an invitation or grants consent. Use a fresh isolated fixture for each read mode,
+with no unrelated notices on the selected tab, and keep the target notice in the first loaded page.
+
+Run the matrix for follow/accepted friendship/new request, Group invitation/request/accepted/rejected
+membership/review decisions/review request/ban, and every typed Event status/date/location/settings/
+Table addition/removal. Run the same matrix for Table edits, invitations, invitation answers and
+booking changes. For an accepted invitation or a booking, `playerRegistrationId` can verify the
+specific visible participant row and its acknowledgment. To verify either bell resolves a Table edit,
+run flow 36 on the parent Event or the Table with a fresh fixture. For a Table invitation, run flow
+36 with `NOTIFICATION_CASE=read` and `NOTIFICATION_PENDING_ACTION` set to the consent button's label
+to verify an explicit Table-bell acknowledgment still leaves the invitation actionable.
+Membership rejection remains in the inbox; a ban opens Groups. Date/location
+removals keep a Details-tab dot and no removed option row; a Table addition keeps its dot on the new
+Table card inside its Event. Verify those actual named rows/cards and bottom/header dots with the
+same owned fixtures, then use the existing invitation/membership/moderation decision journeys to
+verify consent actions independently. Flow 36 covers explicit detail-bell reads, empty/error states
+and pending Table invitations. Retained Maestro coverage is not device execution evidence.

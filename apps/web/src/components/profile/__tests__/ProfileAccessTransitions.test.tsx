@@ -348,6 +348,7 @@ it("keeps another player's published collection browsable when access to the vie
   );
   fireEvent.click(await screen.findByRole("tab", { name: "Collection" }));
   expect(await screen.findByText("Published game")).toBeVisible();
+  fireEvent.focus(screen.getByRole("searchbox", { name: "Filter collection" }));
   const common = screen.getByRole("button", { name: "In common" });
   await waitFor(() => expect(common).toBeEnabled());
   ownAllowed = false;

@@ -38,9 +38,16 @@ Event, Table and result only. See [Community visibility](community.md) and
   and selective rollback. Managers receive Group administration/request notices without inventing
   member attention or broadening global moderation.
 - Main Groups has Private / Public / Search top tabs (Italian: Privati / Pubblici / Ricerca).
-  Private/Public source-filter the viewer's administered Groups, accepted memberships and pending
-  invitations by immutable type before pagination; requests, departed members and active exclusions
-  do not qualify. Pending invitations grant no member-only capabilities. Approved public discovery remains separate in Search with its four-character minimum.
+  Private/Public offer Admin, Moderator, Member and Pending filters before pagination. Pending covers
+  invitations and requests to approved public Groups. Private Groups are invitation-only. Departed
+  members and active exclusions do not qualify. Pending membership grants no member-only capabilities.
+  Name and creation-date ordering are available in both tabs, with newest first by default.
+  Search discovers approved public Groups by name or approved venue address from one character.
+  Friends starts selected. It matches a confirmed BGO friend who administers the Group or holds an
+  accepted membership, including moderators. Both chips work without search text. Near me requests
+  the user's location on tap and matches approved venues within 25 km by default. Apply all active
+  criteria before pagination. Public discovery accepts an optional integer `radiusKm` from 1 to
+  100 only with both coordinates. Omitting the radius preserves the 25 km default.
   Existing notification/detail invitation consent stays available. Query keys and provisional creation
   rows retain the same type split. Startup warms the exact default Private member page without adding
   a splash-gating dataset or changing the five-second total limit.
@@ -138,13 +145,32 @@ Event, Table and result only. See [Community visibility](community.md) and
   their parent Event. Loss of management preserves only actual player/demonstrator history. Legacy explicit
   mine/waiting API sections retain their existing behavior and distinct caches.
 - Main Event, Group and History lists use section Cards with help that explains what each list
-  contains. Main Events' three sections and History have no state-filter chips. Name filters have an
+  contains. Scheduled Events offer Admin, Moderator, Participant and Pending filters. Participants
+  include accepted players in the waiting list and demonstrators. Pending covers invitations awaiting
+  a response. Terminated Events offer Admin, Moderator and Participant, with participation derived from
+  confirmed tables. Available Events have no role filters. Main Events support name or play-date
+  ordering before pagination. Use the confirmed date or the earliest proposed start in planning.
+  Scheduled and Available default to earliest first, Terminated to latest first.
+  History has no status-filter chips. It uses header search and sorts by game name, locked start
+  or number of seated players before cursor pagination. The default is latest game first. Name filters have an
   accessible label, a clear action, no character minimum and a 300 ms debounce. Escaped name
   filtering and section eligibility run before source pagination. Group-context Events have
-  Confirmed / Planning / Terminated chips, initially all enabled. Owned Private/Public Groups have
-  role filters.
-  Group Search uses a four-character minimum, with centered prompts before searching and when the
-  results are empty. Its guidance lives in the section Card. Current lifecycle comes from
+  Confirmed / Planning / Terminated chips, initially all enabled. The main Event sections, owned
+  Groups, History and Group-context Events replace their section chrome with the filter field when focused.
+  Chips are visible in that mode. Back clears the text and restores the default chip selection.
+  The order selector stays below the field or chips and keeps its selection when search closes.
+  Group Events support name and game date. Event-detail Tables filter by the displayed localized title
+  and sort the event's bounded list by name or seated players. Pending invitations and the waiting
+  list are excluded from the seated-player count.
+  Group Search starts with its section guide and the results for Friends. The focused search field
+  takes over the native header or sits below the fixed web navigation. The guide and top tabs are
+  hidden while the search filters are visible. Back closes the search, hides the chips and restores
+  the initial Friends results. Returning from a Group detail preserves query and filters. Empty
+  results use the centered list state.
+  Friends comes before Near me. While Near me is active, the distance button appears after it and
+  opens an anchored menu on web and mobile with presets of 5, 10, 25, 50 and 100 km. The choice
+  persists in the current search session when toggling Near me off and on.
+  Current lifecycle comes from
   persisted Event state, never guessed from dates. Legacy API period parameters remain supported.
   Retained Query pages remain authoritative while local presentation reveals bounded pages progressively.
   Main Event/Group tab strips and Group detail contents retain compact platform-owned spacing and a single
@@ -173,13 +199,13 @@ Event, Table and result only. See [Community visibility](community.md) and
   distinct semantic surfaces. Review uses textual-month dates in the selected locale; PUBLIC Group
   schedules appear on one date · start · end line. The organizer has no automatic playing seat.
   Nothing is written before final confirmation.
-- Native location picking preserves map → name → favorites → address-search order. Address focus
-  uses the local measured scroll owner and keyboard geometry; it never hides/removes the map/GPS,
-  name, favorites or confirmation from layout, touch or accessibility. Map identity, dimensions,
-  camera and entered values remain stable. One-tap result selection retains its keyboard/selection
-  behavior without a search-only layout mode. Licensed MapTiler/OSM credits remain visible. Existing
-  camera/activity guards, iOS navigation-header accommodation, Android resize behavior,
-  four-character/300-ms search, verified addresses, canonical favorites and native Back remain.
+- Native location picking shows map → name → favorites → address search in the normal form.
+  Focusing the address opens search within a viewport below the system bars. Results scroll inside
+  that viewport and the focused address field uses the header placement. Back and one-tap selection
+  restore the same map and form with stable camera and draft values. The form shows licensed
+  MapTiler/OSM credits and uses verified addresses, canonical favorites and 300-ms search with a
+  four-character minimum. An eligible query shows a loading state during the debounce and request.
+  The picker ignores responses from abandoned queries.
 - Date options may store their own `startTime`; historical options without it inherit the Event's
   common clock. Times are local to the venue selected by agreement. The API derives IANA zones from
   verified coordinates and rejects clocks invalid at any proposed venue, never guessing a zone from
@@ -300,12 +326,12 @@ Event, Table and result only. See [Community visibility](community.md) and
   there is no screen-local persisted copy. External cards navigate only; invitation decisions remain
   in details. One Table list / Lista Tavoli heading and count legend remain outside the cards.
   Saved/edit/review artwork and draft game previews keep their existing behavior. Event status help
-  keeps its planning/confirmation explanation and player counter; separate date/time and location
-  popovers show authorized alternatives or selected immutable facts, without extra requests.
+  keeps its planning and confirmation explanations. Confirmed and terminated status popovers show the
+  chosen date, time and venue from authorized data on both list and detail cards.
   Group/Event/Table titles retain shared typography and leading identity icons. Group list
-  invitation/request/admin indicators retain their existing explanatory actions. Accepted members also receive a success check
-  with a Group member explanation; pending applicants/invitees and discovery-only viewers never receive
-  that member indicator. Compact picker/detail overlays remain unchanged.
+  invitation/request indicators retain their explanatory actions. Admins, moderators and accepted members
+  use a neutral ID-card trigger. Its Role heading introduces the role with its corresponding colored icon.
+  Pending applicants, invitees and discovery-only viewers never receive an accepted role. Compact picker/detail overlays remain unchanged.
   Generated Group Landscape artwork uses the Group ID, never its mutable name. Uploaded logos remain
   untouched; unsaved Table artwork retains its existing local key until a server ID exists.
 - Main and Group-context Event lists share the horizontal Card frame: stable-ID Constellation artwork
@@ -318,24 +344,30 @@ Event, Table and result only. See [Community visibility](community.md) and
   management, accepted participation, pending participation and demonstrator duty are independent
   indicators. One neutral IdCard role popover lists every applicable current role, accepted consent,
   pending invitation, waiting position and demonstrator duty, with the corresponding role icon before
-  each description; Event roles may span different Tables. The neutral trigger keeps its existing geometry.
+  each description; Event roles may span different Tables. The Event and Table popovers introduce
+  the roles held in the current Event or Table before listing them. The neutral trigger keeps its existing geometry.
   Table seat/queue positions remain mutually exclusive. Current managementRole distinguishes admin and
   moderator without granting capabilities or seats. Unknown cached roles/positions are never invented.
   Planning status uses warning and authoritative readiness: minimum players, pending reservations and
   date/location/game agreement categories, with a combined-constraints explanation when appropriate.
   At least one valid Table can make an Event ready; excluded sibling Tables do not block that readiness.
   Ready Events still require explicit manager confirmation. Confirmed personal participation is success;
-  Event summaries list confirmed own Tables by name, one per row, and disclose other own exclusions. Actual exclusion takes
+  Confirmed Event summaries list Tables where the viewer has a frozen seat or is the assigned
+  demonstrator, one name per row, and disclose other own exclusions. Actual exclusion takes
   precedence over duty/management: a physically excluded Table is danger, an included Table excluding the
   actor is danger-soft. Current management/duty without a player seat uses accent with an explanation;
   genuine nonparticipants use muted. Terminated status retains Flag with accent and winner-only Table
   content. Each included Table in a terminated Event's status popover shows its name and winners on
   the same row, with a warning-colored Trophy and comma-separated real @usernames. A terminated Table's
-  status popover uses the same Trophy and comma-separated winners, without placement rows. Missing
+  status popover shows a short completion description, a bold Winner or Winners heading with a
+  warning Trophy, and each winner on a separate row. Missing
   mirror identities are disclosed, never fabricated from display names. The Results tab keeps its
   position badge, ordering and scores without repeating the position below the username.
-  Location/date controls and Table games appear only for confirmed/terminated included outcomes, retaining
-  their definitive choices after completion. Planning proposals remain in the detail voting sections.
+  The Event status popover groups date/time and venue under separate labels. Confirmed Table list
+  and detail cards offer the selected game in the dice popover. The Table schedule in Details
+  shows the confirmed date and time. The associated Event status popover shows the venue.
+  Proposed date, location and game sections appear only in planning, even when proposal records
+  remain stored after confirmation or termination.
   Games reuse existing approved metadata, never pending proposals, mutations or per-card detail requests.
   Summary data is projected by the authorized API for lists and details; restricted personal/shared-result
   responses retain only their permitted Tables. Popovers retain bounded presentation and platform-owned
@@ -346,8 +378,10 @@ Event, Table and result only. See [Community visibility](community.md) and
   client-side scan or extra admin/moderator increment is allowed. Unavailable Event counts remain
   undisclosed, never invented as zero. Current admin/moderator/member/invitation/request controls
   retain explicit consent and source-complete request attention. Public/Private has its own icon/help;
-  only PUBLIC Groups show approval/review status, retaining rejection reasons and the distinction
-  between pending changes and an already approved revision. Local drafts do not fabricate server roles.
+  only PUBLIC Groups show approval/review status. Rejected changes use a danger-soft exclamation icon
+  and explain that the approved version stays visible. A rejected first approval uses a solid danger
+  X and explains that the Group has not been published. Both popovers display the reason when present.
+  Local drafts do not fabricate server roles.
 - Event Details, Participants and Tables use the same section Card as leaderboards. Their help
   explains registration and roster eligibility during planning, and confirmed seats after
   confirmation. Details also explains the active planning mode, player-count priority and enabled
@@ -365,8 +399,10 @@ Event, Table and result only. See [Community visibility](community.md) and
 - From the main Events list, creation preloads only the source-filtered first page of creator Groups
   into the same scoped Query cache as the picker. The selector also loads before opening in an
   unlocked wizard, uses compact artwork and a bounded scroll viewport, and paginates/searches at source.
-  Opening the native selector dismisses/blurs the active input before displaying options. Locked
-  contextual selection starts no other-Group request; errors and explicit no-Group selection remain.
+  Opening the native selector dismisses/blurs the active input before displaying options.
+  Focusing the Group search docks its field and list below the app header. Back clears the query
+  and restores the anchored selector with the existing Event draft and Group selection.
+  Locked contextual selection starts no other-Group request; errors and explicit no-Group selection remain.
 - Editors keep unsaved values locally. Creation/edits happen only on final confirmation. Wizard
   Table previews reuse the horizontal Table-list artwork/body/control composition, not the detail
   background Card. They expose known draft limits, games, Rating and demonstrator information only;
@@ -804,7 +840,16 @@ failures remain observable, stale confirmations remain cancelable, and no propos
 attention. Assess authenticated web/native runtime acceptance with the
 [verification requirements](verification-and-acceptance.md), separately from source/unit checks.
 
+The game picker uses header search and shows collection-source chips only while search is open.
+The shared ordering row is always available with name, BGG rank, BGG rating, duration, difficulty
+and publication year. Ordering applies before paging the selected collection sources or catalog.
+Search Back restores the default sources and empty text while keeping the selected order.
+
 ## Location time zones
+
+In the location picker, focusing the address opens header search with matches below the field.
+Back restores the map, form and previous verified selection. Choosing a match restores the form
+with the new verified address.
 
 The API uses the offline [geo-tz](https://github.com/evansiroky/node-geo-tz) geographic lookup on
 server-verified coordinates; it does not infer offsets from longitude or the device clock.
@@ -821,6 +866,11 @@ explicit edit. The time-zone change never migrates or deletes historical documen
 
 See [Notifications](notifications.md) for current types, messages, icons and inbox destinations.
 
+Event confirmation and final results are personalized per recipient. Finalized tables share a
+single results notice per Event, with item-level attention for the recipient's tables. Access
+loss and deletion keep recipient-owned informational notices while links fall back to an
+authorized list. Event reminders are opt-in and use the first confirmed assignment for that user.
+
 - Bell alone retains its numerical unread count and `99+`; navigation retains accessible 8px
   numberless dots. All unread dots use stock HeroUI `danger`, never accent. Card/item dots remain
   inside their own layout, after the shrinkable title/name; precise dots stay outside voting actions.
@@ -829,10 +879,10 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
   The obsolete presentation high-water store is removed;
   source change metadata, namespaced identities and acknowledgement cutoffs remain unchanged.
   All counts come from complete recipient-scoped aggregates, not loaded inbox pages.
-- Pending business decisions are separate from unread state. A recipient's actionable invitation
-  keeps its reply indicator until response. Actionable pending invitations stay visible in the
-  popover and unread: informational resource reads and generic mark-read/mark-all skip them; an outgoing Group request retains
-  its waiting clock, never an approval action. Group admins get an owner-only complete pending
+- Pending business decisions are separate from unread state. Pending Group and Table invitations
+  remain actionable after an explicit notification read. A response reads its matching notice.
+  An outgoing Group request
+  retains its waiting clock. Group admins get an owner-only complete pending
   REQUEST count excluding active bans; it drives a request-review glyph beside their status and
   on Members, never a numeric unread badge. Other viewers, including unrelated moderators, receive
   no request count. This is derived read metadata, not persisted Group state or a new permission.
@@ -840,43 +890,49 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
   actual canRespond capability, PENDING INVITATION and open cutoff. There is no Event membership
   and no new organizer approval of Table SELF registrations. Details retain existing authorized,
   version-guarded decisions; card help neither navigates nor submits/reads anything.
-- Attention belongs only to the actual affected entity. Event/Group ancestry remains authorization
-  and routing metadata, never a reason to show an unread dot. Canonical item identities determine
-  ownership: an Event date does not highlight every Table, and a Table game/invitation does not
-  highlight its Event or Group. A notice with genuine points in multiple entities contributes once
-  to each actual owner. Top tabs also signal unread rows inside their authorized category, including
+- Canonical item identities determine attention ownership. An Event date highlights its Event
+  without marking sibling Tables. Table edits and participation mark their Table, the Event card
+  and its Tables tab, and Scheduled when eligible. An Event's Group receives no inherited dot.
+  A notice with genuine points in multiple entities contributes once per owner. Top tabs also
+  signal unread rows inside their authorized category, including
   off-page rows: Registered/Available, Private/Public/discoverable approved Groups, and a Group's
-  actual Event cards. These navigation scopes do not make the Group card an owner, and Table-only
-  points do not highlight Event-list tabs. Overview combines only generic/direct information and its
+  actual Event cards. An Event notice about a newly added Table highlights
+  that card in the Event's Tables tab and remains owned by the Event. Overview combines generic/direct information and its
   own precise points, never Members points. Tab scopes are count-only, not bulk-read targets; known
   read effects reconcile their active and inactive caches immediately and preserve unrelated scopes.
   Category dots survive an in-panel filter that hides an unread row. Retired/removed
   resources stay inbox history without disclosing inaccessible ancestry.
-- New Event edits persist structured, recipient-owned references to the actual changed dates,
-  locations, table games/settings, or removed-option sections. Item identities include resource
-  kind, resource UUID, field and option: equal Group/Event/Table UUIDs cannot collide. Old generic
-  notices remain generic; do not infer precise changes from translated descriptions.
-- Accepted Group memberships identify the real member and Members section. Members-tab and member-row
-  dots are passive and independent of pending request-review glyphs; no timer, observer, app-state or
-  focus transition reads them. Inbox/push links open Members. Source-proven historical actor
-  membership may identify an accepted member only when current membership and timing agree; otherwise
-  historical notices stay generic. Pending membership, discovery and moderation alone never grant
+- Event edits persist separate notices for Date/Time, Place, planning mode, player preference,
+  proposal settings and added or removed Tables. Item identities include resource
+  kind, resource UUID, field and option: equal Group/Event/Table UUIDs cannot collide. Table edits
+  persist their own kinds and exact game points. Table invitation acceptance and booking share a
+  participant point. Retired generic Event updates remain stored and are excluded from readers.
+  Proposal notifications distinguish games, dates and places and preserve the source identity across
+  grouped pending rows. An accepted proposal uses the canonical ballot point and replaces the
+  option-added notice for its authors. See the [proposal notice matrix](notifications.md#proposals).
+- Group membership requests identify the requester and the Members section. Members-tab and member-row
+  dots are passive and independent of request-review controls. A membership approval links to Details.
+  A membership rejection stays in the global inbox. Moderation queue notices use their own header
+  and card counts. An exclusion can keep the Groups tab marked when that Group disappears from the
+  user's lists. Pending membership, discovery and moderation alone never grant
   member-point access. Departed/excluded members retarget to existing Group Overview, not missing rows;
   canonical item identity wins over stale historical section metadata.
 - Group/Event/Table detail cards expose one compact warning-colored bell popover at the right of their title
   band, replacing the below-tab Alert. Its warning tone stays constant; an 8px danger dot remains
-  inside the trigger bounds when the resource has unread changes. The popover combines the resource's
-  authorized tabs, not child-resource attention. Opening it reads nothing. Its minimum size grows
+  inside the trigger bounds when the resource has unread changes. The Event popover includes edits
+  to its Tables. Table invitations and booking activity appear in the Table popover. Opening a
+  popover reads nothing. Its minimum size grows
   naturally with content; only exhausted viewport/safe-area space introduces vertical scrolling.
   Rows remain source-paged and virtualized, and reentry reveals a bounded window of cached pages.
   A danger-soft CheckCheck action, matching the Notifications page, beside the popover title explicitly reads all informational changes
   from the captured resource snapshot, including unloaded pages. Item/vote controls retain passive
-  dots and no read buttons. Pending invitations remain displayed and unread until their guarded
-  response; this action grants no consent. The ordinary page/tab dot scopes remain independent.
+  dots. Table invitations can be explicitly read without changing their guarded response state.
+  The ordinary page/tab dot scopes remain independent.
 - Source supersession preserves the complete inbox history while exposing older duplicates as read.
   Duplicates use recipient, actual notification kind and canonical point identity; different dates,
   options, members and owners remain independent. Generic history without proven point identity is
-  retained conservatively. Event-state notices share a family and are checked against the current
+  retained according to source visibility. Retired kinds are excluded before paging and counting
+  while their stored records are retained. Event-state notices share a family and are checked against the current
   Event status and persisted planning situation, so a superseded ready/blocked state is not shown as
   current. A newer already-read notice also supersedes older copies; deleting its inbox row does not
   resurrect them. Only superseded points are retired: other points of that row can stay unread.
@@ -900,15 +956,12 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
 - One notice affecting multiple points stays unread until all its points are acknowledged. Reading
   an entity's last point immediately clears its related container/navigation dot, even if another
   affected entity still has unread points. Unrelated points and the bell's single unread notice remain.
-  Explicit informational Mark as read/Mark all as read skip actionable pending invitations and never
-  vote, accept invitations or change domain state. Existing explicit confirmed deletion keeps its
+  Explicit informational Mark as read/Mark all as read skip actionable pending Table invitations.
+  These actions grant no consent and change no votes. Existing explicit confirmed deletion keeps its
   separate policy; pending invitation and missing-vote states remain independently visible.
-- Contacts has Connections / Requests / Contacts / Search. Entering main Contacts reads nothing in bulk;
-  explicit inner selection reads only that subsection. Follows and accepted friendship notices
-  belong to Connections; incoming friend requests belong to Requests. Contact rows aggregate their
-  actor's unread social notices. Contact top tabs additionally reflect source-backed unread markers
-  on their loaded rows, including Search results/suggestions and actors present in multiple lists.
-  This display fallback does not change subsection read targets or consume another kind of notice.
+- Contacts has Connections / Requests / Search. Follows and accepted friendship notices belong to
+  Connections. Incoming friend requests belong to Requests. Their dots appear beside the affected
+  person and clear on explicit inbox reads. Opening the linked tab leaves the notice unread.
   Repeated existing follows emit no duplicate notice.
 - Counter batches contain at most 50 unique resource targets. Cache-only navigation observers reuse
   the bell watcher: no per-card notification polling or inbox scans. No notification visibility or
@@ -945,6 +998,9 @@ with `AGREEMENT_COMPLEXITY_LIMIT`, never with an approximate fabricated agreemen
 rechecks authoritative inputs transactionally. Administrator notifications use semantic deduplication;
 there are no repeated identical notifications or player reminders to change votes.
 
+Game rows keep BoardGameGeek information on the lower-right corner of the cover even when the
+vote summary is closed. The same badge is available on the selected game's cover in final Results.
+
 ## Results, lists and transport
 
 - Confirm/reopen-planning dialog actions have semantic icons. In confirmed Events the administrator's
@@ -963,9 +1019,11 @@ there are no repeated identical notifications or player reminders to change vote
   The same roster reader stays mounted across Details/Participants; hidden UI never advances paging.
   Exact invitation-attention links start on Participants without accepting or reading invitations.
   Shared final access exposes Details/Results only, with no private roster or GROUP ranking scope.
-  Confirmed Results rows show avatar, one @username/known fallback and a popover per current rating
-  scope, with no final standings or scores. Terminated Results identify the frozen game when known
-  and preserve immutable classified order, shared ties, bottom-right position badges, unranked ND
+  Confirmed and terminated Results share the same accordion row and identify the frozen game when known.
+  Confirmed rows show avatar, one @username/known fallback and Score ND without a position badge.
+  Expanding an account row shows its current game rating for GLOBAL and the authorized GROUP scope,
+  with any provisional indicator and without before/after or delta. Terminated rows preserve
+  immutable classified order, shared ties, bottom-right position badges, unranked ND
   and exact far-right scores. The podium uses a warning trophy, an accent medal and a default
   medal in order. Other ranked positions use #n. Each account player's row expands to show recorded
   before → after and delta, with semantic direction icons. GLOBAL uses a Globe/accent glyph. Authorized GROUP uses
@@ -1102,14 +1160,19 @@ there are no repeated identical notifications or player reminders to change vote
   BGG retains its existing valid staged workflow and atomic snapshot publication, not a transaction
   held open across external provider requests. No live migration, reset or backfill is performed.
 
-### Contacts tab separation and change alerts
+### Contacts navigation and change alerts
 
-Contacts navigation is Connections / Requests / Contacts / Search. Contacts owns consented device contacts,
-including existing social connections, local unregistered rows, permission/synchronization feedback and paging.
-Web shows the authenticated synced registered contacts available to that client; it does not request a browser
-address book. Search owns only its query and remote results, initially empty and cleared below four characters.
-Each tab has a section guide card. The guide includes the connection or request legend, address
-book guidance, or the search rules for that tab.
+Contacts navigation is Connections / Requests / Search. Search initially shows consented synchronized BGO
+contacts, followed on mobile by local unregistered contacts. It preserves permission and synchronization
+feedback, paging and sharing invites from the address book. Web uses only the synchronized BGO contacts.
+Focusing the input activates header search. With at least four characters, the directory matches names,
+surnames, email addresses and usernames, including a leading @. The results are paginated across all
+eligible BGO users under the existing block rules. Both lists exclude friends, followers, followed
+users and profiles with an incoming or outgoing pending friend request before pagination. The Search
+view also applies known cached relationships while changes reconcile. Back restores the address book
+and clears the query.
+Each tab has a section guide card covering the connection or request legend or the combined search and
+address book behavior.
 Registered-user rows show the real @username below the display name in every Contacts section.
 Unregistered address-book rows have no invented handle. Contacts derives attention from its loaded actor
 rows without inventing a server read subsection.

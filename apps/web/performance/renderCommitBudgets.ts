@@ -61,7 +61,10 @@ export const renderCommitBudgets: Readonly<Record<string, number>> = {
   "GameRating: provisional score and positive delta": 1,
   "GlobalError: report a render exception and offer an accessible retry": 2,
   "Group ban route: open the authorized member roster directly": 8,
+  // Enter search mode and restore its tabs and guide with Back.
+  "Group search route: reset to cached Friends discovery": 8,
   "Group search route: explain the discovery filter before a valid query": 8,
+  "Group search distance: choose a preset from the anchored menu": 6,
   "GroupArtwork: generated deterministic resource image": 1,
   "GroupBanDialog: explicit permanent group exclusion": 4,
   "GroupCard window: twelve cached private groups": 1,
@@ -116,6 +119,7 @@ export const renderCommitBudgets: Readonly<Record<string, number>> = {
   "MobileNumberPage: validate the field and submit the browser country prefix": 10,
   "NameInput: random-name control with resource limits": 1,
   "New event route: switch the draft group without losing the event name": 20,
+  "NotificationArtwork: replace a broken logo with group artwork": 2,
   "NotificationBell: authoritative cached preview updates preserve pending decisions and navigate without implicit reads": 21,
   "NotificationChangeDescription: show localized Unicode text without losing context": 1,
   "NotificationCountBadge: counted attention": 1,

@@ -136,6 +136,7 @@ module.exports = {
         "expo-notifications",
         { icon: "./assets/notification-icon.png", color: nativeColors.notificationTint },
       ],
+      "./plugins/with-notification-image",
       "@react-native-community/datetimepicker",
     ],
     extra: {

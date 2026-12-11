@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noThenProperty: MongoDB $switch requires literal then data fields, not Promise methods. */
+
 import type {
   NotificationAttentionCount,
   NotificationAttentionReference,
@@ -7,8 +8,17 @@ import type {
   ReadNotificationAttentionInput,
 } from "@board-game-organizer/schemas";
 import {
+  EVENT_LIST_FALLBACK_NOTIFICATION_KINDS,
+  EVENT_NAVIGATION_NOTIFICATION_KINDS,
+  PROPOSAL_NOTIFICATION_KINDS,
+  TABLE_ACTIVITY_NOTIFICATION_KINDS,
+  TABLE_EDIT_NOTIFICATION_KINDS,
+  TABLE_PROPOSAL_NOTIFICATION_KINDS,
+} from "@board-game-organizer/schemas";
+import {
   attentionKey,
   emptyAttentionSummary,
+  GROUP_ACCESS_LOSS_NOTICE_KINDS,
   notificationParticipationKinds,
 } from "@board-game-organizer/shared";
 import { type ClientSession, type Db, type Document, ObjectId } from "mongodb";
@@ -27,10 +37,16 @@ import {
   ownerListTargets,
 } from "./notification-item-pipeline";
 import { notificationSupersessionPipeline } from "./notification-supersession";
+import { notificationVisibilityFilter } from "./notification-visibility";
 import { NotificationsRepository } from "./notifications.repository";
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const social = ["friend_request", "friend_request_accepted", "follow"];
+const social = [
+  "friend_request",
+  "friend_request_accepted",
+  "friend_invitation_accepted",
+  "follow",
+];
 const eventKinds = { $regex: "^(event_|table_)" };
 const groupKinds = { $regex: "^group_" };
 const pathMatch = (regex: string) => ({
@@ -49,6 +65,7 @@ export class NotificationAttentionRepository {
   }
   private routing(userId: string, now: string, moderator: boolean, sourceAt = now): Document[] {
     return [
+      { $match: notificationVisibilityFilter() },
       ...notificationSupersessionPipeline(sourceAt),
       { $match: { readAt: { $exists: false } } },
       {
@@ -63,6 +80,10 @@ export class NotificationAttentionRepository {
           _kind: {
             $switch: {
               branches: [
+                {
+                  case: { $in: ["$kind", ["event_reminder", "event_booking_access_lost"]] },
+                  then: null,
+                },
                 { case: { $in: ["$kind", social] }, then: "contact" },
                 {
                   case: {
@@ -103,7 +124,12 @@ export class NotificationAttentionRepository {
               "requests",
               {
                 $cond: [
-                  { $in: ["$kind", ["follow", "friend_request_accepted"]] },
+                  {
+                    $in: [
+                      "$kind",
+                      ["follow", "friend_request_accepted", "friend_invitation_accepted"],
+                    ],
+                  },
                   "connections",
                   null,
                 ],
@@ -458,6 +484,29 @@ export class NotificationAttentionRepository {
         },
       },
       {
+        $set: {
+          _kind: {
+            $cond: [
+              { $eq: ["$kind", "group_membership_rejected"] },
+              null,
+              {
+                $cond: [
+                  { $eq: ["$kind", "group_review_requested"] },
+                  {
+                    $cond: [
+                      { $and: [moderator, { $ne: ["$_groupId", null] }] },
+                      "moderation",
+                      null,
+                    ],
+                  },
+                  "$_kind",
+                ],
+              },
+            ],
+          },
+        },
+      },
+      {
         $lookup: {
           from: COLLECTIONS.GROUP_MEMBERSHIPS,
           localField: "actorUserId",
@@ -578,6 +627,7 @@ export class NotificationAttentionRepository {
               as: "item",
               cond: {
                 $and: [
+                  { $ne: ["$_kind", "moderation"] },
                   { $eq: [{ $ifNull: ["$$item.readAt", null] }, null] },
                   { $lte: [{ $ifNull: ["$$item.changedAt", "$createdAt"] }, new Date(now)] },
                 ],
@@ -675,6 +725,48 @@ export class NotificationAttentionRepository {
       },
       {
         $set: {
+          _proposalNotice: { $in: ["$kind", [...PROPOSAL_NOTIFICATION_KINDS]] },
+          _tableNotice: {
+            $or: [
+              {
+                $and: [
+                  { $eq: ["$kind", "event_results_available"] },
+                  { $gt: [{ $size: "$_tableIds" }, 0] },
+                ],
+              },
+              {
+                $and: [
+                  { $eq: ["$_kind", "table"] },
+                  {
+                    $or: [
+                      {
+                        $in: [
+                          "$kind",
+                          [
+                            ...TABLE_EDIT_NOTIFICATION_KINDS,
+                            ...TABLE_PROPOSAL_NOTIFICATION_KINDS,
+                            "table_invitation",
+                            "table_invitation_accepted",
+                            "table_invitation_declined",
+                          ],
+                        ],
+                      },
+                      {
+                        $and: [
+                          { $in: ["$kind", [...TABLE_ACTIVITY_NOTIFICATION_KINDS]] },
+                          { $isNumber: "$copy.tableNumber" },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      {
+        $set: {
           _eventId: { $cond: [{ $in: ["$_kind", ["event", "table"]] }, "$_eventId", null] },
           _groupId: {
             $cond: [{ $in: ["$_kind", ["group", "event", "table"]] }, "$_groupId", null],
@@ -682,8 +774,20 @@ export class NotificationAttentionRepository {
           _ownerEvents: {
             $cond: [
               { $and: [{ $ne: ["$_kind", null] }, { $gt: [{ $size: "$_items" }, 0] }] },
-              { $setIntersection: [itemOwnerIds("$_items", "event"), ["$_eventId"]] },
-              { $cond: [{ $eq: ["$_kind", "event"] }, ["$_eventId"], []] },
+              {
+                $cond: [
+                  "$_tableNotice",
+                  ["$_eventId"],
+                  { $setIntersection: [itemOwnerIds("$_items", "event"), ["$_eventId"]] },
+                ],
+              },
+              {
+                $cond: [
+                  { $or: [{ $eq: ["$_kind", "event"] }, "$_tableNotice"] },
+                  ["$_eventId"],
+                  [],
+                ],
+              },
             ],
           },
           _ownerGroups: {
@@ -695,7 +799,51 @@ export class NotificationAttentionRepository {
           },
         },
       },
-      { $set: { _lists: ownerListTargets("$_ownerEvents", "$_ownerGroups") } },
+      {
+        $set: {
+          _lists: {
+            $setUnion: [
+              ownerListTargets("$_ownerEvents", "$_ownerGroups"),
+              {
+                $cond: [
+                  {
+                    $and: [
+                      { $in: ["$kind", [...GROUP_ACCESS_LOSS_NOTICE_KINDS]] },
+                      { $in: ["$groupAttentionType", ["PRIVATE", "PUBLIC"]] },
+                    ],
+                  },
+                  [{ kind: "group-list", id: "$groupAttentionType" }],
+                  [],
+                ],
+              },
+              {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ["$href", "/events"] },
+                      { $in: ["$kind", [...EVENT_LIST_FALLBACK_NOTIFICATION_KINDS]] },
+                    ],
+                  },
+                  [{ kind: "event-list", id: "mine" }],
+                  [],
+                ],
+              },
+            ],
+          },
+          _historyTableIds: {
+            $cond: [
+              "$_proposalNotice",
+              [],
+              {
+                $setIntersection: [
+                  "$_tableIds",
+                  { $ifNull: [{ $arrayElemAt: ["$_event.personalTableIds", 0] }, []] },
+                ],
+              },
+            ],
+          },
+        },
+      },
     ];
   }
   /** Shared recipient/current-source authorization for bounded notification-domain projections. */
@@ -726,6 +874,10 @@ export class NotificationAttentionRepository {
   private matches(target: NotificationAttentionTarget): Document {
     if (target.kind === "event-list" || target.kind === "group-list")
       return { _lists: { $elemMatch: target } };
+    if (target.kind === "moderation")
+      return target.id === "groups"
+        ? { _kind: "moderation" }
+        : { _kind: "moderation", _idTarget: target.id };
     if (target.kind === "item")
       return {
         $or: [{ "_items.id": target.id }, { "_items.sectionId": target.id }],
@@ -753,21 +905,24 @@ export class NotificationAttentionRepository {
           $group: {
             _id: null,
             inbox: { $sum: 1 },
-            tables: sum({
-              $gt: [
+            tables: sum({ $gt: [{ $size: "$_historyTableIds" }, 0] }),
+            events: sum({
+              $or: [
+                { $gt: [{ $size: mainEventLists("$_lists") }, 0] },
                 {
-                  $size: {
-                    $setIntersection: [
-                      "$_tableIds",
-                      { $ifNull: [{ $arrayElemAt: ["$_event.personalTableIds", 0] }, []] },
-                    ],
-                  },
+                  $and: [
+                    { $gt: [{ $size: "$_ownerEvents" }, 0] },
+                    { $in: ["$kind", [...EVENT_NAVIGATION_NOTIFICATION_KINDS]] },
+                  ],
                 },
-                0,
               ],
             }),
-            events: sum({ $gt: [{ $size: mainEventLists("$_lists") }, 0] }),
-            groups: sum({ $gt: [{ $size: "$_ownerGroups" }, 0] }),
+            groups: sum({
+              $or: [
+                { $gt: [{ $size: "$_ownerGroups" }, 0] },
+                { $in: ["$kind", ["group_banned", ...GROUP_ACCESS_LOSS_NOTICE_KINDS]] },
+              ],
+            }),
             contacts: sum({ $eq: ["$_kind", "contact"] }),
             requests: sum({ $eq: ["$_section", "requests"] }),
             connections: sum({ $eq: ["$_section", "connections"] }),
@@ -791,12 +946,7 @@ export class NotificationAttentionRepository {
                 groupId: "$_groupId",
                 section: "$_section",
                 tableIds: "$_tableIds",
-                historyTableIds: {
-                  $setIntersection: [
-                    "$_tableIds",
-                    { $ifNull: [{ $arrayElemAt: ["$_event.personalTableIds", 0] }, []] },
-                  ],
-                },
+                historyTableIds: "$_historyTableIds",
                 itemIds: {
                   $setDifference: [{ $setUnion: ["$_items.id", "$_items.sectionId"] }, [null]],
                 },
@@ -847,6 +997,7 @@ export class NotificationAttentionRepository {
                                 "group_review_requested",
                                 "event_agreement_ready",
                                 "event_proposal_created",
+                                ...PROPOSAL_NOTIFICATION_KINDS,
                               ],
                             ],
                           },
@@ -1008,10 +1159,15 @@ export class NotificationAttentionRepository {
                 _items: { $size: 0 },
                 kind: {
                   $nin: [
+                    "group_invitation",
+                    "group_banned",
+                    "group_membership_rejected",
                     "group_membership_requested",
                     "group_review_requested",
                     "event_agreement_ready",
                     "event_proposal_created",
+                    ...GROUP_ACCESS_LOSS_NOTICE_KINDS,
+                    ...PROPOSAL_NOTIFICATION_KINDS,
                   ],
                 },
               },

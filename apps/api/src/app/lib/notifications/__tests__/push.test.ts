@@ -32,6 +32,13 @@ vi.mock("@/app/lib/notifications/push-subscriptions.repository", () => ({
     };
   }),
 }));
+vi.mock("../notification-attention.repository", () => ({
+  NotificationAttentionRepository: class {
+    async snapshot() {
+      return { snapshot: { unreadCount: mocks.unreadCount } };
+    }
+  },
+}));
 vi.mock("node:http2", async () => {
   const actual = await vi.importActual<typeof import("node:http2")>("node:http2");
   return {
@@ -59,7 +66,9 @@ vi.mock("node:http2", async () => {
   };
 });
 
-import { dispatchNotifications } from "../push";
+import { verifyNotificationPushImage } from "../notification-image-token";
+
+let dispatchNotifications: typeof import("../push").dispatchNotifications;
 
 const notification: Notification = {
   _id: new ObjectId(),
@@ -105,7 +114,8 @@ function setApnsCredentials() {
 }
 
 describe("push delivery", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.resetModules();
     vi.clearAllMocks();
     mocks.notifications = [notification];
     mocks.targets = [];
@@ -127,6 +137,7 @@ describe("push delivery", () => {
       delete process.env[key];
     }
     vi.stubGlobal("fetch", vi.fn());
+    ({ dispatchNotifications } = await import("../push"));
   });
 
   it("returns without database work for no notification ids", async () => {
@@ -153,6 +164,40 @@ describe("push delivery", () => {
       "Push notification delivery failed",
       expect.objectContaining({ provider: "fcm" }),
     );
+  });
+
+  it("uses the same signed artwork with FCM, Web Push and APNs mutable content", async () => {
+    setFirebaseCredentials();
+    setApnsCredentials();
+    mocks.targets = [
+      subscription("fcm", "web"),
+      subscription("fcm", "android"),
+      subscription("apns", "ios"),
+    ];
+    vi.stubEnv("NOTIFICATION_IMAGE_ORIGIN", "https://api.test");
+    vi.stubEnv("CLERK_SECRET_KEY", "scope-secret-for-test");
+    try {
+      vi.mocked(fetch).mockImplementation(async (url) =>
+        Response.json(String(url).includes("oauth2") ? { access_token: "access" } : {}),
+      );
+      await dispatchNotifications([notification._id]);
+      const [web, android] = vi
+        .mocked(fetch)
+        .mock.calls.filter(([url]) => String(url).includes("messages:send"))
+        .map(([, init]) => JSON.parse(String(init?.body)).message);
+      const image = new URL(web.data.image);
+      expect(image.pathname).toBe(`/api/notifications/image/${notification._id.toHexString()}.png`);
+      expect(verifyNotificationPushImage(notification._id.toHexString(), image.searchParams)).toBe(
+        true,
+      );
+      expect(android.android.notification.image).toBe(image.href);
+      expect(JSON.parse(mocks.requestBodies[0])).toMatchObject({
+        image: image.href,
+        aps: { "mutable-content": 1, alert: { title: notification.title } },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it.each(["web", "android"] as const)("sends FCM %s payloads", async (platform) => {
@@ -228,16 +273,18 @@ describe("push delivery", () => {
   it("removes unregistered FCM tokens", async () => {
     setFirebaseCredentials();
     mocks.targets = [subscription("fcm", "android")];
-    vi.mocked(fetch).mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          error: {
-            details: [{ errorCode: "UNREGISTERED" }],
-          },
-        }),
-        { status: 404 },
-      ),
-    );
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ access_token: "access" }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              details: [{ errorCode: "UNREGISTERED" }],
+            },
+          }),
+          { status: 404 },
+        ),
+      );
     await dispatchNotifications([notification._id]);
     expect(mocks.removeToken).toHaveBeenCalledWith("device-token-1234567890");
   });
@@ -253,6 +300,22 @@ describe("push delivery", () => {
       expect.objectContaining({ provider: "fcm", error: "network" }),
     );
     expect(JSON.stringify(error.mock.calls)).not.toContain("device-token");
+  });
+
+  it("routes cancellation to Scheduled, uses text without an accessible image, and shares the APNs token", async () => {
+    setApnsCredentials();
+    mocks.targets = [subscription("apns", "ios")];
+    mocks.notifications = [
+      { ...notification, href: "/events", kind: "event_cancelled" },
+      { ...notification, _id: new ObjectId(), href: "/events", kind: "event_cancelled" },
+    ];
+    await dispatchNotifications(mocks.notifications.map(({ _id }) => _id));
+    expect(mocks.requestBodies).toHaveLength(2);
+    const [first, second] = mocks.requestBodies.map((payload) => JSON.parse(payload));
+    expect(first).toMatchObject({ href: "/events", tab: "mine" });
+    expect(first).not.toHaveProperty("image");
+    expect(second.aps).not.toHaveProperty("mutable-content");
+    expect(mocks.requestHeaders[0].authorization).toBe(mocks.requestHeaders[1].authorization);
   });
 
   it("sends APNs payload and selects production host configuration", async () => {

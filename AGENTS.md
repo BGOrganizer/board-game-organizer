@@ -153,6 +153,9 @@ Report unavailable kernel limits separately from the application limits actually
 - Use `children` for static composition and render props when returning state/actions to children.
   Do not build a universal page renderer with platform flags or `cloneElement` contracts. Share
   behavior such as paging, while keeping web/native rendering and accessibility platform-owned.
+- Table Results reuse one player accordion per client. Confirmed rows show ND and current ratings
+  in authorized scopes. Finished rows show final positions, scores and immutable rating transitions.
+  See [Results, lists and transport](docs/groups-events-tables.md#results-lists-and-transport).
 - Use installed HeroUI controls where available. Custom controls must cover an unsupported need and
   retain accessibility and the existing semantic styling.
 - One public/top-level component per file, named after it. Private components used only in that
@@ -181,6 +184,8 @@ Report unavailable kernel limits separately from the application limits actually
   remain at least 44px. Reuse each app's `common/layout/headerStyles` and existing header components.
   Back controls keep native navigation dispatch and existing route-removal/inline-picker guards;
   reset merged header options explicitly so inline picker controls never leak into the parent.
+- Game information belongs on the lower-right of the game cover. The badge stays independently
+  actionable while the vote accordion is collapsed and uses the same BGG metadata in finished results.
 - Give actions semantic colors matching their intent: primary for confirmation, danger for
   destructive actions, and neutral for cancellation. Do not rely on color alone to convey meaning.
   Prefer icon-only actions in tight spaces when the icon is self-explanatory; otherwise show text.
@@ -191,7 +196,40 @@ Report unavailable kernel limits separately from the application limits actually
   button; do not add a submit button. Main Events/Tables, owned Private/Public Groups and Group-context
   Events instead use Filter inputs with an accessible name, no visible label or inline help, no
   minimum length, a 300 ms debounce and a clear action. Their escaped name query stays inside the
-  selected authorized list before paging. Group Search retains its four-character discovery minimum.
+  selected authorized list before paging. Owned Groups, main Events and Group-context Events use
+  active header search to show their filter chips. Back restores the list and resets the text and
+  chips. Ordering stays available directly below the controls in both views. History uses header
+  search and sorts the authorized source by game name, confirmed start or seated player count before
+  pagination. Event-detail Tables use the same search and sort the bounded list locally by title or
+  seated player count.
+  Group Search starts with Friends selected, accepts one
+  character or an empty filter-only request, and matches approved names and venue addresses.
+  Apply discovery filters before pagination. Request Nearby location on tap and keep discovery
+  text and coordinates out of native persistence. Show discovery chips only while the search field
+  takes over the header. Use an anchored distance menu after the Nearby chip with presets up to
+  100 km, and scope the active proximity query to its selected radius.
+- Contacts has Connections, Requests and Search. The Search tab opens with registered BGO contacts
+  first and local unregistered contacts on mobile. Header search pages through the authorized BGO
+  directory by name, surname, email or username. Both discovery lists exclude existing connections
+  and pending requests before server pagination. Back clears the query and restores the address book.
+- Use the platform's shared `FilterChips` for compact list filters. Keep the visible chip compact
+  and its native or coarse-pointer touch target at least 44 px.
+- Use `ListOrdering` for the name/date selector and direction action in Group and Event lists.
+  Apply role and ordering parameters before source pagination, and scope the cache key to both.
+  Use the same ordering control for History, Event-detail Tables and BGG collection and picker lists.
+  BGG collection and game picker chips appear only in header search. Back restores default sources
+  and clears the text while preserving the selected order. The location picker restores the previous
+  address selection when search is canceled. Keep the native search viewport below the system bars.
+  The Event Group selector and ranking game selector share the under-header position on search focus.
+  Back in the Event Group selector clears search and restores the anchored list.
+  See the [list contract](docs/groups-events-tables.md#results-lists-and-transport).
+- Reuse Group, Event and Table card indicators in lists and details. Group roles use a neutral
+  ID-card trigger with the colored role icon inside. Public Group review uses a danger-soft
+  exclamation for rejected edits and a solid danger X for a rejected first approval.
+  The Event status popover shows the chosen schedule and venue, and lists the viewer's confirmed
+  seats and demonstrations while confirmed. Confirmed Table cards show the selected game popover,
+  and Table Details retains the schedule. The finished Table flag lists winners one per row.
+  Proposed date, location and game sections are visible only in planning.
 - For every variable-length list, default to paginated data and virtualized rendering: use
   `FlatList` or `SectionList` on mobile and pagination (plus windowing when large) on web. Load
   further pages as the user scrolls; do not render an entire address book, search result set, or
@@ -204,7 +242,8 @@ Report unavailable kernel limits separately from the application limits actually
   before slicing. Reset local presentation for a changed API/user/query/snapshot; reject stale
   callbacks, coalesce duplicate end events and guard any in-flight fetch. Reuse stable row identities,
   callbacks and memoized derivation; tune virtualization without assuming fixed row heights.
-  Reset-to-top is valid when the flow allows it; do not keep a full hidden picker mounted solely
+  Keep Web viewport measurements current and commit viewport-driven updates when the visible row
+  range changes. Reset-to-top is valid when the flow allows it; do not keep a full hidden picker mounted solely
   for speed. Follow [client responsiveness defaults](README.md#client-responsiveness-defaults).
 - Profile both entry/reentry and Back/selection-to-form transitions. Query/MMKV cache hits avoid
   data reloads, not React/native subtree mounting, validation, serialization or layout work. Keep
@@ -226,9 +265,16 @@ Report unavailable kernel limits separately from the application limits actually
 - Native eligible canonical data uses the central encrypted account/API-owned persistence policy.
   Do not persist credentials, raw contacts, optimistic overlays, transient searches or mutations.
   Restored data grants no authentication/consent/capability. Purge safeguards include late callbacks.
-- Notification reads and pending decisions remain separate: only actual invitation responses grant
-  consent and acknowledge those decisions. Container entry, time, focus, scrolling or votes never read notices.
+- Notification reads and pending decisions remain separate. Only actual invitation responses grant
+  consent. Group and Table invitations remain available to accept or decline after an explicit
+  notification read. Use the same source item when a Table edit appears in both resource bells.
+  Game proposal notices also share one source across both bells. Use stable pending-choice
+  identities and the canonical ballot item after acceptance.
+  Navigation, container entry, time, focus, scrolling and votes never read the scoped notices.
   Source acknowledgments reconcile related indicators immediately, preserving later/unshown information.
+  Apply retired-kind visibility before paging and counting, and preserve the underlying records.
+  Web, Mobile and MCP writes use the same notification-producing domain operations.
+  Authorize artwork at read time and preserve text delivery when image rendering is unavailable.
 - Read [State, cache and startup](docs/state-and-cache.md) for workers, polling exceptions,
   persistence eligibility and mutation behavior; [Notification attention](docs/groups-events-tables.md#notification-attention)
   owns dots, Alerts and partial-read semantics.
