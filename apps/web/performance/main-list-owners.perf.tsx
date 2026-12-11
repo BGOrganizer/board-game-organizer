@@ -1,12 +1,7 @@
 import { groupRecordKeys } from "@board-game-organizer/shared";
 import { useAppStore } from "@board-game-organizer/store";
 import { configure, measureRenders } from "@callstack/reassure-measure";
-import {
-  defaultScheduler,
-  notifyManager,
-  QueryClient,
-  QueryClientProvider,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   type Dispatch,
@@ -128,7 +123,6 @@ configure({
   warmupRuns: 1,
 });
 afterEach(() => {
-  notifyManager.setScheduler(defaultScheduler);
   cleanupOwners();
   vi.unstubAllGlobals();
 });
@@ -146,8 +140,6 @@ async function visit(owner: MainListOwner, name: string) {
 const mainScenario =
   "Main list owners: Groups Events History cached reentry and real authoritative refresh";
 test(mainScenario, async () => {
-  // Keep Query deliveries inside the React act turn for each measured interaction.
-  notifyManager.setScheduler(queueMicrotask);
   const events = await EventsPage({ searchParams: Promise.resolve({}) });
   const result = await measureRenders(<MainOwnerJourney events={events} />, {
     scenario: async () => {

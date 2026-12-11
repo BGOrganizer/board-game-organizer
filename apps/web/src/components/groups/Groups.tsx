@@ -4,7 +4,7 @@ import { Tabs } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowLeft, Globe, LockKeyhole, Search } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useLayoutEffect, useState } from "react";
+import { memo, useLayoutEffect, useState } from "react";
 import { HeaderActions } from "@/components/common/layout/HeaderActions";
 import { HEADER_ICON_CLASS, headerControlClassName } from "@/components/common/layout/headerStyles";
 import { TabBar } from "@/components/common/ui/TabBar";
@@ -33,16 +33,28 @@ function GroupSearchBack({ onBack }: { onBack: () => void }) {
   );
 }
 
-function GroupTabBarVisibility({
-  children,
-  ownedSearch,
-}: {
-  children: ReactNode;
-  ownedSearch: boolean;
-}) {
+const GroupTabBar = memo(function GroupTabBar({ ownedSearch }: { ownedSearch: boolean }) {
+  const { t } = useLingui();
   const discovery = useGroupSearchMode();
-  return <div hidden={discovery || ownedSearch}>{children}</div>;
-}
+  return (
+    <div hidden={discovery || ownedSearch}>
+      <TabBar label={t`Groups navigation`}>
+        <TabTrigger icon={LockKeyhole} id="private">
+          {t`Private groups`}
+          <NotificationTabBadge target={{ kind: "group-list", id: "PRIVATE" }} />
+        </TabTrigger>
+        <TabTrigger icon={Globe} id="public">
+          {t`Public groups`}
+          <NotificationTabBadge target={{ kind: "group-list", id: "PUBLIC" }} />
+        </TabTrigger>
+        <TabTrigger icon={Search} id="search">
+          {t`Search`}
+          <NotificationTabBadge target={{ kind: "group-list", id: "search" }} />
+        </TabTrigger>
+      </TabBar>
+    </div>
+  );
+});
 
 function GroupSectionFromLink({ section }: { section: "private" | "public" }) {
   const { setSection } = useGroupNavigation();
@@ -51,7 +63,6 @@ function GroupSectionFromLink({ section }: { section: "private" | "public" }) {
 }
 
 export function Groups({ initialSection }: { initialSection?: "private" | "public" | "search" }) {
-  const { t } = useLingui();
   const { options, section, setSection, closeSearch } = useGroupNavigation();
   const [ownedSearch, setOwnedSearch] = useState(false);
   return (
@@ -78,22 +89,7 @@ export function Groups({ initialSection }: { initialSection?: "private" | "publi
           }
         }}
       >
-        <GroupTabBarVisibility ownedSearch={ownedSearch}>
-          <TabBar label={t`Groups navigation`}>
-            <TabTrigger icon={LockKeyhole} id="private">
-              {t`Private groups`}
-              <NotificationTabBadge target={{ kind: "group-list", id: "PRIVATE" }} />
-            </TabTrigger>
-            <TabTrigger icon={Globe} id="public">
-              {t`Public groups`}
-              <NotificationTabBadge target={{ kind: "group-list", id: "PUBLIC" }} />
-            </TabTrigger>
-            <TabTrigger icon={Search} id="search">
-              {t`Search`}
-              <NotificationTabBadge target={{ kind: "group-list", id: "search" }} />
-            </TabTrigger>
-          </TabBar>
-        </GroupTabBarVisibility>
+        <GroupTabBar ownedSearch={ownedSearch} />
         <Tabs.Panel id="private" className="pt-0">
           <GroupList type="PRIVATE" onSearchActiveChange={setOwnedSearch} />
         </Tabs.Panel>
