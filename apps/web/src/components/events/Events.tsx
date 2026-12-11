@@ -11,25 +11,23 @@ import { NotificationTabBadge } from "@/components/notifications/NotificationTab
 import { useCommunityApi } from "@/lib/useCommunityApi";
 import { EventList } from "./EventList";
 
-const EventTabBar = memo(function EventTabBar({ searchActive }: { searchActive: boolean }) {
+const EventTabBar = memo(function EventTabBar() {
   const { t } = useLingui();
   return (
-    <div hidden={searchActive} className={searchActive ? undefined : "contents"}>
-      <TabBar label={t`Events navigation`}>
-        <TabTrigger icon={CalendarCheck} id="mine">
-          {t`Scheduled`}
-          <NotificationTabBadge target={{ kind: "event-list", id: "mine" }} />
-        </TabTrigger>
-        <TabTrigger icon={CalendarSearch} id="available">
-          {t`Available events`}
-          <NotificationTabBadge target={{ kind: "event-list", id: "available" }} />
-        </TabTrigger>
-        <TabTrigger icon={Flag} id="terminated">
-          {t`Terminated events`}
-          <NotificationTabBadge target={{ kind: "event-list", id: "terminated" }} />
-        </TabTrigger>
-      </TabBar>
-    </div>
+    <TabBar label={t`Events navigation`}>
+      <TabTrigger icon={CalendarCheck} id="mine">
+        {t`Scheduled`}
+        <NotificationTabBadge target={{ kind: "event-list", id: "mine" }} />
+      </TabTrigger>
+      <TabTrigger icon={CalendarSearch} id="available">
+        {t`Available events`}
+        <NotificationTabBadge target={{ kind: "event-list", id: "available" }} />
+      </TabTrigger>
+      <TabTrigger icon={Flag} id="terminated">
+        {t`Terminated events`}
+        <NotificationTabBadge target={{ kind: "event-list", id: "terminated" }} />
+      </TabTrigger>
+    </TabBar>
   );
 });
 
@@ -66,7 +64,9 @@ export function Events({
       ]}
     >
       <Tabs selectedKey={section} onSelectionChange={(key) => setSection(String(key))}>
-        <EventTabBar searchActive={searchActive} />
+        <div hidden={searchActive} className={searchActive ? undefined : "contents"}>
+          <EventTabBar />
+        </div>
         <Tabs.Panel id="mine" className="pt-0">
           <EventList section="mine" canCreate={canCreate} onSearchActiveChange={setSearchActive} />
         </Tabs.Panel>

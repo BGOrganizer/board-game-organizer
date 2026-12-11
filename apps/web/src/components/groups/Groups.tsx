@@ -33,26 +33,32 @@ function GroupSearchBack({ onBack }: { onBack: () => void }) {
   );
 }
 
-const GroupTabBar = memo(function GroupTabBar({ ownedSearch }: { ownedSearch: boolean }) {
-  const { t } = useLingui();
+function GroupTabBarVisibility({ ownedSearch }: { ownedSearch: boolean }) {
   const discovery = useGroupSearchMode();
   return (
     <div hidden={discovery || ownedSearch}>
-      <TabBar label={t`Groups navigation`}>
-        <TabTrigger icon={LockKeyhole} id="private">
-          {t`Private groups`}
-          <NotificationTabBadge target={{ kind: "group-list", id: "PRIVATE" }} />
-        </TabTrigger>
-        <TabTrigger icon={Globe} id="public">
-          {t`Public groups`}
-          <NotificationTabBadge target={{ kind: "group-list", id: "PUBLIC" }} />
-        </TabTrigger>
-        <TabTrigger icon={Search} id="search">
-          {t`Search`}
-          <NotificationTabBadge target={{ kind: "group-list", id: "search" }} />
-        </TabTrigger>
-      </TabBar>
+      <GroupTabBar />
     </div>
+  );
+}
+
+const GroupTabBar = memo(function GroupTabBar() {
+  const { t } = useLingui();
+  return (
+    <TabBar label={t`Groups navigation`}>
+      <TabTrigger icon={LockKeyhole} id="private">
+        {t`Private groups`}
+        <NotificationTabBadge target={{ kind: "group-list", id: "PRIVATE" }} />
+      </TabTrigger>
+      <TabTrigger icon={Globe} id="public">
+        {t`Public groups`}
+        <NotificationTabBadge target={{ kind: "group-list", id: "PUBLIC" }} />
+      </TabTrigger>
+      <TabTrigger icon={Search} id="search">
+        {t`Search`}
+        <NotificationTabBadge target={{ kind: "group-list", id: "search" }} />
+      </TabTrigger>
+    </TabBar>
   );
 });
 
@@ -89,7 +95,7 @@ export function Groups({ initialSection }: { initialSection?: "private" | "publi
           }
         }}
       >
-        <GroupTabBar ownedSearch={ownedSearch} />
+        <GroupTabBarVisibility ownedSearch={ownedSearch} />
         <Tabs.Panel id="private" className="pt-0">
           <GroupList type="PRIVATE" onSearchActiveChange={setOwnedSearch} />
         </Tabs.Panel>
