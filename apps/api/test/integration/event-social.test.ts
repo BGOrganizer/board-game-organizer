@@ -205,8 +205,12 @@ it("authorizes accepted participants and demonstrators in planning without expos
     unreadChat: false,
     photoUploadsAvailable: false,
   };
-  for (const actor of [owner, member, demo])
-    await expect(service.access(eventId, actor)).resolves.toEqual(planning);
+  for (const [actor, role] of [
+    [owner, "admin"],
+    [member, "participant"],
+    [demo, "demonstrator"],
+  ] as const)
+    await expect(service.access(eventId, actor)).resolves.toEqual({ ...planning, role });
   await expect(service.access(eventId, pending)).resolves.toMatchObject({
     canChat: false,
     canReadWall: false,
