@@ -7,6 +7,7 @@ import type {
 } from "@board-game-organizer/schemas";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { HeaderHeightContext } from "expo-router/react-navigation";
 import { AppState, DeviceEventEmitter, Platform } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import EventChatScreen from "@/app/event/chat";
@@ -372,6 +373,50 @@ function Fixture({
     </QueryClientProvider>
   );
 }
+
+it.each([
+  { os: "android", show: "keyboardDidShow", hide: "keyboardDidHide" },
+  { os: "ios", show: "keyboardWillShow", hide: "keyboardWillHide" },
+] as const)(
+  "keeps the $os composer above the keyboard and restores it when the keyboard closes",
+  async ({ os, show, hide }) => {
+    Object.defineProperty(Platform, "OS", { configurable: true, value: os });
+    const headerHeight = 68;
+    await render(
+      <HeaderHeightContext.Provider value={headerHeight}>
+        <Fixture mode="chat" />
+      </HeaderHeightContext.Provider>,
+    );
+    const input = await screen.findByTestId("event-chat-input");
+    const viewport = screen.getByTestId("event-chat-viewport");
+    const closedHeight = 844 - headerHeight;
+    const keyboardTop = 550;
+    const resize = (height: number) =>
+      fireEvent.layout(viewport, { x: 0, y: 0, width: 390, height });
+    const frame = {
+      duration: 0,
+      easing: "keyboard",
+      endCoordinates: { screenX: 0, screenY: keyboardTop, width: 390, height: 844 - keyboardTop },
+    };
+
+    await resize(closedHeight);
+    await fireEvent(input, "focus");
+    await act(() => DeviceEventEmitter.emit(show, frame));
+    expect(viewport).toHaveStyle({ paddingBottom: 844 - keyboardTop });
+    await fireEvent.changeText(input, "Keyboard draft");
+    expect(screen.getByTestId("event-chat-send")).toBeEnabled();
+
+    await act(() => DeviceEventEmitter.emit(hide, frame));
+    expect(viewport).toHaveStyle({ paddingBottom: 0 });
+    expect(input).toHaveDisplayValue("Keyboard draft");
+
+    // A window that has already resized to the keyboard needs no extra padding.
+    await resize(keyboardTop - headerHeight);
+    await act(() => DeviceEventEmitter.emit(show, frame));
+    expect(viewport).toHaveStyle({ paddingBottom: 0 });
+    await act(() => DeviceEventEmitter.emit(hide, frame));
+  },
+);
 
 it("loads older chat pages, keeps a failed draft, and reconciles the successful message", async () => {
   state.historyStatus = 503;

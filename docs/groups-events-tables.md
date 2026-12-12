@@ -873,7 +873,8 @@ The Wall is available for confirmed and finished Events. Admins and moderators p
 with photos and optional captions. The eligible audience can comment and toggle one reaction per
 post. Managers can remove posts. Photo requests verify current membership and post visibility.
 The chat read marker advances only through a visible message and owns its unread dot independently
-of Event notices.
+of Event notices. On Android and iOS, the message field and send button sit above the open keyboard
+and return to the bottom of the chat when it closes.
 
 ## Notification attention
 

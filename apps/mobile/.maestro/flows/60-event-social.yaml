@@ -20,10 +20,17 @@ tags: [manual, events]
 - tapOn:
     id: event-chat-input
 - inputText: ${SOCIAL_MESSAGE}
+- assertVisible:
+    id: event-chat-input
+- assertVisible:
+    id: event-chat-send
+    enabled: true
 - tapOn:
     id: event-chat-send
 - assertVisible: ${SOCIAL_MESSAGE}
 - hideKeyboard
+- assertVisible:
+    id: event-chat-input
 - back
 - assertVisible:
     id: top-tab-participants

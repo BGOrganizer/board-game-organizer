@@ -14,14 +14,7 @@ import { Typography } from "heroui-native/text";
 import { TextField } from "heroui-native/text-field";
 import { MessageCircle, Send } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import {
-  AppState,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  View,
-  type ViewToken,
-} from "react-native";
+import { AppState, FlatList, KeyboardAvoidingView, View, type ViewToken } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { Input } from "@/components/common/ui/Input";
@@ -120,8 +113,9 @@ export function EventChat({ options, eventId }: { options: CommunityApiOptions; 
   return (
     <KeyboardAvoidingView
       className="bg-background"
+      testID="event-chat-viewport"
       style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior="padding"
       keyboardVerticalOffset={headerHeight}
     >
       <FlatList
