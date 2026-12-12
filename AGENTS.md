@@ -279,8 +279,9 @@ Report unavailable kernel limits separately from the application limits actually
   Authorize artwork at read time and preserve text delivery when image rendering is unavailable.
 - Event chat and wall access must use the current authorized Event audience. Keep chat history
   paginated and account-scoped, and poll only when the conversation is active. Keep the mobile
-  composer above the keyboard using the measured native overlap and navigation header offset.
-  Keep the wall comment cooldown independent of background list refreshes.
+  chat composer above the keyboard using the measured native overlap and navigation header offset.
+  Size wall sheets to the visible viewport and apply the bottom safe area inside the sheet.
+  Keep the comment list scrollable above its composer and the cooldown independent of list refreshes.
   Verify photo access per request and keep the original file and storage credentials outside
   client caches.
 - Confirmed Event reminders run automatically for eligible accounts, once per Event and recipient.

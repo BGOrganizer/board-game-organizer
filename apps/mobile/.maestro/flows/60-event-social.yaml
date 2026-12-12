@@ -87,6 +87,8 @@ tags: [manual, events]
             - assertVisible:
                 id: event-wall-comment-input
             - inputText: ${SOCIAL_WALL_COMMENT + ' 2'}
+            - assertVisible:
+                id: event-wall-comment-input
             - extendedWaitUntil:
                 visible:
                   id: event-wall-send-comment
@@ -115,9 +117,21 @@ tags: [manual, events]
                 id: event-wall-cancel-post
             - tapOn:
                 id: event-wall-caption
+            - tapOn:
+                id: event-wall-cancel-post
+            - assertNotVisible:
+                id: event-wall-caption
+            - tapOn:
+                id: event-wall-new-post
+            - tapOn:
+                id: event-wall-caption
             - inputText: ${SOCIAL_WALL_POST}
             - assertVisible:
                 id: event-wall-caption
+            - assertVisible:
+                id: event-wall-cancel-post
+            - assertVisible:
+                id: event-wall-publish
             - hideKeyboard
             - assertVisible:
                 id: event-wall-caption

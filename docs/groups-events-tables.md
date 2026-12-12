@@ -881,11 +881,12 @@ for the comments list to refresh. Managers can remove posts. Photo requests veri
 membership and post visibility.
 The chat read marker advances only through a visible message and owns its unread dot independently
 of Event notices. On Android and iOS, the message field and send button sit above the open keyboard
-and return to the bottom of the chat when it closes. The mobile post and comment fields also
-remain above the keyboard. The post sheet restores its content height when the keyboard closes and
-keeps Cancel inside the bottom safe area. Pending messages, posts, comments and reactions appear
-immediately. A pending post shows local photo previews during upload. Confirming a deletion hides the
-post immediately. Server responses reconcile each change, and a failure rolls back only that change.
+and return to the bottom of the chat when it closes. The mobile post and comment sheets are
+anchored to the bottom of the visible screen. The post's text and actions stay accessible while
+its attachments scroll, and the comment list scrolls above the fixed reply field. Pending messages,
+posts, comments and reactions appear immediately. A pending post shows local photo previews during
+upload. Confirming a deletion hides the post immediately. Server responses reconcile each change,
+and a failure rolls back only that change.
 
 ## Notification attention
 

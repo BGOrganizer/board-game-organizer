@@ -714,6 +714,73 @@ it("shows a photo-only post without inserting a placeholder caption", async () =
   expect(screen.queryByText(post.caption)).toBeNull();
 });
 
+it.each([
+  {
+    os: "android",
+    show: "keyboardDidShow",
+    hide: "keyboardDidHide",
+    open: "event-wall-open-comments",
+    input: "event-wall-comment-input",
+    action: "event-wall-send-comment",
+  },
+  {
+    os: "ios",
+    show: "keyboardWillShow",
+    hide: "keyboardWillHide",
+    open: "event-wall-new-post",
+    input: "event-wall-caption",
+    action: "event-wall-cancel-post",
+  },
+] as const)(
+  "keeps the $os wall composer in the keyboard-safe viewport",
+  async ({ os, show, hide, open, input, action }) => {
+    Object.defineProperty(Platform, "OS", { configurable: true, value: os });
+    const hidden = { includeHiddenElements: true };
+    await render(<Fixture mode="wall" />);
+    await fireEvent.press(await screen.findByTestId(open));
+    const field = await screen.findByTestId(input, hidden);
+    const viewport = screen.getByTestId("event-wall-sheet-viewport", hidden);
+    expect(screen.getByTestId("event-wall-sheet-content", hidden)).toHaveStyle({
+      top: 0,
+      bottom: 0,
+    });
+    const resize = (height: number) =>
+      fireEvent.layout(viewport, { x: 0, y: 0, width: 390, height });
+    const keyboardTop = 470;
+    const height = 844;
+    const frame = {
+      duration: 0,
+      easing: "keyboard",
+      endCoordinates: {
+        screenX: 0,
+        screenY: keyboardTop,
+        width: 390,
+        height: height - keyboardTop,
+      },
+    };
+
+    await resize(height);
+    await fireEvent(field, "focus");
+    await act(() => DeviceEventEmitter.emit(show, frame));
+    expect(viewport).toHaveStyle({ paddingBottom: height - keyboardTop });
+    await fireEvent.changeText(field, "Keyboard draft");
+    expect(screen.getByTestId(action, hidden)).toBeEnabled();
+
+    if (os === "android") {
+      expect(await screen.findByText("See you next time", hidden)).toBeOnTheScreen();
+      await scrollNativeListToEnd(screen.getByTestId("event-wall-comments-list", hidden));
+      expect(field).toHaveDisplayValue("Keyboard draft");
+      expect(viewport).toHaveStyle({ paddingBottom: height - keyboardTop });
+      await resize(keyboardTop);
+      expect(viewport).toHaveStyle({ paddingBottom: 0 });
+    }
+
+    await act(() => DeviceEventEmitter.emit(hide, frame));
+    expect(viewport).toHaveStyle({ paddingBottom: 0 });
+    expect(field).toHaveDisplayValue("Keyboard draft");
+  },
+);
+
 it("keeps loaded comments while retrying the next page, preserves an edited draft, and closes", async () => {
   const olderComment: EventWallComment = {
     id: "000000000000000000000001",
