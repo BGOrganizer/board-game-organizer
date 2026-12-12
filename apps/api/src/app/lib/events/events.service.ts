@@ -117,18 +117,9 @@ export class EventsService {
     };
   }
   async detail(userId: string, id: string) {
-    let event = await this.events.find(id);
+    const event = await this.events.find(id);
     if (!event) throw new CommunityError(404, "EVENT_NOT_FOUND");
     await this.access(event, userId);
-    if (
-      event.status === "PUBLISHED" &&
-      !event.closedAt &&
-      Date.now() >= Date.parse(event.bookingClosesAt)
-    ) {
-      await this.close(id);
-      event = await this.events.find(id);
-      if (!event) throw new CommunityError(404, "EVENT_NOT_FOUND");
-    }
     return this.response(event, userId);
   }
   async list(
@@ -259,7 +250,6 @@ export class EventsService {
       }
     }
     if (event.status === "PUBLISHED") {
-      await this.events.schedule(event);
       await this.notifyPublished(event, userId);
     }
     return this.response(event, userId);
@@ -353,7 +343,6 @@ export class EventsService {
     }
     await this.events.save(next);
     if (next.status === "PUBLISHED") {
-      await this.events.schedule(next);
       if (event.status === "DRAFT") await this.notifyPublished(next, userId);
       else await this.notifyPublished(next, userId, "event_updated");
     }
@@ -599,60 +588,6 @@ export class EventsService {
       items,
       nextCursor: rows.length > page.limit && last ? `${last.createdAt}|${last.id}` : null,
     };
-  }
-  async close(id: string, version?: number) {
-    const initial = await this.events.find(id);
-    if (!initial) return { closed: false };
-    await this.organization(initial.organizationId, true);
-    const event = await this.events.lock(id);
-    if (
-      !event ||
-      event.status !== "PUBLISHED" ||
-      event.closedAt ||
-      (version !== undefined && event.version !== version) ||
-      Date.now() < Date.parse(event.bookingClosesAt)
-    )
-      return { closed: false };
-    for (const table of await this.events.allTables(id)) {
-      const bookings = await this.events.tableBookings(table.id);
-      const confirmed = confirmedEventPlayers(bookings);
-      if (confirmed.length < table.minPlayers) {
-        await this.notify(
-          "event_table_cancelled",
-          event,
-          event.adminUserId,
-          bookings.filter(eventBookingReservesSeat).map((row) => row.userId),
-          table,
-        );
-        await this.cancelTable(event, table, event.adminUserId);
-      } else {
-        const updated = await this.syncMatch(event, {
-          ...table,
-          status: "CREATED",
-          updatedAt: new Date().toISOString(),
-        });
-        await this.events.cancelPending(table.id);
-        // Roster is frozen at cutoff: later departures/exclusions do not alter these confirmed ids.
-        for (const booking of bookings.filter((row) => row.status === "CONFIRMED"))
-          await this.events.syncMatchPlayer({
-            id: booking.id,
-            matchId: updated.matchId,
-            inviterUserId: event.adminUserId,
-            inviteeUserId: booking.userId,
-            kind: "INVITATION",
-            status: "ACCEPTED",
-            createdAt: booking.createdAt,
-            updatedAt: booking.updatedAt,
-          });
-        await this.notify("event_table_created", event, event.adminUserId, confirmed, updated);
-      }
-    }
-    await this.events.save({
-      ...event,
-      closedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-    return { closed: true };
   }
   async membershipDeparted(organizationId: string, userId: string) {
     for (const initial of await this.events.liveOrganizationEvents(organizationId)) {

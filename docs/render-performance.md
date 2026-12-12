@@ -143,6 +143,13 @@ table labels, clickable vote choices and restored HeroUI tab indicators. Those t
 in the full candidate suite with their calibrated ceilings and current behavior assertions.
 Comparisons against these two immutable revisions report the three scenarios as additions.
 
+The Web main-list benchmark checks cached content synchronously, awaits authoritative refreshes,
+and drives jsdom animation frames at the boundaries of rapid navigation sequences. React Aria
+runs its frame callbacks inside React `act`, and Reassure uses the real performance clock. For
+baseline `ed066499`, both checkouts run the synchronized fixture with the 95-commit ceiling.
+The runner verifies the original fixture's digest, uses an untracked copy to run all five scenarios
+against the historical product code, and archives the shared fixture with both hashes in provenance.
+
 On Mobile, revision `39627b3d` measured the confirmed player's rating in an isolated popover.
 Its replacement measures the complete Results row, opening its rating and applying an update to
 the same cached player. For this exact baseline, the pair runs the same full-row fixture on both

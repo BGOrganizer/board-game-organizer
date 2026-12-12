@@ -56,6 +56,12 @@ export default defineConfig({
           branches: 93,
           statements: 93,
         },
+        "src/events/eventWallCache.ts": {
+          lines: 98,
+          functions: 98,
+          branches: 98,
+          statements: 98,
+        },
         "src/contacts/contactRelationshipIds.ts": {
           lines: 93,
           functions: 93,

@@ -10,6 +10,7 @@ import {
   hasOptionVoters,
   useEventRecord,
   useEventRecordActions,
+  useEventSocialAccess,
   useNotificationChanges,
   useRecordTables,
 } from "@board-game-organizer/shared";
@@ -25,6 +26,7 @@ import {
   Check,
   Dices,
   Info,
+  MessagesSquare,
   Pencil,
   RotateCcw,
   UsersRound,
@@ -54,6 +56,7 @@ import { useTableTitle } from "@/lib/events/useTableTitle";
 import { useT } from "@/lib/i18n";
 import { useCommunityApi } from "@/lib/useCommunityApi";
 import { useFloatingActionLayout } from "@/lib/useFloatingActionLayout";
+import { EventChatButton } from "./EventChatButton";
 import { EventDeleteAction } from "./EventDeleteAction";
 import { EventDetailsCard } from "./EventDetailsCard";
 import { EventFinalizeAction } from "./EventFinalizeAction";
@@ -64,6 +67,7 @@ import { EventSectionHeader } from "./EventSectionHeader";
 import { EventTables } from "./EventTables";
 import { EventVoteButtons } from "./EventVoteButtons";
 import { EventVoteLegend } from "./EventVoteLegend";
+import { EventWall } from "./EventWall";
 import { OptionVoteVoters } from "./OptionVoteVoters";
 export function EventDetail({
   eventId,
@@ -72,7 +76,7 @@ export function EventDetail({
 }: {
   eventId: string;
   fromGroup?: string;
-  initialTab?: "details" | "participants" | "tables";
+  initialTab?: "details" | "participants" | "tables" | "wall";
 }) {
   const { i18n } = useLingui();
   const t = useT(),
@@ -87,8 +91,26 @@ export function EventDetail({
     event = communityAccessDenied(q.error) ? undefined : q.data;
   const [requestedTab, setTab] = useState<string>(initialTab);
   const transitionVersion = useRef<number | null>(null);
+  const socialEligible =
+    Boolean(event) && !event?.readOnly && !event?.personalAccessOnly && !event?.sharedResultsOnly;
+  const social = useEventSocialAccess(
+    { ...o, enabled: o.enabled !== false && socialEligible },
+    eventId,
+  );
+  const firstPaintAccess = event?.socialAccess;
+  const socialAccess =
+    socialEligible && !communityAccessDenied(social.error)
+      ? firstPaintAccess && (!social.data || q.dataUpdatedAt > social.dataUpdatedAt)
+        ? { ...firstPaintAccess, unreadChat: social.data?.unreadChat === true }
+        : social.data
+      : undefined;
+  const canChat = socialAccess?.canChat === true;
+  const canReadWall =
+    socialAccess?.canReadWall === true &&
+    (event?.status === "CONFIRMED" || event?.status === "TERMINATED");
   const tab =
-    (event?.sharedResultsOnly || event?.personalAccessOnly) && requestedTab === "participants"
+    ((event?.sharedResultsOnly || event?.personalAccessOnly) && requestedTab === "participants") ||
+    (!canReadWall && requestedTab === "wall")
       ? "details"
       : requestedTab;
   const hasFloatingActions = Boolean(
@@ -451,7 +473,15 @@ export function EventDetail({
         event={event}
         titleAction={
           !event.readOnly && !event.personalAccessOnly && !event.sharedResultsOnly ? (
-            <NotificationChangesPopover model={changes} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              {canChat ? (
+                <EventChatButton
+                  unread={socialAccess?.unreadChat === true}
+                  onPress={() => router.push({ pathname: "/event/chat", params: { eventId } })}
+                />
+              ) : null}
+              <NotificationChangesPopover model={changes} />
+            </View>
           ) : undefined
         }
       />
@@ -485,6 +515,15 @@ export function EventDetail({
                 count={changes.tabCounts.tables}
               />
             </TabTrigger>
+            {canReadWall ? (
+              <TabTrigger
+                icon={MessagesSquare}
+                value="wall"
+                style={{ flexDirection: "row", gap: 6 }}
+              >
+                <Tabs.Label>{t("Event wall")}</Tabs.Label>
+              </TabTrigger>
+            ) : null}
           </TabBar>
         </View>
       </Tabs>
@@ -514,11 +553,13 @@ export function EventDetail({
     >
       <View style={{ flex: 1 }}>
         {screenHeader}
-        {(["details", "participants", "tables"] as const)
-          .filter(
-            (panel) =>
-              panel !== "participants" || (!event.sharedResultsOnly && !event.personalAccessOnly),
-          )
+        {(["details", "participants", "tables", "wall"] as const)
+          .filter((panel) => {
+            if (panel === "wall") return canReadWall;
+            if (panel === "participants")
+              return !event.sharedResultsOnly && !event.personalAccessOnly;
+            return true;
+          })
           .map((panel) => (
             <RetainedTabPanel
               key={JSON.stringify([o.apiUrl, o.userId, event.id, panel])}
@@ -553,6 +594,14 @@ export function EventDetail({
                       <NotificationItem itemId={notificationItemId(event.id, "tables")} />
                     </>
                   }
+                />
+              ) : panel === "wall" && socialAccess ? (
+                <EventWall
+                  options={o}
+                  eventId={eventId}
+                  access={socialAccess}
+                  active={tab === "wall"}
+                  header={detailHeader}
                 />
               ) : (
                 <ScrollTargetContext.Provider value={scroll}>

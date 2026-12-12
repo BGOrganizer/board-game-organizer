@@ -16,6 +16,7 @@ import type {
   EventProposalResponse,
   EventProposalsResponse,
   EventRecord,
+  EventSocialUser,
   EventVote,
   EventVoter,
   FinalizeEventInput,
@@ -115,6 +116,7 @@ import {
   visibleTableRegistration,
 } from "./event-records.repository";
 import { sharedEventResults, sharedTableResults } from "./event-results-projection";
+import { eventWallStorageConfigured } from "./event-wall-storage";
 import { confirmedTableGameId, tableTitleProjection } from "./table-title";
 
 type NoticeCopy = Pick<NonNullable<Notification["copy"]>, "proposal" | "details"> & {
@@ -305,10 +307,70 @@ export class EventRecordsService {
     if (
       !group &&
       event.adminUserId !== userId &&
-      (!own.length || (await this.relationships.isBlocked(userId, event.adminUserId)))
+      ((!own.length &&
+        !(
+          publicRead &&
+          (await this.events.hasSocialAssignment(id, userId, event.status !== "PLANNING"))
+        )) ||
+        (await this.relationships.isBlocked(userId, event.adminUserId)))
     )
       throw new CommunityError(404, "EVENT_NOT_FOUND");
     return { event, group, own, readOnly, sharedResultsOnly, outsideGroup, personalOnly };
+  }
+  async socialAudience(userId: string, id: string, lock = false) {
+    const { event, group, own, personalOnly, sharedResultsOnly } = await this.context(
+      userId,
+      id,
+      lock,
+      false,
+      true,
+    );
+    let role: EventSocialUser["role"] | null = null;
+    if (
+      !personalOnly &&
+      !sharedResultsOnly &&
+      !(await this.relationships.isBlocked(userId, group?.adminUserId ?? event.adminUserId))
+    ) {
+      const canManage = await this.manager(event, group, userId);
+      const tables = canManage ? [] : await this.events.allTables(id);
+      role = this.socialRole(event, group, userId, own, tables, canManage);
+    }
+    return this.socialCapabilities(event, role);
+  }
+  private socialRole(
+    event: EventRecord,
+    group: GroupRecord | null,
+    userId: string,
+    own: readonly TableRegistration[],
+    tables: readonly TableRecord[],
+    canManage: boolean,
+  ): EventSocialUser["role"] | null {
+    if (canManage)
+      return (group?.adminUserId ?? event.adminUserId) === userId ? "admin" : "moderator";
+    const acceptedTables = new Set(
+      own.filter((row) => row.status === "ACCEPTED").map((row) => row.tableId),
+    );
+    if (
+      tables.some(
+        (table) => acceptedTables.has(table.id) || table.confirmed?.playerIds.includes(userId),
+      )
+    )
+      return "participant";
+    return tables.some(
+      (table) =>
+        table.demonstratorUserId === userId &&
+        (event.status === "PLANNING" || Boolean(table.confirmed)),
+    )
+      ? "demonstrator"
+      : null;
+  }
+  private socialCapabilities(event: EventRecord, role: EventSocialUser["role"] | null) {
+    const canReadWall = role !== null && event.status !== "PLANNING";
+    return {
+      role,
+      canReadWall,
+      canPost: canReadWall && (role === "admin" || role === "moderator"),
+    };
   }
   /** Feed reads share the exact detail authorization, without expensive detail projections. */
   async activityResource(userId: string, eventId: string, tableId?: string, feed = false) {
@@ -903,6 +965,7 @@ export class EventRecordsService {
     own: TableRegistration[],
     detail = false,
     readOnly = false,
+    blockedOwners?: ReadonlySet<string>,
   ): Promise<PlannedEventResponse> {
     const tables = await this.events.allTables(event.id);
     const counts = await this.events.counts(event, tables);
@@ -997,6 +1060,18 @@ export class EventRecordsService {
       };
     });
     const canManage = !readOnly && (await this.manager(event, group, userId));
+    const socialOwner = group?.adminUserId ?? event.adminUserId;
+    const roleForSocial = readOnly
+      ? null
+      : this.socialRole(event, group, userId, own, tables, canManage);
+    const socialRole =
+      roleForSocial &&
+      !(blockedOwners
+        ? blockedOwners.has(socialOwner)
+        : await this.relationships.isBlocked(userId, socialOwner))
+        ? roleForSocial
+        : null;
+    const { canReadWall, canPost } = this.socialCapabilities(event, socialRole);
     const acceptedViewer = own.some((row) => row.status === "ACCEPTED");
     let voteCounts: PlannedEventResponse["voteCounts"];
     let voteVoters: PlannedEventResponse["voteVoters"];
@@ -1173,6 +1248,13 @@ export class EventRecordsService {
       groupName: group?.approved?.name ?? null,
       groupType: group?.type ?? null,
       role: readOnly ? "viewer" : role,
+      socialAccess: {
+        canChat: socialRole !== null,
+        canReadWall,
+        canPost,
+        photoUploadsAvailable: canPost && eventWallStorageConfigured(),
+        ...(socialRole ? { role: socialRole } : {}),
+      },
       myRegistrations: readOnly ? [] : positioned,
       myDemonstrator: !readOnly && myDemonstrator,
       ...(detail && !readOnly
@@ -1842,6 +1924,9 @@ export class EventRecordsService {
   async list(userId: string, page: EventRecordPage, groupId?: string) {
     if (groupId) await this.member(await this.group(groupId), userId);
     const rows = await this.events.list(userId, page, groupId);
+    const blockedOwners = new Set(
+      rows.length ? await this.relationships.getBlockedUserIds(userId) : [],
+    );
     const items: PlannedEventResponse[] = [];
     for (const row of rows.slice(0, page.limit)) {
       const { event, group, own, readOnly, personalOnly } = await this.context(
@@ -1851,7 +1936,15 @@ export class EventRecordsService {
         false,
         page.section === "available",
       );
-      const response = await this.response(event, group, userId, own, false, readOnly);
+      const response = await this.response(
+        event,
+        group,
+        userId,
+        own,
+        false,
+        readOnly,
+        blockedOwners,
+      );
       items.push(
         personalOnly
           ? personalEventProjection(response, await this.events.allTables(row.id), own, userId)

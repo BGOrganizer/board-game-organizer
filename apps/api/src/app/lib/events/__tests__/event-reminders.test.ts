@@ -1,23 +1,26 @@
 import type { TableRecord } from "@board-game-organizer/schemas";
 import { ObjectId } from "mongodb";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommunityError } from "../../community.error";
 
 const mocks = vi.hoisted(() => ({
-  configured: vi.fn(),
   lock: vi.fn(),
   tables: vi.fn(),
   save: vi.fn(),
   audience: vi.fn(),
+  findUsers: vi.fn(),
   candidates: vi.fn(),
   transaction: vi.fn(),
   access: vi.fn(),
   notify: vi.fn(),
   dispatch: vi.fn(),
 }));
-vi.mock("../event-deadlines", () => ({
-  deadlineServiceConfigured: mocks.configured,
-  inngest: { createFunction: (config: unknown, handler: unknown) => ({ config, handler }) },
+vi.mock("inngest", () => ({
+  Inngest: class {
+    createFunction(config: unknown, handler: unknown) {
+      return { config, handler };
+    }
+  },
 }));
 vi.mock("../../db", () => ({
   COLLECTIONS: { EVENT_TABLES: "tables", USERS: "users" },
@@ -71,10 +74,14 @@ const run = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.configured.mockReturnValue(true);
+  vi.stubEnv("INNGEST_SIGNING_KEY", "fixture-signing-key");
+  vi.stubEnv("INNGEST_ENV", "fixture-environment");
+  vi.stubEnv("MONGODB_DB_NAME", "fixture-db");
+  vi.stubEnv("INNGEST_EVENT_KEY", undefined);
   mocks.candidates.mockResolvedValue(["event"]);
+  mocks.findUsers.mockReturnValue({ toArray: mocks.audience });
   mocks.transaction.mockImplementation((execute) =>
-    execute({}, { collection: () => ({ find: () => ({ toArray: mocks.audience }) }) }),
+    execute({}, { collection: () => ({ find: mocks.findUsers }) }),
   );
   mocks.lock.mockResolvedValue(event);
   mocks.tables.mockResolvedValue([
@@ -83,7 +90,7 @@ beforeEach(() => {
     table(at, [], "demo"),
   ]);
   mocks.audience.mockResolvedValue([
-    { clerkId: "player" },
+    { clerkId: "player", eventReminders: false },
     { clerkId: "removed" },
     { clerkId: "demo" },
   ]);
@@ -92,6 +99,8 @@ beforeEach(() => {
   });
   mocks.notify.mockResolvedValue(new ObjectId());
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("confirmed event reminders", () => {
   it("finds the first confirmed assignment and excludes guests", () => {
@@ -110,6 +119,10 @@ describe("confirmed event reminders", () => {
 
   it("keeps a single delivery, including a demonstrator, within the permission boundary", async () => {
     await expect(run()).resolves.toEqual({ checked: 1 });
+    expect(mocks.findUsers).toHaveBeenCalledWith(
+      { clerkId: { $in: ["player", "removed", "demo"] } },
+      { session: {}, projection: { clerkId: 1 } },
+    );
     expect(mocks.notify.mock.calls.map(([row]) => row.recipientUserId)).toEqual(["player", "demo"]);
     expect(mocks.notify).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -125,10 +138,16 @@ describe("confirmed event reminders", () => {
     expect(mocks.dispatch).toHaveBeenCalledOnce();
   });
 
-  it("skips disabled, replanned or already delivered schedules", async () => {
-    mocks.configured.mockReturnValueOnce(false);
-    await expect(run()).resolves.toEqual({ disabled: true });
-    expect(mocks.candidates).not.toHaveBeenCalled();
+  it.each(["INNGEST_SIGNING_KEY", "INNGEST_ENV", "MONGODB_DB_NAME"])(
+    "skips the reminder job if %s is missing",
+    async (key) => {
+      vi.stubEnv(key, undefined);
+      await expect(run()).resolves.toEqual({ disabled: true });
+      expect(mocks.candidates).not.toHaveBeenCalled();
+    },
+  );
+
+  it("skips replanned or already delivered schedules", async () => {
     mocks.lock.mockResolvedValueOnce({ ...event, status: "PLANNING" });
     await run();
     mocks.lock.mockResolvedValueOnce({

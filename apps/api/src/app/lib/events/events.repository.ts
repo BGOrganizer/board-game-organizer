@@ -1,7 +1,6 @@
 import type {
   Event,
   EventBooking,
-  EventDeadlineDelivery,
   EventPeriod,
   EventTable,
   Match,
@@ -17,7 +16,6 @@ export class EventsRepository {
   private events;
   private tables;
   private bookings;
-  private deliveries;
   private matches;
   private invitations;
   private opts;
@@ -25,7 +23,6 @@ export class EventsRepository {
     this.events = db.collection<Event & { transactionLock?: number }>(COLLECTIONS.EVENTS);
     this.tables = db.collection<EventTable>(COLLECTIONS.EVENT_TABLES);
     this.bookings = db.collection<EventBooking>(COLLECTIONS.EVENT_BOOKINGS);
-    this.deliveries = db.collection<EventDeadlineDelivery>(COLLECTIONS.EVENT_DEADLINE_DELIVERIES);
     this.matches = db.collection<Match>(COLLECTIONS.MATCHES);
     this.invitations = db.collection<MatchInvitation>(COLLECTIONS.MATCH_INVITATIONS);
     this.opts = session ? { session } : {};
@@ -146,13 +143,6 @@ export class EventsRepository {
       this.opts,
     );
   }
-  cancelPending(tableId: string) {
-    return this.bookings.updateMany(
-      { tableId, status: "PENDING" },
-      { $set: { status: "CANCELLED", updatedAt: new Date().toISOString() } },
-      this.opts,
-    );
-  }
   markTerminated(tableId: string) {
     return this.tables.updateOne(
       { id: tableId, status: "CREATED" },
@@ -212,48 +202,6 @@ export class EventsRepository {
   async cancelMatch(matchId: string) {
     await this.resetMatchPlayers(matchId);
     await this.matches.deleteOne({ id: matchId, status: "PLANNING" }, this.opts);
-  }
-  async schedule(event: Event) {
-    const delivery: EventDeadlineDelivery = {
-      id: `${event.id}/${event.version}`,
-      eventId: event.id,
-      version: event.version,
-      bookingClosesAt: event.bookingClosesAt,
-      createdAt: new Date().toISOString(),
-    };
-    await this.deliveries.updateOne(
-      { id: delivery.id },
-      { $setOnInsert: delivery },
-      { ...this.opts, upsert: true },
-    );
-  }
-  dueEvents() {
-    return this.events
-      .find(
-        {
-          status: "PUBLISHED",
-          closedAt: { $exists: false },
-          bookingClosesAt: { $lte: new Date().toISOString() },
-        },
-        { ...this.opts, projection: { _id: 0 } },
-      )
-      .sort({ bookingClosesAt: 1 })
-      .limit(50)
-      .toArray();
-  }
-  pendingDeliveries() {
-    return this.deliveries
-      .find({ deliveredAt: { $exists: false } }, { ...this.opts, projection: { _id: 0 } })
-      .sort({ createdAt: 1 })
-      .limit(50)
-      .toArray();
-  }
-  delivered(ids: string[]) {
-    return this.deliveries.updateMany(
-      { id: { $in: ids } },
-      { $set: { deliveredAt: new Date().toISOString() } },
-      this.opts,
-    );
   }
   list(
     userId: string,

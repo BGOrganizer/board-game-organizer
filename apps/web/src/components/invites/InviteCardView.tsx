@@ -3,7 +3,7 @@
 import { Button, Card, Skeleton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Copy, UserPlus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export function InviteCardView({
   link,
@@ -18,13 +18,17 @@ export function InviteCardView({
 }) {
   const { t } = useLingui();
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   const onCopy = async () => {
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard unavailable (e.g. http dev): the link is still visible.
     }

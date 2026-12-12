@@ -1,0 +1,113 @@
+appId: com.bgo.boardgameorganizer.dev
+name: Event chat and wall
+tags: [manual, events]
+---
+# A signed-in, accepted participant and an owned disposable event fixture are required.
+- assertTrue: ${typeof SOCIAL_EVENT_ID === 'string' && SOCIAL_EVENT_ID.length === 36 && typeof SOCIAL_MESSAGE === 'string' && SOCIAL_MESSAGE.trim().length > 0}
+- openLink: ${'bgo-dev:///event/' + SOCIAL_EVENT_ID}
+- extendedWaitUntil:
+    visible:
+      id: event-chat-button
+    timeout: 60000
+- tapOn:
+    id: top-tab-participants
+- tapOn:
+    id: event-chat-button
+- extendedWaitUntil:
+    visible:
+      id: event-chat-input
+    timeout: 60000
+- tapOn:
+    id: event-chat-input
+- inputText: ${SOCIAL_MESSAGE}
+- assertVisible:
+    id: event-chat-input
+- assertVisible:
+    id: event-chat-send
+    enabled: true
+- tapOn:
+    id: event-chat-send
+- assertVisible: ${SOCIAL_MESSAGE}
+- hideKeyboard
+- assertVisible:
+    id: event-chat-input
+- back
+- assertVisible:
+    id: top-tab-participants
+    selected: true
+- runFlow:
+    when:
+      true: ${typeof SOCIAL_WALL_AVAILABLE === 'string' && SOCIAL_WALL_AVAILABLE === 'true'}
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: top-tab-wall
+          commands:
+            - swipe:
+                from:
+                  id: top-tab-scroll
+                direction: LEFT
+      - tapOn:
+          id: top-tab-wall
+      - extendedWaitUntil:
+          visible:
+            id: event-wall-posts
+          timeout: 60000
+      # Use a fixture with one seeded post and no existing reaction from this account.
+      - runFlow:
+          when:
+            true: ${typeof SOCIAL_WALL_COMMENT === 'string' && SOCIAL_WALL_COMMENT.trim().length > 0}
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: event-wall-reaction-love
+                direction: DOWN
+            - tapOn:
+                id: event-wall-reaction-love
+            - assertVisible:
+                id: event-wall-reaction-love
+                selected: true
+            - tapOn:
+                id: event-wall-open-comments
+            - extendedWaitUntil:
+                visible:
+                  id: event-wall-comment-input
+                timeout: 10000
+            - tapOn:
+                id: event-wall-comment-input
+            - inputText: ${SOCIAL_WALL_COMMENT}
+            - assertVisible:
+                id: event-wall-comment-input
+            - assertVisible:
+                id: event-wall-send-comment
+            - tapOn:
+                id: event-wall-send-comment
+            - assertVisible: ${SOCIAL_WALL_COMMENT}
+            - hideKeyboard
+            - assertVisible:
+                id: event-wall-comment-input
+            - tapOn:
+                id: event-wall-close-comments
+      # Use a signed-in event manager to check the text-only composer.
+      - runFlow:
+          when:
+            true: ${typeof SOCIAL_WALL_POST === 'string' && SOCIAL_WALL_POST.trim().length > 0}
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: event-wall-new-post
+                direction: UP
+            - tapOn:
+                id: event-wall-new-post
+            - tapOn:
+                id: event-wall-caption
+            - inputText: ${SOCIAL_WALL_POST}
+            - assertVisible:
+                id: event-wall-caption
+            - hideKeyboard
+            - assertVisible:
+                id: event-wall-caption
+            - tapOn:
+                id: event-wall-publish
+            - assertVisible: ${SOCIAL_WALL_POST}

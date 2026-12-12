@@ -253,6 +253,8 @@ Report unavailable kernel limits separately from the application limits actually
 ## 6. Data and state ownership
 
 - TanStack Query owns all remote data; Zustand/local state owns UI and unsaved drafts only.
+- Every remote write must show an optimistic update. Project known data or show a scoped pending
+  intent immediately, then reconcile the authoritative receipt or roll back the failed write.
 - Scope private keys by API URL, stable user ID and resource parameters, never a rotating JWT.
   Resolve a fresh token with `getToken` immediately before each request; preserve cancellation,
   session-owner isolation and cache purge on logout/account changes.
@@ -275,6 +277,13 @@ Report unavailable kernel limits separately from the application limits actually
   Apply retired-kind visibility before paging and counting, and preserve the underlying records.
   Web, Mobile and MCP writes use the same notification-producing domain operations.
   Authorize artwork at read time and preserve text delivery when image rendering is unavailable.
+- Event chat and wall access must use the current authorized Event audience. Keep chat history
+  paginated and account-scoped, and poll only when the conversation is active. Keep the mobile
+  composer above the keyboard using the measured native overlap and navigation header offset.
+  Verify photo access per request and keep the original file and storage credentials outside
+  client caches.
+- Confirmed Event reminders run automatically for eligible accounts, once per Event and recipient.
+  Preserve access checks and deduplication. Push delivery still respects browser and device permissions.
 - Read [State, cache and startup](docs/state-and-cache.md) for workers, polling exceptions,
   persistence eligibility and mutation behavior; [Notification attention](docs/groups-events-tables.md#notification-attention)
   owns dots, Alerts and partial-read semantics.
@@ -335,7 +344,9 @@ rerender-count contracts calibrated from repeated observed samples. Record durat
 counts; apply timing regression limits only against a stable, host-matched baseline. A passing
 finite-duration assertion alone does not establish a performance budget. Coverage-instrumented
 runs verify component reachability separately. Branch, Preview and Main publish paired Web and
-Mobile measurements. See [React benchmarks](docs/render-performance.md).
+Mobile measurements. Settle asynchronous UI work at the benchmark's interaction boundaries. Historical
+fixture replays use the same test across the pair and preserve the original product source,
+scenario inventory and calibrated budgets. See [React benchmarks](docs/render-performance.md).
 
 For native responsiveness investigations, capture a bounded Perfetto trace around a focused
 Maestro flow, then analyze it using the **project-pinned** `bun run perfetto` tool. Verify the

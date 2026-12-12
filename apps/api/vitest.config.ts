@@ -269,17 +269,11 @@ export default defineConfig({
           branches: 93,
           statements: 93,
         },
-        "src/app/lib/events/event-deadlines.ts": {
-          lines: 93,
-          functions: 93,
-          branches: 93,
-          statements: 93,
-        },
-        "src/app/lib/events/event-workers.ts": {
-          lines: 93,
-          functions: 93,
-          branches: 93,
-          statements: 93,
+        "src/app/lib/events/event-reminder-inngest.ts": {
+          lines: 100,
+          functions: 100,
+          branches: 100,
+          statements: 100,
         },
         "src/app/lib/organizations/community-role.ts": {
           lines: 93,

@@ -6,12 +6,13 @@ import {
   eventItemTargets,
   useEventRecord,
   useEventRecordActions,
+  useEventSocialAccess,
   useNotificationChanges,
   useRecordTables,
 } from "@board-game-organizer/shared";
 import { Button, Skeleton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { ArrowLeft, CalendarCheck, Check, Pencil, RotateCcw } from "lucide-react";
+import { ArrowLeft, CalendarCheck, Check, MessageCircle, Pencil, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { floatingActionContentStyle } from "@/components/common/layout/floatingActionStyles";
@@ -24,6 +25,7 @@ import {
 import { ContactConfirmDialog } from "@/components/common/ui/ContactConfirmDialog";
 import { FloatingActions } from "@/components/common/ui/FloatingActions";
 import { HelpPopover } from "@/components/common/ui/HelpPopover";
+import { NotificationUnreadDot } from "@/components/common/ui/NotificationUnreadDot";
 import { NotificationAttentionScope } from "@/components/notifications/NotificationAttentionScope";
 import { NotificationChangesPopover } from "@/components/notifications/NotificationChangesPopover";
 import { NotificationItem } from "@/components/notifications/NotificationItem";
@@ -39,6 +41,8 @@ import { EventOverview } from "./EventOverview";
 import { EventParticipants } from "./EventParticipants";
 import { EventProposalSection } from "./EventProposalSection";
 import { EventTables } from "./EventTables";
+import { EventChatDrawer } from "./social/EventChatDrawer";
+import { EventWall } from "./social/EventWall";
 export function EventDetail({
   eventId,
   fromGroup,
@@ -60,6 +64,25 @@ export function EventDetail({
   const [requestedTab, setTab] = useState<string>(initialTab);
   const [tableSearchActive, setTableSearchActive] = useState(false);
   const transitionVersion = useRef<number | null>(null);
+  const chatTrigger = useRef<HTMLButtonElement>(null);
+  const chatOwner = JSON.stringify([o.apiUrl, o.userId, eventId]);
+  const [openChatOwner, setOpenChatOwner] = useState<string>();
+  const socialEligible =
+    Boolean(event) && !event?.readOnly && !event?.personalAccessOnly && !event?.sharedResultsOnly;
+  const social = useEventSocialAccess(
+    { ...o, enabled: o.enabled !== false && socialEligible },
+    eventId,
+  );
+  const firstPaintAccess = event?.socialAccess;
+  const socialAccess =
+    socialEligible && !communityAccessDenied(social.error)
+      ? firstPaintAccess && (!social.data || q.dataUpdatedAt > social.dataUpdatedAt)
+        ? { ...firstPaintAccess, unreadChat: social.data?.unreadChat === true }
+        : social.data
+      : undefined;
+  const wallAccess =
+    event?.status !== "PLANNING" && socialAccess?.canReadWall ? socialAccess : undefined;
+  const chatOpen = Boolean(socialAccess?.canChat && openChatOwner === chatOwner);
   const tab =
     (event?.sharedResultsOnly || event?.personalAccessOnly) && requestedTab === "participants"
       ? "details"
@@ -214,7 +237,33 @@ export function EventDetail({
           onSelectionChange={setTab}
           titleAction={
             !event.readOnly && !event.personalAccessOnly && !event.sharedResultsOnly ? (
-              <NotificationChangesPopover model={changes} />
+              <span className="flex items-center gap-1">
+                {socialAccess?.canChat ? (
+                  <Button
+                    ref={chatTrigger}
+                    {...headerButtonProps}
+                    variant="ghost"
+                    className="relative min-h-11 min-w-11"
+                    aria-label={
+                      socialAccess.unreadChat ? t`Event chat, unread messages` : t`Event chat`
+                    }
+                    aria-haspopup="dialog"
+                    aria-expanded={chatOpen}
+                    onPress={() => setOpenChatOwner(chatOwner)}
+                  >
+                    <MessageCircle className={HEADER_ICON_CLASS} aria-hidden />
+                    <span className="pointer-events-none absolute right-1 top-1">
+                      <NotificationUnreadDot active={socialAccess.unreadChat} />
+                    </span>
+                  </Button>
+                ) : null}
+                <NotificationChangesPopover model={changes} />
+              </span>
+            ) : undefined
+          }
+          wall={
+            wallAccess ? (
+              <EventWall key={chatOwner} options={o} eventId={eventId} access={wallAccess} />
             ) : undefined
           }
           detailsBadge={
@@ -275,6 +324,18 @@ export function EventDetail({
             />
           }
         />
+        {chatOpen ? (
+          <EventChatDrawer
+            key={chatOwner}
+            options={o}
+            eventId={eventId}
+            title={event.name}
+            onClose={() => {
+              setOpenChatOwner(undefined);
+              requestAnimationFrame(() => chatTrigger.current?.focus());
+            }}
+          />
+        ) : null}
         {canManageEvent(event, o.userId) && event.status === "CONFIRMED" && event.canReplan ? (
           <FloatingActions
             label={t`Reopen planning`}

@@ -121,15 +121,29 @@ it("surfaces a failed session-token lookup without issuing an unauthorized invit
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("lets a read-only host copy an issued invitation without offering a second creation", async () => {
+it("lets a read-only host copy an invitation and cancels feedback when the card closes", async () => {
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-  renderWithI18n(<InviteCardView link={invite(1).link} />);
-  expect(screen.getByText(invite(1).link)).toBeVisible();
-  expect(screen.queryByRole("button", { name: "New invite" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Copy" }));
-  expect(await screen.findByRole("button", { name: "Copied!" })).toBeVisible();
-  expect(writeText).toHaveBeenCalledExactlyOnceWith(invite(1).link);
+  vi.useFakeTimers();
+  const timers = vi.spyOn(globalThis, "setTimeout");
+  const clearTimer = vi.spyOn(globalThis, "clearTimeout");
+  try {
+    const view = renderWithI18n(<InviteCardView link={invite(1).link} />);
+    expect(screen.getByText(invite(1).link)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "New invite" })).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    });
+    expect(screen.getByRole("button", { name: "Copied!" })).toBeVisible();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(invite(1).link);
+    const feedbackTimerIndex = timers.mock.calls.findIndex(([, delay]) => delay === 2000);
+    expect(feedbackTimerIndex).toBeGreaterThanOrEqual(0);
+    view.unmount();
+    expect(clearTimer).toHaveBeenCalledWith(timers.mock.results[feedbackTimerIndex]?.value);
+  } finally {
+    clearTimer.mockRestore();
+    timers.mockRestore();
+  }
 });
 
 it("ignores an invite authentication token that arrives after the panel closes", async () => {

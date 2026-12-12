@@ -7947,10 +7947,230 @@ msgstr "Publication year"
 msgid "Average BGG rating"
 msgstr "Average BGG rating"
 
-#: apps/web/src/components/notifications/NotificationsPage.tsx
-msgid "Could not update event reminders"
-msgstr "Could not update event reminders"
+msgid "Add photos"
+msgstr "Add photos"
 
-#: apps/web/src/components/notifications/NotificationsPage.tsx
-msgid "Event reminders"
-msgstr "Event reminders"
+msgid "Caption"
+msgstr "Caption"
+
+msgid "Celebrate"
+msgstr "Celebrate"
+
+msgid "Choose a supported photo up to 2 MB"
+msgstr "Choose a supported photo up to 2 MB"
+
+msgid "Choose a JPEG, PNG or WebP image up to 2 MB."
+msgstr "Choose a JPEG, PNG or WebP image up to 2 MB."
+
+msgid "Choose up to eight photos, at most 2 MB each."
+msgstr "Choose up to eight photos, at most 2 MB each."
+
+msgid "Comments"
+msgstr "Comments"
+
+msgid "Could not delete post"
+msgstr "Could not delete post"
+
+msgid "Could not delete post. Try again."
+msgstr "Could not delete post. Try again."
+
+msgid "Could not load comments"
+msgstr "Could not load comments"
+
+msgid "Could not load comments."
+msgstr "Could not load comments."
+
+msgid "Could not load event chat"
+msgstr "Could not load event chat"
+
+msgid "Could not load event wall"
+msgstr "Could not load event wall"
+
+msgid "Could not load messages"
+msgstr "Could not load messages"
+
+msgid "Could not load messages."
+msgstr "Could not load messages."
+
+msgid "Could not load posts"
+msgstr "Could not load posts"
+
+msgid "Could not load posts."
+msgstr "Could not load posts."
+
+msgid "Could not load posts. Try again"
+msgstr "Could not load posts. Try again"
+
+msgid "Could not publish event post"
+msgstr "Could not publish event post"
+
+msgid "Could not publish the post."
+msgstr "Could not publish the post."
+
+msgid "Could not publish the post. Try again."
+msgstr "Could not publish the post. Try again."
+
+msgid "Could not save your reaction."
+msgstr "Could not save your reaction."
+
+msgid "Could not select photos"
+msgstr "Could not select photos"
+
+msgid "Could not send. Try again."
+msgstr "Could not send. Try again."
+
+msgid "Could not send comment"
+msgstr "Could not send comment"
+
+msgid "Could not send comment. Try again."
+msgstr "Could not send comment. Try again."
+
+msgid "Could not send message"
+msgstr "Could not send message"
+
+msgid "Could not send message. Try again."
+msgstr "Could not send message. Try again."
+
+msgid "Could not update reaction"
+msgstr "Could not update reaction"
+
+msgid "Could not update reaction. Try again."
+msgstr "Could not update reaction. Try again."
+
+msgid "Delete post"
+msgstr "Delete post"
+
+msgid "Delete post?"
+msgstr "Delete post?"
+
+msgid "Earlier messages"
+msgstr "Earlier messages"
+
+msgid "Event chat"
+msgstr "Event chat"
+
+msgid "Event chat is unavailable."
+msgstr "Event chat is unavailable."
+
+msgid "Event chat, unread messages"
+msgstr "Event chat, unread messages"
+
+msgid "Event photo"
+msgstr "Event photo"
+
+msgid "Event posts"
+msgstr "Event posts"
+
+msgid "Event wall"
+msgstr "Event wall"
+
+msgid "Event wall is unavailable."
+msgstr "Event wall is unavailable."
+
+msgid "From the event wall"
+msgstr "From the event wall"
+
+msgid "Like"
+msgstr "Like"
+
+msgid "Load more comments"
+msgstr "Load more comments"
+
+msgid "Love"
+msgstr "Love"
+
+msgid "Messages"
+msgstr "Messages"
+
+msgid "New post"
+msgstr "New post"
+
+msgid "Next photo"
+msgstr "Next photo"
+
+msgid "No comments yet"
+msgstr "No comments yet"
+
+msgid "No messages yet"
+msgstr "No messages yet"
+
+msgid "No posts yet"
+msgstr "No posts yet"
+
+msgid "Older messages"
+msgstr "Older messages"
+
+msgid "Open event photo"
+msgstr "Open event photo"
+
+msgid "Open photo {0}"
+msgstr "Open photo {0}"
+
+msgid "Photo unavailable"
+msgstr "Photo unavailable"
+
+msgid "Photo uploads are unavailable"
+msgstr "Photo uploads are unavailable"
+
+msgid "Photos"
+msgstr "Photos"
+
+msgid "Previous photo"
+msgstr "Previous photo"
+
+msgid "Publish"
+msgstr "Publish"
+
+msgid "Publish post"
+msgstr "Publish post"
+
+msgid "Publishing…"
+msgstr "Publishing…"
+
+msgid "Reactions"
+msgstr "Reactions"
+
+msgid "Remove photo"
+msgstr "Remove photo"
+
+msgid "Retry loading photo"
+msgstr "Retry loading photo"
+
+msgid "Select up to {maxPhotos} photos."
+msgstr "Select up to {maxPhotos} photos."
+
+msgid "Selected photo"
+msgstr "Selected photo"
+
+msgid "Selected photos"
+msgstr "Selected photos"
+
+msgid "Send comment"
+msgstr "Send comment"
+
+msgid "Send message"
+msgstr "Send message"
+
+msgid "The post and its comments will be removed from the event wall."
+msgstr "The post and its comments will be removed from the event wall."
+
+msgid "The post, photos and comments will be removed."
+msgstr "The post, photos and comments will be removed."
+
+msgid "This event chat is unavailable"
+msgstr "This event chat is unavailable"
+
+msgid "Trophy"
+msgstr "Trophy"
+
+msgid "Wall"
+msgstr "Wall"
+
+msgid "Write a caption"
+msgstr "Write a caption"
+
+msgid "Write a comment"
+msgstr "Write a comment"
+
+msgid "Write a message"
+msgstr "Write a message"

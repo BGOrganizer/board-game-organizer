@@ -48,7 +48,6 @@ export interface User {
   mobileNumberNormalized?: string;
   /** ISO 639-1 language code ("en" | "it") preferred by the user. */
   preferredLanguage: "en" | "it";
-  eventReminders?: boolean;
   plan: string;
   presence: {
     online: boolean;

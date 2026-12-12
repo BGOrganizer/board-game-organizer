@@ -173,6 +173,10 @@ export function useEventRecordActions(o: CommunityApiOptions, id: string) {
     if (context?.operation.signal.aborted) return;
     const owner = context?.owner ?? o;
     const eventId = context?.eventId ?? id;
+    void client.invalidateQueries({
+      queryKey: ["event-social", owner.apiUrl, owner.userId, eventId, "access"],
+      exact: true,
+    });
     const removesParticipant =
       context?.action === "leave_table" || context?.action === "remove_event_player";
     // These refreshes are not part of the write and must never turn a committed write into failure.

@@ -65,10 +65,23 @@ These logs do not relax any consent, membership, transaction, duplicate or overl
 ## Event deadlines
 
 The API enforces registration cutoffs on each relevant request. Event confirmation requires an
-explicit manager action. `/api/inngest` verifies provider requests and registers the opted-in
-confirmed Event reminder job. It uses the current deployment's Inngest environment and MongoDB
-database. Verify the canonical API registration and scheduler before verifying reminder delivery.
-The legacy automatic booking and confirmation workers remain retired.
+explicit manager action. `/api/inngest` verifies provider requests and registers the confirmed
+Event reminder job, scheduled every 15 minutes. It uses `INNGEST_SIGNING_KEY`, `INNGEST_ENV` and
+the deployment's `MONGODB_DB_NAME`. Verify the canonical API registration and scheduler before
+verifying reminder delivery.
+
+## Event wall storage
+
+Configure a private Vercel Blob store for each environment. Bind it to the API project for managed
+OIDC, or sync its server-only `BLOB_READ_WRITE_TOKEN` from Infisical. The Netlify API fallback uses
+the token for the same environment. Upload availability is included in the authorized Event social
+access response. Chat and text interactions require only the API and MongoDB.
+
+The API strips image metadata and bounds the original upload and resulting WebP files. Only
+authorized users receive a thumbnail or full photo from the API. Unclaimed uploads expire, and
+linked photos remain available with their post. A signed Inngest maintenance function sweeps up to
+40 expired uploads or pending Blob deletions every six hours. Apply the standard database migration to establish
+the Event chat and wall indexes before enabling them against an existing database.
 
 ## Infisical and deployment isolation
 

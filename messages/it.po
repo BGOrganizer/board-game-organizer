@@ -7946,10 +7946,230 @@ msgstr "Anno di pubblicazione"
 msgid "Average BGG rating"
 msgstr "Voto BGG"
 
-#: apps/web/src/components/notifications/NotificationsPage.tsx
-msgid "Could not update event reminders"
-msgstr "Impossibile aggiornare i promemoria degli eventi"
+msgid "Add photos"
+msgstr "Aggiungi foto"
 
-#: apps/web/src/components/notifications/NotificationsPage.tsx
-msgid "Event reminders"
-msgstr "Promemoria degli eventi"
+msgid "Caption"
+msgstr "Didascalia"
+
+msgid "Celebrate"
+msgstr "Festeggia"
+
+msgid "Choose a supported photo up to 2 MB"
+msgstr "Scegli una foto supportata fino a 2 MB"
+
+msgid "Choose a JPEG, PNG or WebP image up to 2 MB."
+msgstr "Scegli un’immagine JPEG, PNG o WebP fino a 2 MB."
+
+msgid "Choose up to eight photos, at most 2 MB each."
+msgstr "Scegli fino a otto foto, al massimo 2 MB ciascuna."
+
+msgid "Comments"
+msgstr "Commenti"
+
+msgid "Could not delete post"
+msgstr "Impossibile eliminare il post"
+
+msgid "Could not delete post. Try again."
+msgstr "Impossibile eliminare il post. Riprova."
+
+msgid "Could not load comments"
+msgstr "Impossibile caricare i commenti"
+
+msgid "Could not load comments."
+msgstr "Impossibile caricare i commenti."
+
+msgid "Could not load event chat"
+msgstr "Impossibile caricare la chat dell’evento"
+
+msgid "Could not load event wall"
+msgstr "Impossibile caricare la bacheca"
+
+msgid "Could not load messages"
+msgstr "Impossibile caricare i messaggi"
+
+msgid "Could not load messages."
+msgstr "Impossibile caricare i messaggi."
+
+msgid "Could not load posts"
+msgstr "Impossibile caricare i post"
+
+msgid "Could not load posts."
+msgstr "Impossibile caricare i post."
+
+msgid "Could not load posts. Try again"
+msgstr "Impossibile caricare i post. Riprova"
+
+msgid "Could not publish event post"
+msgstr "Impossibile pubblicare il post"
+
+msgid "Could not publish the post."
+msgstr "Impossibile pubblicare il post."
+
+msgid "Could not publish the post. Try again."
+msgstr "Impossibile pubblicare il post. Riprova."
+
+msgid "Could not save your reaction."
+msgstr "Impossibile salvare la reazione."
+
+msgid "Could not select photos"
+msgstr "Impossibile selezionare le foto"
+
+msgid "Could not send. Try again."
+msgstr "Impossibile inviare. Riprova."
+
+msgid "Could not send comment"
+msgstr "Impossibile inviare il commento"
+
+msgid "Could not send comment. Try again."
+msgstr "Impossibile inviare il commento. Riprova."
+
+msgid "Could not send message"
+msgstr "Impossibile inviare il messaggio"
+
+msgid "Could not send message. Try again."
+msgstr "Impossibile inviare il messaggio. Riprova."
+
+msgid "Could not update reaction"
+msgstr "Impossibile aggiornare la reazione"
+
+msgid "Could not update reaction. Try again."
+msgstr "Impossibile aggiornare la reazione. Riprova."
+
+msgid "Delete post"
+msgstr "Elimina post"
+
+msgid "Delete post?"
+msgstr "Eliminare il post?"
+
+msgid "Earlier messages"
+msgstr "Messaggi precedenti"
+
+msgid "Event chat"
+msgstr "Chat dell’evento"
+
+msgid "Event chat is unavailable."
+msgstr "La chat dell’evento non è disponibile."
+
+msgid "Event chat, unread messages"
+msgstr "Chat dell’evento, messaggi non letti"
+
+msgid "Event photo"
+msgstr "Foto dell’evento"
+
+msgid "Event posts"
+msgstr "Post dell’evento"
+
+msgid "Event wall"
+msgstr "Bacheca"
+
+msgid "Event wall is unavailable."
+msgstr "La bacheca dell’evento non è disponibile."
+
+msgid "From the event wall"
+msgstr "Dalla bacheca dell’evento"
+
+msgid "Like"
+msgstr "Mi piace"
+
+msgid "Load more comments"
+msgstr "Carica altri commenti"
+
+msgid "Love"
+msgstr "Adoro"
+
+msgid "Messages"
+msgstr "Messaggi"
+
+msgid "New post"
+msgstr "Nuovo post"
+
+msgid "Next photo"
+msgstr "Foto successiva"
+
+msgid "No comments yet"
+msgstr "Nessun commento"
+
+msgid "No messages yet"
+msgstr "Nessun messaggio"
+
+msgid "No posts yet"
+msgstr "Nessun post"
+
+msgid "Older messages"
+msgstr "Messaggi precedenti"
+
+msgid "Open event photo"
+msgstr "Apri foto dell’evento"
+
+msgid "Open photo {0}"
+msgstr "Apri foto {0}"
+
+msgid "Photo unavailable"
+msgstr "Foto non disponibile"
+
+msgid "Photo uploads are unavailable"
+msgstr "Il caricamento delle foto non è disponibile"
+
+msgid "Photos"
+msgstr "Foto"
+
+msgid "Previous photo"
+msgstr "Foto precedente"
+
+msgid "Publish"
+msgstr "Pubblica"
+
+msgid "Publish post"
+msgstr "Pubblica post"
+
+msgid "Publishing…"
+msgstr "Pubblicazione…"
+
+msgid "Reactions"
+msgstr "Reazioni"
+
+msgid "Remove photo"
+msgstr "Rimuovi foto"
+
+msgid "Retry loading photo"
+msgstr "Riprova a caricare la foto"
+
+msgid "Select up to {maxPhotos} photos."
+msgstr "Seleziona fino a {maxPhotos} foto."
+
+msgid "Selected photo"
+msgstr "Foto selezionata"
+
+msgid "Selected photos"
+msgstr "Foto selezionate"
+
+msgid "Send comment"
+msgstr "Invia commento"
+
+msgid "Send message"
+msgstr "Invia messaggio"
+
+msgid "The post and its comments will be removed from the event wall."
+msgstr "Il post e i commenti verranno rimossi dalla bacheca dell’evento."
+
+msgid "The post, photos and comments will be removed."
+msgstr "Il post, le foto e i commenti verranno rimossi."
+
+msgid "This event chat is unavailable"
+msgstr "La chat di questo evento non è disponibile"
+
+msgid "Trophy"
+msgstr "Trofeo"
+
+msgid "Wall"
+msgstr "Bacheca"
+
+msgid "Write a caption"
+msgstr "Scrivi una didascalia"
+
+msgid "Write a comment"
+msgstr "Scrivi un commento"
+
+msgid "Write a message"
+msgstr "Scrivi un messaggio"
