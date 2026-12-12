@@ -319,7 +319,7 @@ it("lets a manager recover failed publication and deletion without duplicating p
   readerResult.mockRestore();
   fireEvent.submit(form);
   expect(await screen.findByText("Could not publish the post. Try again.")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Publish", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   const card = await waitFor(() => {
     const caption = screen.getByText("Friday photo", { selector: "p" });
     const row = caption.closest('[data-slot="card"]');
