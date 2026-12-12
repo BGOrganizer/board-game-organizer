@@ -8,7 +8,7 @@ import type {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { AppState, DeviceEventEmitter, Platform } from "react-native";
+import { AppState, DeviceEventEmitter, Linking, Platform } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import EventChatScreen from "@/app/event/chat";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
@@ -588,6 +588,9 @@ it("keeps a second draft written while the first chat message is being sent", as
 });
 
 it("allows a participant to react and comment while withholding the composer", async () => {
+  state.comments = [
+    { ...state.comments[0], author: { ...author, username: "player", role: "participant" } },
+  ];
   await render(<Fixture mode="wall" capabilities={{ ...access, canPost: false }} />);
   expect(await screen.findByText(post.caption)).toBeOnTheScreen();
   expect(screen.queryByTestId("event-wall-new-post")).toBeNull();
@@ -613,6 +616,8 @@ it("allows a participant to react and comment while withholding the composer", a
   expect(
     await screen.findByText("See you next time", { includeHiddenElements: true }),
   ).toBeOnTheScreen();
+  expect(screen.getByText("@player", { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.getByText("Participant", { includeHiddenElements: true })).toBeOnTheScreen();
   await fireEvent.changeText(
     screen.getByTestId("event-wall-comment-input", { includeHiddenElements: true }),
     "Thanks!",
@@ -876,6 +881,75 @@ it("keeps camera capture behind consent and removes the Settings action when per
   expect(picker.launchCameraAsync).toHaveBeenCalledOnce();
   expect(screen.queryByLabelText("Selected photo", hidden)).toBeNull();
 });
+
+it("keeps the camera unavailable during Settings recovery and reports system failures", async () => {
+  picker.getCameraPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: false });
+  const openSettings = vi
+    .spyOn(Linking, "openSettings")
+    .mockRejectedValueOnce(new Error("Settings unavailable"));
+  const hidden = { includeHiddenElements: true };
+  try {
+    await render(<Fixture mode="wall" />);
+    await fireEvent.press(await screen.findByTestId("event-wall-new-post"));
+    await fireEvent.press(screen.getByTestId("event-wall-take-photo", hidden));
+    const settings = () => screen.getByRole("button", { name: "Open settings", ...hidden });
+    expect(settings()).toBeEnabled();
+
+    picker.getCameraPermissionsAsync.mockClear();
+    await act(() => DeviceEventEmitter.emit("appStateDidChange", { app_state: "background" }));
+    expect(picker.getCameraPermissionsAsync).not.toHaveBeenCalled();
+    await act(() => DeviceEventEmitter.emit("appStateDidChange", { app_state: "active" }));
+    expect(picker.getCameraPermissionsAsync).toHaveBeenCalledOnce();
+    expect(settings()).toBeEnabled();
+    expect(picker.launchCameraAsync).not.toHaveBeenCalled();
+
+    picker.getCameraPermissionsAsync.mockRejectedValueOnce(new Error("Permission unavailable"));
+    await act(() => DeviceEventEmitter.emit("appStateDidChange", { app_state: "active" }));
+    expect(await screen.findByText("Could not read photo permissions", hidden)).toBeOnTheScreen();
+    await fireEvent.press(settings());
+    expect(openSettings).toHaveBeenCalledOnce();
+    expect(await screen.findByText("Could not open settings", hidden)).toBeOnTheScreen();
+
+    picker.getCameraPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
+    await act(() => DeviceEventEmitter.emit("appStateDidChange", { app_state: "active" }));
+    expect(screen.queryByRole("button", { name: "Open settings", ...hidden })).toBeNull();
+    expect(screen.getByText("Could not open settings", hidden)).toBeOnTheScreen();
+    expect(picker.launchCameraAsync).not.toHaveBeenCalled();
+  } finally {
+    openSettings.mockRestore();
+  }
+});
+
+it.each(["camera", "settings"] as const)(
+  "ignores a pending %s permission result after losing access to publish",
+  async (source) => {
+    const permission = deferred<{ granted: boolean; canAskAgain: boolean }>();
+    picker.getCameraPermissionsAsync.mockReturnValueOnce(
+      source === "camera"
+        ? permission.promise
+        : Promise.resolve({ granted: false, canAskAgain: false }),
+    );
+    const hidden = { includeHiddenElements: true };
+    const view = await render(<Fixture mode="wall" />);
+    await fireEvent.press(await screen.findByTestId("event-wall-new-post"));
+    await fireEvent.press(screen.getByTestId("event-wall-take-photo", hidden));
+    expect(picker.getCameraPermissionsAsync).toHaveBeenCalledOnce();
+    if (source === "settings") {
+      expect(screen.getByRole("button", { name: "Open settings", ...hidden })).toBeEnabled();
+      picker.getCameraPermissionsAsync.mockReturnValueOnce(permission.promise);
+      await act(() => DeviceEventEmitter.emit("appStateDidChange", { app_state: "active" }));
+      expect(picker.getCameraPermissionsAsync).toHaveBeenCalledTimes(2);
+    }
+    await view.rerender(<Fixture mode="wall" capabilities={{ ...access, canPost: false }} />);
+    await act(() => {
+      if (source === "camera") permission.resolve({ granted: true, canAskAgain: true });
+      else permission.reject(new Error("Permission read completed after closing"));
+    });
+    expect(picker.launchCameraAsync).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("event-wall-caption", hidden)).toBeNull();
+    expect(screen.queryByText("Could not read photo permissions", hidden)).toBeNull();
+  },
+);
 
 it("ignores canceled picking, rejects unavailable and oversized assets, then removes a photo", async () => {
   picker.launchImageLibraryAsync
