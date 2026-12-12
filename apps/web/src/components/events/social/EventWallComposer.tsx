@@ -50,9 +50,9 @@ function SelectedPhoto({
         isIconOnly
         onPress={onRemove}
         size="sm"
-        variant="danger-soft"
+        variant="danger"
       >
-        <Trash2 className="size-4" aria-hidden />
+        <Trash2 className="size-3.5" aria-hidden />
       </Button>
     </li>
   );
@@ -82,7 +82,7 @@ export function EventWallComposer({
   isOpen,
   allowPhotos,
 }: {
-  wall: Pick<Wall, "publish" | "uploadPhoto">;
+  wall: Pick<Wall, "publish">;
   onClose: () => void;
   onOpen: () => void;
   isOpen: boolean;
@@ -96,8 +96,16 @@ export function EventWallComposer({
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const active = useRef(false);
+  const mounted = useRef(false);
   const uploaded = useRef(new Map<File, EventWallPhoto>());
   const canPublish = Boolean(caption.trim() || (allowPhotos && files.length));
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   function selectFiles(input: HTMLInputElement) {
     const picked = Array.from(input.files ?? []);
@@ -131,29 +139,40 @@ export function EventWallComposer({
     active.current = true;
     setBusy(true);
     setFailed(false);
+    const previews: string[] = [];
     try {
-      const photos: EventWallPhoto[] = [];
-      for (const file of allowPhotos ? files : []) {
-        let photo = uploaded.current.get(file);
-        if (!photo) {
-          photo = await wall.uploadPhoto.mutateAsync(await encodePhoto(file));
-          uploaded.current.set(file, photo);
-        }
-        photos.push(photo);
-      }
+      const draftPhotos = (allowPhotos ? files : []).map((file) => {
+        const uri =
+          typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : undefined;
+        if (uri) previews.push(uri);
+        return {
+          key: fileKey(file),
+          uri,
+          upload: async (send: (base64: string) => Promise<EventWallPhoto>) => {
+            const cached = uploaded.current.get(file);
+            if (cached) return cached;
+            const photo = await send(await encodePhoto(file));
+            uploaded.current.set(file, photo);
+            return photo;
+          },
+        };
+      });
       onClose();
       await wall.publish.mutateAsync({
-        photoIds: photos.map(({ id }) => id),
-        photos,
+        draftPhotos,
         caption: caption.trim(),
+        isActive: () => mounted.current,
       });
-      reset();
+      if (mounted.current) reset();
     } catch {
-      setFailed(true);
-      onOpen();
+      if (mounted.current) {
+        setFailed(true);
+        onOpen();
+      }
     } finally {
+      for (const uri of previews) URL.revokeObjectURL?.(uri);
       active.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 

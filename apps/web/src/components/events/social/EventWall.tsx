@@ -6,6 +6,7 @@ import { Button, Skeleton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ImagePlus, MessagesSquare } from "lucide-react";
 import { useState } from "react";
+import { ContactConfirmDialog } from "@/components/common/ui/ContactConfirmDialog";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { WindowedList } from "@/components/common/ui/WindowedList";
 import { EventWallComposer } from "./EventWallComposer";
@@ -22,7 +23,9 @@ export function EventWall({
 }) {
   const { t } = useLingui();
   const wall = useEventWall(options, eventId, true);
+  const posts = access.canPost ? wall.posts : wall.posts.filter((post) => !post.pending);
   const [composing, setComposing] = useState(false);
+  const [deleting, setDeleting] = useState<string>();
   const more = () => {
     if (wall.list.hasNextPage && !wall.list.isFetchingNextPage && !wall.list.isFetchNextPageError)
       void wall.list.fetchNextPage();
@@ -55,7 +58,7 @@ export function EventWall({
         />
       ) : null}
       {wall.list.isPending ? <Skeleton className="h-40 w-full rounded-xl" /> : null}
-      {wall.list.isError && !wall.posts.length ? (
+      {wall.list.isError && !posts.length ? (
         <div role="alert" className="space-y-2">
           <p>{t`Could not load posts`}</p>
           <Button
@@ -65,12 +68,12 @@ export function EventWall({
           >{t`Try again`}</Button>
         </div>
       ) : null}
-      {!wall.list.isError && !wall.list.isPending && !wall.posts.length ? (
+      {!wall.list.isError && !wall.list.isPending && !posts.length ? (
         <EmptyList icon={<MessagesSquare className="size-7" />}>{t`No posts yet`}</EmptyList>
       ) : null}
-      {wall.posts.length ? (
+      {posts.length ? (
         <WindowedList
-          items={wall.posts}
+          items={posts}
           label={t`Event posts`}
           itemKey={(post) => post.id}
           estimatedRowHeight={260}
@@ -82,7 +85,14 @@ export function EventWall({
               eventId={eventId}
               post={post}
               reactToPost={wall.reactToPost}
-              deletePost={access.canPost ? wall.deletePost : undefined}
+              onDelete={
+                access.canPost && !wall.deletePost.isPending
+                  ? () => {
+                      wall.deletePost.reset();
+                      setDeleting(post.id);
+                    }
+                  : undefined
+              }
             />
           )}
         />
@@ -92,6 +102,29 @@ export function EventWall({
           variant="outline"
           onPress={() => void wall.list.fetchNextPage()}
         >{t`Could not load posts. Try again`}</Button>
+      ) : null}
+      {access.canPost && deleting ? (
+        <ContactConfirmDialog
+          title={t`Delete post`}
+          description={t`The post and its comments will be removed from the event wall.`}
+          busy={wall.deletePost.isPending}
+          onCancel={() => setDeleting(undefined)}
+          actions={[
+            {
+              label: t`Delete`,
+              variant: "danger",
+              onPress: () =>
+                wall.deletePost.mutate(deleting, { onSuccess: () => setDeleting(undefined) }),
+            },
+          ]}
+        >
+          {wall.deletePost.isError ? (
+            <p
+              role="alert"
+              className="text-sm text-danger"
+            >{t`Could not delete post. Try again.`}</p>
+          ) : null}
+        </ContactConfirmDialog>
       ) : null}
     </section>
   );

@@ -258,6 +258,7 @@ it("limits wall publishing to managers and lets participants open photographs, r
 
 it("lets a manager recover failed publication and deletion without duplicating photo uploads", async () => {
   let deletionAvailable = false;
+  const rejectedDeletion = Promise.withResolvers<Response>();
   const { client, fetcher } = setup(
     {
       canChat: true,
@@ -268,7 +269,7 @@ it("lets a manager recover failed publication and deletion without duplicating p
     },
     "CONFIRMED",
     (_path, method) => {
-      if (method === "DELETE" && !deletionAvailable) return serviceUnavailable();
+      if (method === "DELETE" && !deletionAvailable) return rejectedDeletion.promise;
     },
   );
   fireEvent.click(await screen.findByRole("tab", { name: "Wall" }));
@@ -317,7 +318,7 @@ it("lets a manager recover failed publication and deletion without duplicating p
   expect(await screen.findByText("Could not publish the post. Try again.")).toBeVisible();
   expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   readerResult.mockRestore();
-  fireEvent.submit(form);
+  fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   expect(await screen.findByText("Could not publish the post. Try again.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   const card = await waitFor(() => {
@@ -341,11 +342,51 @@ it("lets a manager recover failed publication and deletion without duplicating p
   fireEvent.click(within(card).getByLabelText("Delete post"));
   const confirmation = within(await screen.findByRole("dialog", { name: "Delete post" }));
   fireEvent.click(confirmation.getByText("Delete"));
+  await waitFor(() => expect(caption).not.toBeInTheDocument());
+  await act(() => rejectedDeletion.resolve(serviceUnavailable()));
   expect(await confirmation.findByText("Could not delete post. Try again.")).toBeVisible();
-  expect(caption).toBeInTheDocument();
+  expect(screen.getByText("Friday photo", { selector: "p" })).toBeInTheDocument();
   deletionAvailable = true;
   fireEvent.click(confirmation.getByText("Delete"));
   await waitFor(() => expect(screen.queryByText("Friday photo")).toBeNull());
+  client.clear();
+});
+
+it("shows the local photo in the pending post during upload and restores the editor if it fails", async () => {
+  const upload = Promise.withResolvers<Response>();
+  const { client, fetcher } = setup(
+    {
+      canChat: true,
+      canReadWall: true,
+      canPost: true,
+      unreadChat: false,
+      photoUploadsAvailable: true,
+    },
+    "CONFIRMED",
+    (path, method) => (path === "/photos" && method === "POST" ? upload.promise : undefined),
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: "Wall" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New post" }));
+  fireEvent.change(screen.getByLabelText("Photos"), {
+    target: { files: [new File(["image"], "memory.webp", { type: "image/webp" })] },
+  });
+  fireEvent.change(screen.getByLabelText("Caption"), { target: { value: "A pending photo" } });
+  fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+  const pending = await screen.findByRole("img", { name: "Selected photo" });
+  expect(pending.querySelector("img")).toHaveAttribute("src", "blob:http://localhost/image");
+  expect(screen.queryByLabelText("Caption")).toBeNull();
+  expect(screen.getByText("A pending photo", { selector: "p" })).toBeInTheDocument();
+
+  await act(() => upload.resolve(serviceUnavailable()));
+  expect(await screen.findByText("Could not publish the post. Try again.")).toBeVisible();
+  expect(screen.getByLabelText("Caption")).toHaveValue("A pending photo");
+  expect(await screen.findByRole("img", { name: "memory.webp" })).toBeVisible();
+  expect(screen.queryByRole("img", { name: "Selected photo" })).toBeNull();
+  expect(
+    fetcher.mock.calls.some(
+      ([url, init]) => url.endsWith("/social/posts") && init?.method === "POST",
+    ),
+  ).toBe(false);
   client.clear();
 });
 

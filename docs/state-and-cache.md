@@ -88,7 +88,9 @@ Keep per-resource stale and retention times deliberate. Revalidate stale data in
 navigation, rather than polling every list. Notifications alone watch for unrelated remote events
 proactively; presence heartbeat and polling while an explicitly started BGG sync is in progress are
 narrow exceptions. The open Event chat polls incrementally for messages. Event details recheck
-chat attention every 30 seconds. Immediate reentry reuses the resource-scoped access result.
+chat attention every 30 seconds. Chat and Wall affordances can use the newest authorized,
+account-owned Event list snapshot while the detail loads. Chat attention comes from its own
+request; explicit authorization failures override cached affordances.
 Chat, wall and authenticated image payloads stay in memory and use account-owned cache keys.
 Pending social rows render separately from authoritative query pages. They cannot become pagination
 cursors, read markers, or mutation targets. Receipts replace pending rows without duplication.

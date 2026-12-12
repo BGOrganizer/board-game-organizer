@@ -5,6 +5,7 @@ import type {
   EventListFilterRole,
   EventListSection,
   EventListStatus,
+  EventSocialAccess,
   HistoryTableListOrder,
   PlannedEventResponse,
   PlannedTableResponse,
@@ -22,7 +23,9 @@ import {
 } from "@board-game-organizer/schemas";
 import {
   hashKey,
+  type InfiniteData,
   infiniteQueryOptions,
+  type QueryClient,
   queryOptions,
   useInfiniteQuery,
   useQuery,
@@ -32,7 +35,11 @@ import { useMemo } from "react";
 import { mergeCreationIntents } from "../../common/clientMutation";
 import { useOptimisticCreations } from "../../common/hooks/useOptimisticCreations";
 import { optimisticBaseData } from "../../common/optimisticOperation";
-import { type CommunityApiOptions, communityRequest } from "../../community/communityApi";
+import {
+  type CommunityApiOptions,
+  communityAccessDenied,
+  communityRequest,
+} from "../../community/communityApi";
 import { eventOptionsRequireVote } from "../eventJoinAvailability";
 import { isPersonalHistoryTable, personalEventSection, personalTableSection } from "../eventList";
 import {
@@ -44,6 +51,7 @@ import {
 import { reconcilePersonalEventAccess } from "../eventPersonalAccessCache";
 import { revokeProposalReview } from "../eventProposalCache";
 import { useEventCutoff } from "./useEventCutoff";
+import { useEventSocialAccess } from "./useEventSocial";
 import { useRecordListWindow } from "./useRecordListWindow";
 
 type KeyOwner = Pick<CommunityApiOptions, "apiUrl" | "userId">;
@@ -257,23 +265,96 @@ export function eventRecordQuery(o: CommunityApiOptions, id: string) {
     gcTime: 30 * 60_000,
   });
 }
+
+type CachedEvent = { record: PlannedEventResponse; updatedAt: number };
+
+function isNewerEvent(candidate: CachedEvent, previous: CachedEvent) {
+  return (
+    candidate.record.version > previous.record.version ||
+    (candidate.record.version === previous.record.version &&
+      candidate.updatedAt > previous.updatedAt)
+  );
+}
+
+function cachedEventFromLists(client: QueryClient, owner: KeyOwner, id: string) {
+  if (!owner.apiUrl || !owner.userId || !id) return undefined;
+  const lists = client.getQueryCache().findAll({
+    queryKey: [...eventRecordKeys.root(owner), "list"],
+  });
+  let latest: CachedEvent | undefined;
+  for (const { state } of lists) {
+    if (communityAccessDenied(state.error)) continue;
+    const data = state.data as
+      | InfiniteData<CommunityPageResponse<PlannedEventResponse>>
+      | undefined;
+    for (const page of data?.pages ?? []) {
+      const record = page.items.find((row) => row.id === id);
+      if (!record) continue;
+      const candidate = { record, updatedAt: state.dataUpdatedAt };
+      if (!latest || isNewerEvent(candidate, latest)) latest = candidate;
+      break;
+    }
+  }
+  return latest;
+}
+
 export function useEventRecord(o: CommunityApiOptions, id: string) {
   const client = useQueryClient();
   return useQuery({
     ...eventRecordQuery(o, id),
-    placeholderData: () => {
-      const lists = client.getQueriesData<{ pages: CommunityPageResponse<PlannedEventResponse>[] }>(
-        {
-          queryKey: eventRecordKeys.root(o),
-          predicate: (q) => q.queryKey[3] === "list",
-        },
-      );
-      for (const [, data] of lists)
-        for (const page of data?.pages ?? [])
-          for (const row of page.items) if (row.id === id) return row;
-      return undefined;
+    placeholderData: () => cachedEventFromLists(client, o, id)?.record,
+    refetchOnMount: ({ state }) => {
+      const record = state.data;
+      if (!record) return true;
+      const cached = cachedEventFromLists(client, o, id);
+      return cached &&
+        isNewerEvent(cached, { record, updatedAt: state.dataUpdatedAt }) &&
+        (cached.record.version !== record.version || cached.record.readOnly !== record.readOnly)
+        ? "always"
+        : true;
     },
   });
+}
+
+export function useEventDetailSocialAccess(
+  o: CommunityApiOptions,
+  id: string,
+  event: PlannedEventResponse | undefined,
+  updatedAt: number,
+): EventSocialAccess | undefined {
+  const client = useQueryClient();
+  const { apiUrl, userId } = o;
+  const snapshot = useMemo(() => {
+    if (!event) return undefined;
+    const current = { record: event, updatedAt };
+    const preview = cachedEventFromLists(client, { apiUrl, userId }, id);
+    return preview && isNewerEvent(preview, current) ? preview : current;
+  }, [client, apiUrl, userId, id, event, updatedAt]);
+  const record = snapshot?.record;
+  const eligible =
+    enabled(o) &&
+    Boolean(record) &&
+    !event?.readOnly &&
+    !event?.personalAccessOnly &&
+    !event?.sharedResultsOnly &&
+    !record?.readOnly &&
+    !record?.personalAccessOnly &&
+    !record?.sharedResultsOnly;
+  // TanStack gives placeholder data a zero timestamp. Use its list receipt to arbitrate cached access.
+  const known = record?.socialAccess;
+  const social = useEventSocialAccess(
+    { ...o, enabled: eligible },
+    id,
+    known && snapshot?.updatedAt,
+  );
+  if (!eligible || !snapshot || communityAccessDenied(social.error)) return undefined;
+  const access =
+    known && (!social.data || snapshot.updatedAt > social.dataUpdatedAt)
+      ? { ...known, unreadChat: social.data?.unreadChat === true }
+      : social.data;
+  return access?.canReadWall && snapshot.record.status === "PLANNING"
+    ? { ...access, canReadWall: false }
+    : access;
 }
 export function recordTablesQuery(
   o: CommunityApiOptions,

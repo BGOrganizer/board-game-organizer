@@ -39,6 +39,8 @@ test("opens planning chat and enables reactions and comments after event confirm
   let comment = "";
   let canPost = false;
   let note: EventWallPost | undefined;
+  const publishResponse = Promise.withResolvers<void>();
+  const deleteResponse = Promise.withResolvers<void>();
   const messages: EventChatMessage[] = [firstMessage];
   const access = () => ({
     canChat: true,
@@ -106,6 +108,7 @@ test("opens planning chat and enables reactions and comments after event confirm
       if (request.method() === "POST") {
         const input = request.postDataJSON() as { caption: string; photoIds: string[] };
         expect(input.photoIds).toEqual([]);
+        await publishResponse.promise;
         note = {
           ...post(),
           id: "9ed31dde65b646a195d88fe9",
@@ -119,6 +122,10 @@ test("opens planning chat and enables reactions and comments after event confirm
         return route.fulfill({ status: 201, json: note });
       }
       return route.fulfill({ json: { items: note ? [note, post()] : [post()], nextCursor: null } });
+    }
+    if (path === `/social/posts/${note?.id}` && request.method() === "DELETE") {
+      await deleteResponse.promise;
+      return route.fulfill({ status: 503, json: { error: "ACTION_FAILED" } });
     }
     if (path === `/social/posts/${postId}/reaction`) {
       viewerReaction = (request.postDataJSON() as { emoji: EventWallReaction | null }).emoji;
@@ -190,6 +197,16 @@ test("opens planning chat and enables reactions and comments after event confirm
       response.url().includes("/social/posts") && response.request().method() === "POST",
   );
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByText("Bring some snacks")).toBeVisible();
+  const published = page.getByRole("listitem").filter({ hasText: "Bring some snacks" });
+  await expect(published).toBeVisible();
+  await expect(published.getByRole("button", { name: "Delete post" })).toHaveCount(0);
+  publishResponse.resolve();
   expect((await saved).status()).toBe(201);
+  await published.getByRole("button", { name: "Delete post" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(published).toHaveCount(0);
+  deleteResponse.resolve();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not delete post" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(published).toBeVisible();
 });

@@ -30,6 +30,7 @@ const post = {
   reactions: { like: 0, love: 0, celebrate: 0, trophy: 0 },
   viewerReaction: null,
 };
+const comment = { id: "comment", author: user, text: "Nice", createdAt: post.createdAt };
 const clients: QueryClient[] = [];
 afterEach(() => {
   cleanup();
@@ -53,7 +54,7 @@ function fixture(
       : {
           structuredContent: {
             operation: call.name,
-            data: typeof data === "function" ? data(call) : data[call.name],
+            data: await (typeof data === "function" ? data(call) : data[call.name]),
           },
           _meta: { widgetView: { base64: photoBytes } },
         },
@@ -109,7 +110,7 @@ it("renders an app-only wall photo and sends reactions and comments", async () =
     list_event_wall_posts: { items: [post], nextCursor: null },
     list_event_wall_comments: { items: [], nextCursor: null },
     set_event_wall_reaction: post,
-    add_event_wall_comment: {},
+    add_event_wall_comment: comment,
   });
   expect(await screen.findByRole("img", { name: "From the event wall" })).toHaveAttribute(
     "src",
@@ -143,10 +144,11 @@ it("renders an app-only wall photo and sends reactions and comments", async () =
 });
 
 it("uploads selected bytes through an app-only tool and publishes with the verified receipt", async () => {
+  const upload = Promise.withResolvers<{ id: string; width: number; height: number }>();
   const mock = fixture("wall", {
     get_event_social_access: access,
     list_event_wall_posts: { items: [], nextCursor: null },
-    upload_event_wall_photo: { id: "asset", width: 30, height: 30 },
+    upload_event_wall_photo: upload.promise,
     publish_event_wall_post: post,
   });
   expect(await screen.findByText("No posts yet")).toBeVisible();
@@ -161,6 +163,16 @@ it("uploads selected bytes through an app-only tool and publishes with the verif
   fireEvent.submit(
     screen.getByRole("button", { name: "Publish post" }).closest("form") as HTMLFormElement,
   );
+  expect(await screen.findByText("Publishing…")).toBeVisible();
+  expect(screen.getByText("Our table", { selector: "p" })).toBeVisible();
+  expect(await screen.findByRole("img", { name: "From the event wall" })).toHaveAttribute(
+    "src",
+    "data:image/webp;base64,cGhvdG8=",
+  );
+  expect(screen.queryByText("No posts yet")).toBeNull();
+  expect(mock.mock.calls.map(([call]) => call.name)).not.toContain("read_event_wall_photo");
+  expect(mock.mock.calls.map(([call]) => call.name)).not.toContain("publish_event_wall_post");
+  upload.resolve({ id: "asset", width: 30, height: 30 });
   await waitFor(() =>
     expect(mock).toHaveBeenCalledWith(
       {
@@ -170,6 +182,83 @@ it("uploads selected bytes through an app-only tool and publishes with the verif
       { signal: undefined },
     ),
   );
+  expect(await screen.findByText(post.caption)).toBeVisible();
+  await waitFor(() => expect(screen.queryByText("Publishing…")).toBeNull());
+});
+
+it("updates the selected reaction and counts immediately, then rolls back only the rejected change", async () => {
+  const saved = {
+    ...post,
+    photos: [],
+    viewerReaction: "like",
+    reactions: { ...post.reactions, like: 2 },
+  };
+  let write = Promise.withResolvers<unknown>();
+  fixture("wall", ({ name }) => {
+    if (name === "get_event_social_access") return { ...access, canPost: false };
+    if (name === "list_event_wall_posts") return { items: [saved], nextCursor: null };
+    if (name === "set_event_wall_reaction") return write.promise;
+  });
+  const like = await screen.findByRole("button", { name: "Like" });
+  const love = screen.getByRole("button", { name: "Love" });
+  fireEvent.click(love);
+  await waitFor(() => expect(love).toHaveAttribute("aria-pressed", "true"));
+  expect(like).toHaveTextContent("1");
+  expect(love).toHaveTextContent("1");
+  write.reject(new Error("Rejected by host"));
+  expect(await screen.findByText("Could not save your reaction.")).toBeVisible();
+  expect(like).toHaveAttribute("aria-pressed", "true");
+  expect(like).toHaveTextContent("2");
+  expect(love).not.toHaveTextContent("1");
+
+  write = Promise.withResolvers();
+  fireEvent.click(love);
+  await waitFor(() => expect(love).toHaveAttribute("aria-pressed", "true"));
+  write.resolve({
+    ...post,
+    viewerReaction: "love",
+    reactions: { ...post.reactions, like: 1, love: 3 },
+  });
+  await waitFor(() => expect(love).toHaveTextContent("3"));
+  expect(like).toHaveTextContent("1");
+});
+
+it("projects a pending comment and count and keeps the failed draft for retry", async () => {
+  let confirmed = false;
+  let write = Promise.withResolvers<unknown>();
+  fixture("wall", ({ name }) => {
+    if (name === "get_event_social_access") return { ...access, canPost: false };
+    if (name === "list_event_wall_posts")
+      return {
+        items: [{ ...post, photos: [], commentCount: confirmed ? 1 : 0 }],
+        nextCursor: null,
+      };
+    if (name === "list_event_wall_comments") return { items: [], nextCursor: null };
+    if (name === "add_event_wall_comment") return write.promise;
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Comments 0" }));
+  const input = screen.getByRole("textbox", { name: "Write a comment" });
+  const form = screen.getByRole("button", { name: "Send" }).closest("form") as HTMLFormElement;
+  fireEvent.change(input, { target: { value: comment.text } });
+  fireEvent.submit(form);
+  expect(await screen.findByText("Pending")).toBeVisible();
+  expect(screen.getByText(comment.text, { selector: "p" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Comments 1" })).toBeVisible();
+  write.reject(new Error("Rejected by host"));
+  expect(await screen.findByText("Could not send. Try again.")).toBeVisible();
+  expect(screen.queryByText(comment.text, { selector: "p" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Comments 0" })).toBeVisible();
+  expect(input).toHaveValue(comment.text);
+
+  write = Promise.withResolvers();
+  fireEvent.submit(form);
+  expect(await screen.findByText("Pending")).toBeVisible();
+  confirmed = true;
+  write.resolve(comment);
+  await waitFor(() => expect(screen.queryByText("Pending")).toBeNull());
+  expect(screen.getByText(comment.text, { selector: "p" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Comments 1" })).toBeVisible();
+  expect(input).toHaveValue("");
 });
 
 it("publishes a caption without uploading a photo when storage is unavailable", async () => {
@@ -237,18 +326,20 @@ it("requires confirmation before removing a wall post and allows an unsuccessful
     this.removeAttribute("open");
   };
   const errors = ["delete_event_wall_post"];
+  const deletion = Promise.withResolvers<{ deleted: true }>();
   const mock = fixture(
     "wall",
     {
       get_event_social_access: { ...access, photoUploadsAvailable: false },
       list_event_wall_posts: { items: [{ ...post, photos: [] }], nextCursor: null },
-      delete_event_wall_post: { deleted: true },
+      delete_event_wall_post: deletion.promise,
     },
     errors,
   );
   try {
     fireEvent.click(await screen.findByRole("button", { name: "Delete post" }));
     const firstConfirm = await screen.findByRole("dialog", { name: "Delete post" });
+    expect(screen.getByText(post.caption)).toBeVisible();
     fireEvent.click(within(firstConfirm).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(mock.mock.calls.map(([call]) => call.name)).not.toContain("delete_event_wall_post");
@@ -256,15 +347,19 @@ it("requires confirmation before removing a wall post and allows an unsuccessful
     const confirm = await screen.findByRole("dialog", { name: "Delete post" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
     expect(await within(confirm).findByText("Could not delete post. Try again.")).toBeVisible();
+    expect(screen.getByText(post.caption)).toBeVisible();
     errors.length = 0;
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.getByText(post.caption)).not.toBeVisible());
     await waitFor(() =>
       expect(mock).toHaveBeenCalledWith(
         { name: "delete_event_wall_post", arguments: { params: { eventId, postId: "post" } } },
         { signal: undefined },
       ),
     );
+    deletion.resolve({ deleted: true });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText(post.caption)).toBeNull();
   } finally {
     cleanup();
     prototype.showModal = originalShow;

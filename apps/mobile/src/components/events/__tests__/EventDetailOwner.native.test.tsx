@@ -430,6 +430,51 @@ it("shows chat and the Wall before the separate unread query resolves", async ()
   );
 });
 
+it("shows chat and the Wall from the group event list before the detail request resolves", async () => {
+  let finishDetail: (value: Response) => void = () => {};
+  let finishUnread: (value: Response) => void = () => {};
+  pendingEvent = new Promise((resolve) => {
+    finishDetail = resolve;
+  });
+  pendingSocial = new Promise((resolve) => {
+    finishUnread = resolve;
+  });
+  const previous = { ...event, socialAccess: social };
+  confirmed();
+  const approval = { ...social, canChat: true, canReadWall: true, canPost: true };
+  const groupId = "99999999-9999-4999-8999-999999999999";
+  event = { ...event, version: previous.version + 1, groupId, socialAccess: approval };
+  const detailKey = eventRecordKeys.detail(options(), event.id);
+  const accessKey = eventSocialAccessQueryKey(options(), event.id);
+  const timestamp = Date.now();
+  client.setQueryData(
+    eventRecordKeys.list(options(), { groupId }),
+    {
+      pages: [{ items: [event], nextCursor: null }],
+      pageParams: [""],
+    },
+    { updatedAt: timestamp },
+  );
+  client.setQueryData(detailKey, previous, { updatedAt: timestamp - 1 });
+  client.setQueryData(accessKey, social, { updatedAt: timestamp - 1 });
+
+  await render(<Fixture fromGroup={groupId} />);
+  expect(screen.getByTestId("event-chat-button")).toHaveAccessibleName("Event chat");
+  expect(screen.getByTestId("top-tab-wall")).toBeOnTheScreen();
+  expect(client.getQueryState(detailKey)?.fetchStatus).toBe("fetching");
+  expect(client.getQueryData(detailKey)).toEqual(previous);
+  expect(client.getQueryState(accessKey)?.fetchStatus).toBe("fetching");
+  expect(reads.some((url) => url.pathname.endsWith("/social/posts"))).toBe(false);
+
+  await act(() => finishDetail(json(event)));
+  await act(() => finishUnread(json({ ...approval, unreadChat: true })));
+  await waitFor(() =>
+    expect(screen.getByTestId("event-chat-button")).toHaveAccessibleName(
+      "Event chat, unread messages",
+    ),
+  );
+});
+
 it("shows no premature empty-state while the real tables query is pending, then shows genuine emptiness", async () => {
   let finish: (value: Response) => void = () => {};
   pendingTables = new Promise((resolve) => {

@@ -34,7 +34,7 @@ export function EventWallComposer({
 }) {
   const t = useT();
   const insets = useSafeAreaInsets();
-  const [foreground, danger] = useThemeColor(["foreground", "danger-soft-foreground"]);
+  const [foreground, dangerForeground] = useThemeColor(["foreground", "danger-foreground"]);
   const [caption, setCaption] = useState("");
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [pending, setPending] = useState(false);
@@ -137,24 +137,25 @@ export function EventWallComposer({
     setPending(true);
     setError("");
     try {
-      const uploadedPhotos: EventWallPhoto[] = [];
-      for (const photo of photos) {
-        if (!mounted.current) return;
-        const uploaded = photo.uploaded ?? (await wall.uploadPhoto.mutateAsync(photo.base64));
-        uploadedPhotos.push(uploaded);
-        if (mounted.current && !photo.uploaded) {
-          setPhotos((current) =>
-            current.map((entry) => (entry.uri === photo.uri ? { ...entry, uploaded } : entry)),
-          );
-        }
-      }
-      if (!mounted.current) return;
       Keyboard.dismiss();
       setPublishing(true);
       await wall.publish.mutateAsync({
         caption: caption.trim(),
-        photoIds: uploadedPhotos.map(({ id }) => id),
-        photos: uploadedPhotos,
+        isActive: () => mounted.current,
+        draftPhotos: photos.map((photo) => ({
+          key: photo.uri,
+          uri: photo.uri,
+          upload: async (send) => {
+            if (photo.uploaded) return photo.uploaded;
+            const uploaded = await send(photo.base64);
+            if (mounted.current) {
+              setPhotos((current) =>
+                current.map((entry) => (entry.uri === photo.uri ? { ...entry, uploaded } : entry)),
+              );
+            }
+            return uploaded;
+          },
+        })),
       });
       if (mounted.current) onClose();
     } catch {
@@ -180,12 +181,12 @@ export function EventWallComposer({
       <BottomSheet.Portal disableFullWindowOverlay unstable_accessibilityContainerViewIsModal>
         <BottomSheet.Overlay testID="event-wall-composer-overlay" isCloseOnPress={!pending} />
         <BottomSheet.Content
-          snapPoints={["80%"]}
           enablePanDownToClose={!pending}
-          keyboardBehavior="extend"
+          keyboardBehavior="interactive"
           keyboardBlurBehavior="restore"
           android_keyboardInputMode="adjustResize"
           topInset={insets.top}
+          bottomInset={insets.bottom}
         >
           <BottomSheet.Title>{t("New post")}</BottomSheet.Title>
           <FormInteractionScope>
@@ -220,13 +221,14 @@ export function EventWallComposer({
                       <Button
                         isIconOnly
                         size="sm"
-                        variant="danger-soft"
+                        variant="danger"
+                        hitSlop={{ top: 0, right: 0, bottom: 12, left: 12 }}
                         style={{
                           position: "absolute",
                           top: 0,
                           right: 0,
-                          minWidth: 44,
-                          minHeight: 44,
+                          width: 32,
+                          height: 32,
                         }}
                         accessibilityLabel={t("Remove photo")}
                         isDisabled={pending}
@@ -234,7 +236,7 @@ export function EventWallComposer({
                           setPhotos((current) => current.filter((entry) => entry.uri !== photo.uri))
                         }
                       >
-                        <Trash2 size={18} color={danger} accessible={false} />
+                        <Trash2 size={14} color={dangerForeground} accessible={false} />
                       </Button>
                     </View>
                   ))}
@@ -289,7 +291,12 @@ export function EventWallComposer({
               >
                 <Button.Label>{t("Publish post")}</Button.Label>
               </Button>
-              <Button variant="outline" isDisabled={pending} onPress={close}>
+              <Button
+                testID="event-wall-cancel-post"
+                variant="outline"
+                isDisabled={pending}
+                onPress={close}
+              >
                 <Button.Label>{t("Cancel")}</Button.Label>
               </Button>
             </InputScrollView>

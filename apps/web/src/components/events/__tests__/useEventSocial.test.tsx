@@ -214,8 +214,7 @@ it("shows pending wall posts and comments and rolls back only the rejected react
   act(() => {
     posted = model.result.current.wall.publish.mutateAsync({
       caption: "Text-only update",
-      photoIds: [],
-      photos: [],
+      draftPhotos: [],
     });
     replied = model.result.current.comments.addComment.mutateAsync("A reply");
     void model.result.current.wall.reactToPost
@@ -256,6 +255,68 @@ it("shows pending wall posts and comments and rolls back only the rejected react
   });
   expect(model.result.current.wall.posts).toEqual(posts);
   expect(model.result.current.comments.comments).toEqual(comments);
+});
+
+it("keeps upload and deletion optimistic from dispatch and rolls back only the failing write", async () => {
+  const uploadResponse = deferred<Response>();
+  const deleteResponse = deferred<Response>();
+  const original: EventWallPost = {
+    id: ids[0],
+    author: message(0, "").author,
+    caption: "Saved post",
+    createdAt: message(0, "").createdAt,
+    photos: [],
+    commentCount: 0,
+    reactions: { like: 0, love: 0, celebrate: 0, trophy: 0 },
+    viewerReaction: null,
+  };
+  const fetcher = vi.fn(async (_input: string, init?: RequestInit) => {
+    if (init?.method === "POST") return uploadResponse.promise;
+    if (init?.method === "DELETE") return deleteResponse.promise;
+    return Response.json({ items: [original], nextCursor: null });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const model = renderHook(() => useEventWall(options, eventId, true), { wrapper: wrapper() });
+  await waitFor(() => expect(model.result.current.posts).toEqual([original]));
+
+  const failedUpload = deferred<unknown>();
+  const failedDelete = deferred<unknown>();
+  act(() => {
+    void model.result.current.publish
+      .mutateAsync({
+        caption: "Photo draft",
+        draftPhotos: [
+          {
+            key: "local-image",
+            uri: "blob:preview",
+            upload: (send) => send("AQID"),
+          },
+        ],
+      })
+      .catch(failedUpload.resolve);
+    void model.result.current.deletePost.mutateAsync(original.id).catch(failedDelete.resolve);
+  });
+  await waitFor(() => {
+    expect(model.result.current.posts).toHaveLength(1);
+    expect(model.result.current.posts[0]).toMatchObject({
+      pending: true,
+      caption: "Photo draft",
+      localPhotos: [{ key: "local-image", uri: "blob:preview" }],
+    });
+  });
+  await act(async () => {
+    uploadResponse.resolve(Response.json({ error: "NO_STORAGE" }, { status: 503 }));
+    expect(await failedUpload.promise).toMatchObject({ status: 503 });
+  });
+  await waitFor(() => expect(model.result.current.posts).toEqual([]));
+  expect(
+    fetcher.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => url),
+  ).toEqual([`https://api.test/api/events/${eventId}/social/photos`]);
+  await act(async () => {
+    deleteResponse.resolve(Response.json({ error: "FAILED" }, { status: 503 }));
+    expect(await failedDelete.promise).toMatchObject({ status: 503 });
+  });
+  await waitFor(() => expect(model.result.current.posts).toEqual([original]));
 });
 
 it("uses fresh authentication for private photos and fails before sending an anonymous request", async () => {
@@ -303,13 +364,11 @@ it("routes each wall action through the scoped API and revalidates the open page
   await waitFor(() => expect(model.result.current.access.data?.canPost).toBe(true));
   const actions = [
     {
-      promise: () => model.result.current.wall.uploadPhoto.mutateAsync("AQID"),
-      path: "/photos",
-      method: "POST",
-    },
-    {
       promise: () =>
-        model.result.current.wall.publish.mutateAsync({ caption: "Party", photoIds: [ids[0]] }),
+        model.result.current.wall.publish.mutateAsync({
+          caption: "Party",
+          draftPhotos: [{ key: "local-only", upload: (send) => send("AQID") }],
+        }),
       path: "/posts",
       method: "POST",
     },
@@ -342,6 +401,17 @@ it("routes each wall action through the scoped API and revalidates the open page
       }),
     );
   }
+  expect(calls).toHaveBeenCalledWith(
+    `https://api.test/api/events/${eventId}/social/photos`,
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ base64: "AQID" }) }),
+  );
+  expect(calls).toHaveBeenCalledWith(
+    `https://api.test/api/events/${eventId}/social/posts`,
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ caption: "Party", photoIds: [ids[0]] }),
+    }),
+  );
 });
 
 it("keeps the active cursor when no new messages arrive and hides history on access denial", async () => {
@@ -422,7 +492,7 @@ it("returns the failed action, invalidating access only for a permission failure
   await waitFor(() => expect(model.result.current.access.data).toEqual(access));
   await act(async () => {
     await expect(
-      model.result.current.wall.publish.mutateAsync({ caption: "Draft", photoIds: [ids[0]] }),
+      model.result.current.wall.publish.mutateAsync({ caption: "Draft", draftPhotos: [] }),
     ).rejects.toMatchObject({ status: 503 });
   });
   const accessCalls = () =>
@@ -432,7 +502,7 @@ it("returns the failed action, invalidating access only for a permission failure
   access.canPost = false;
   await act(async () => {
     await expect(
-      model.result.current.wall.publish.mutateAsync({ caption: "Draft", photoIds: [ids[0]] }),
+      model.result.current.wall.publish.mutateAsync({ caption: "Draft", draftPhotos: [] }),
     ).rejects.toMatchObject({ status: 403 });
   });
   await waitFor(() => expect(model.result.current.access.data?.canPost).toBe(false));

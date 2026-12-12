@@ -5,9 +5,14 @@ import { callTool } from "./protocol";
 
 export type McpEventSocialProps = { app: App; eventId: string; viewerUserId?: string };
 
-export function useSocialAccess({ app, eventId, viewerUserId }: McpEventSocialProps) {
+export function eventSocialKey({ viewerUserId, eventId }: McpEventSocialProps) {
+  return ["mcp-event-social", viewerUserId, eventId] as const;
+}
+
+export function useSocialAccess(props: McpEventSocialProps) {
+  const { app, eventId } = props;
   return useQuery({
-    queryKey: ["mcp-event-social", viewerUserId, eventId, "access"],
+    queryKey: [...eventSocialKey(props), "access"],
     queryFn: ({ signal }) =>
       callTool(
         app,
@@ -25,8 +30,8 @@ export function usePanelList<T>(
   enabled: boolean,
   postId?: string,
 ) {
-  const { app, eventId, viewerUserId } = props;
-  const queryKey = ["mcp-event-social", viewerUserId, eventId, operation, postId] as const;
+  const { app, eventId } = props;
+  const queryKey = [...eventSocialKey(props), operation, postId] as const;
   const q = useInfiniteQuery({
     queryKey,
     enabled,

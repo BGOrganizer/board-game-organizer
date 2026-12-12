@@ -4,7 +4,7 @@ import {
   type PlannedEventResponse,
   type PlannedTableResponse,
 } from "@board-game-organizer/schemas";
-import { eventRecordKeys } from "@board-game-organizer/shared";
+import { eventRecordKeys, eventSocialAccessQueryKey } from "@board-game-organizer/shared";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -350,6 +350,75 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+it.each([false, true])(
+  "shows chat and the Wall from the newest own list while detail and unread access are pending (cached detail: %s)",
+  async (warmDetail) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const owner = { apiUrl: "https://api.test", userId: "owner", getToken: async () => "fresh" };
+    const detailKey = eventRecordKeys.detail(owner, eventId);
+    const accessKey = eventSocialAccessQueryKey(owner, eventId);
+    const denied = {
+      canChat: false,
+      canReadWall: false,
+      canPost: false,
+      photoUploadsAvailable: false,
+    };
+    const approved = { ...denied, canChat: true, canReadWall: true };
+    const previous = { ...plannedEvent, socialAccess: denied };
+    event = {
+      ...previous,
+      status: "CONFIRMED",
+      version: previous.version + 1,
+      socialAccess: approved,
+      confirmed: {
+        dateId: previous.dates[0].id,
+        locationId: previous.locations[0].id,
+        at: "2030-06-02T12:00:00Z",
+      },
+    };
+    const timestamp = Date.now();
+    const list = (record: PlannedEventResponse) => ({
+      pages: [{ items: [record], nextCursor: null }],
+      pageParams: [""],
+    });
+    client.setQueryData(eventRecordKeys.list(owner, { query: "Friday" }), list(previous), {
+      updatedAt: timestamp - 1,
+    });
+    client.setQueryData(eventRecordKeys.list(owner), list(event), { updatedAt: timestamp - 2 });
+    client.setQueryData(
+      eventRecordKeys.list({ ...owner, userId: "someone-else" }),
+      list({ ...previous, version: event.version + 1 }),
+      { updatedAt: timestamp },
+    );
+    if (warmDetail) client.setQueryData(detailKey, previous, { updatedAt: timestamp - 3 });
+    client.setQueryData(accessKey, { ...denied, unreadChat: false }, { updatedAt: timestamp - 3 });
+
+    const detail = Promise.withResolvers<Response>();
+    const unread = Promise.withResolvers<Response>();
+    const fallback = fetcher.getMockImplementation();
+    if (!fallback) throw new Error("Missing event fetch fixture");
+    fetcher.mockImplementation((url, init) => {
+      const { pathname } = new URL(url);
+      if (pathname === `/api/events/${eventId}`) return detail.promise;
+      if (pathname === `/api/events/${eventId}/social`) return unread.promise;
+      return fallback(url, init);
+    });
+    mount(client);
+    expect(screen.getByRole("button", { name: "Event chat" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Wall" })).toBeVisible();
+    expect(client.getQueryState(detailKey)?.fetchStatus).toBe("fetching");
+    expect(client.getQueryData(detailKey)).toEqual(warmDetail ? previous : undefined);
+    expect(client.getQueryState(accessKey)?.fetchStatus).toBe("fetching");
+
+    await act(() => detail.resolve(Response.json(event)));
+    await act(() => unread.resolve(Response.json({ ...approved, unreadChat: true })));
+    expect(
+      await screen.findByRole("button", { name: "Event chat, unread messages" }),
+    ).toBeVisible();
+    client.clear();
+  },
+);
+
 it("requests Event notification copy in Italian", async () => {
   const client = mount(undefined, "it");
   await screen.findByRole("heading", { name: event.name });

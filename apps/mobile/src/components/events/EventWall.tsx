@@ -13,7 +13,7 @@ import { Skeleton } from "heroui-native/skeleton";
 import { Typography } from "heroui-native/text";
 import { MessageCircle, MessagesSquare, SquarePen, Trash2 } from "lucide-react-native";
 import { type ReactNode, useMemo, useState } from "react";
-import { View } from "react-native";
+import { Image, View } from "react-native";
 import { ConfirmDialog } from "@/components/common/ui/ConfirmDialog";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { InputFlatList } from "@/components/common/ui/InputFlatList";
@@ -68,6 +68,7 @@ export function EventWall({
   const [deleting, setDeleting] = useState<string>();
   const denied = communityAccessDenied(wall.list.error);
   const canWrite = active && !denied && access.canPost;
+  const posts = canWrite ? wall.posts : wall.posts.filter((post) => !post.pending);
   const more = () => {
     if (wall.list.hasNextPage && (!wall.list.isFetching || wall.list.cachedMore))
       void wall.list.fetchNextPage();
@@ -109,22 +110,35 @@ export function EventWall({
           {post.caption ? (
             <Typography className="text-foreground">{post.caption}</Typography>
           ) : null}
+          {post.pending && post.localPhotos?.length ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {post.localPhotos.map(({ key, uri }) => (
+                <View key={key} style={{ width: "48%", flexGrow: 1 }}>
+                  {uri ? (
+                    <Image
+                      source={{ uri }}
+                      accessibilityLabel={t("Selected photo")}
+                      style={{ width: "100%", aspectRatio: 1, borderRadius: 10 }}
+                    />
+                  ) : (
+                    <Skeleton style={{ width: "100%", aspectRatio: 1, borderRadius: 10 }} />
+                  )}
+                </View>
+              ))}
+            </View>
+          ) : null}
           {post.photos.length ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {post.photos.map((item) => (
                 <View key={item.id} style={{ width: "48%", flexGrow: 1 }}>
-                  {post.pending ? (
-                    <Skeleton style={{ width: "100%", aspectRatio: 1, borderRadius: 10 }} />
-                  ) : (
-                    <EventWallPhoto
-                      options={options}
-                      eventId={eventId}
-                      photoId={item.id}
-                      size="thumbnail"
-                      style={{ width: "100%", aspectRatio: 1, borderRadius: 10 }}
-                      onOpen={() => setPhoto({ id: item.id, ratio: item.width / item.height })}
-                    />
-                  )}
+                  <EventWallPhoto
+                    options={options}
+                    eventId={eventId}
+                    photoId={item.id}
+                    size="thumbnail"
+                    style={{ width: "100%", aspectRatio: 1, borderRadius: 10 }}
+                    onOpen={() => setPhoto({ id: item.id, ratio: item.width / item.height })}
+                  />
                 </View>
               ))}
             </View>
@@ -176,7 +190,7 @@ export function EventWall({
     <>
       <InputFlatList
         testID="event-wall-posts"
-        data={wall.posts}
+        data={posts}
         keyExtractor={(post) => post.id}
         renderItem={({ item }) => renderPost(item)}
         contentContainerStyle={{

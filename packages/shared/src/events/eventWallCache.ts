@@ -35,6 +35,10 @@ export function postChange(postId: string, update: (post: EventWallPost) => Even
     );
 }
 
+export function removeWallPost(data: unknown, postId: string) {
+  return updatePages<EventWallPost>(data, (items) => items.filter(({ id }) => id !== postId));
+}
+
 export const emptyReactions = { like: 0, love: 0, celebrate: 0, trophy: 0 };
 
 export function setViewerReaction(post: EventWallPost, reaction: EventWallReaction | null) {

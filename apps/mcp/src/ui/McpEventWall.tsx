@@ -1,32 +1,43 @@
 import {
-  EVENT_WALL_PHOTO_BYTES,
-  EVENT_WALL_POST_PHOTOS,
   EVENT_WALL_TEXT_LIMIT,
+  type EventSocialPage,
   type EventWallComment,
   type EventWallPhoto,
   type EventWallPost,
   type EventWallReaction,
 } from "@board-game-organizer/schemas";
-import { bytesToBase64 } from "@board-game-organizer/shared";
 import {
-  Button,
-  Card,
-  Input,
-  Label,
-  Skeleton,
-  TextArea,
-  TextField,
-  ToggleButton,
-} from "@heroui/react";
+  insertWallReceipt,
+  postChange,
+  removeWallPost,
+  setViewerReaction,
+  updatePages,
+} from "@board-game-organizer/shared";
+import { Button, Card, Skeleton, ToggleButton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  type QueryClient,
+  type QueryKey,
+  useIsMutating,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { ContactConfirmDialog } from "@/components/common/ui/ContactConfirmDialog";
 import { EventSocialIdentity } from "@/components/events/social/EventSocialIdentity";
+import { McpEventWallComposer } from "./McpEventWallComposer";
 import { McpSocialTextComposer } from "./McpSocialTextComposer";
 import { callTool, callToolResult, record } from "./protocol";
-import { type McpEventSocialProps, usePanelList, useSocialAccess } from "./useMcpEventSocial";
+import {
+  eventSocialKey,
+  type McpEventSocialProps,
+  usePanelList,
+  useSocialAccess,
+} from "./useMcpEventSocial";
 
 const reactions = {
   like: "👍",
@@ -34,6 +45,27 @@ const reactions = {
   celebrate: "🎉",
   trophy: "🏆",
 } satisfies Record<EventWallReaction, string>;
+
+type CommentWrite = { postId: string; text: string; commentCount: number };
+type PendingComment = CommentWrite & { mutationId: number };
+
+function wallWriteKey(props: McpEventSocialProps, action: "comment" | "publish") {
+  return [...eventSocialKey(props), action];
+}
+
+async function applyReceipt<T>(
+  client: QueryClient,
+  queryKey: QueryKey,
+  change: (
+    data: InfiniteData<EventSocialPage<T>, string> | undefined,
+  ) => InfiniteData<EventSocialPage<T>, string> | undefined,
+) {
+  const filters = { queryKey, exact: true };
+  const wasFetching = client.isFetching(filters) > 0;
+  await client.cancelQueries(filters);
+  const data = client.setQueryData<InfiniteData<EventSocialPage<T>, string>>(queryKey, change);
+  if (!data || wasFetching) void client.invalidateQueries(filters);
+}
 
 function WallPhoto({
   app,
@@ -75,24 +107,56 @@ function WallPhoto({
   );
 }
 
-function McpPostComments({ postId, ...props }: McpEventSocialProps & { postId: string }) {
+function McpPostComments({
+  postId,
+  commentCount,
+  postsKey,
+  pendingComments,
+  ...props
+}: McpEventSocialProps & {
+  postId: string;
+  commentCount: number;
+  postsKey: QueryKey;
+  pendingComments: PendingComment[];
+}) {
   const { t } = useLingui();
   const client = useQueryClient();
-  const { app, eventId, viewerUserId } = props;
+  const { app, eventId } = props;
   const list = usePanelList<EventWallComment>(props, "list_event_wall_comments", true, postId);
   const add = useMutation({
-    mutationFn: (text: string) =>
-      callTool(app, "add_event_wall_comment", { params: { eventId, postId }, body: { text } }),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: ["mcp-event-social", viewerUserId, eventId] }),
+    mutationKey: wallWriteKey(props, "comment"),
+    gcTime: 0,
+    mutationFn: async ({ text }: CommentWrite) =>
+      (await callTool(app, "add_event_wall_comment", {
+        params: { eventId, postId },
+        body: { text },
+      })) as EventWallComment,
+    onSuccess: async (receipt) => {
+      await applyReceipt<EventWallComment>(client, list.queryKey, (data) => {
+        if (data?.pages.some((page) => page.items.some(({ id }) => id === receipt.id))) return data;
+        return updatePages<EventWallComment>(data, (items, index) =>
+          index === (data?.pages.length ?? 0) - 1 ? [...items, receipt] : items,
+        );
+      });
+      void client.invalidateQueries({ queryKey: postsKey, exact: true });
+    },
   });
+  // The next page can contain the same confirmed comment if older pages were still unseen.
+  const comments = [...new Map(list.items.map((row) => [row.id, row])).values()];
+  comments.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return (
     <div className="space-y-2">
       {list.isError && <p role="alert">{t`Could not load comments.`}</p>}
-      {list.items.map((row) => (
+      {comments.map((row) => (
         <div key={row.id} className="space-y-1">
           <EventSocialIdentity author={row.author} createdAt={row.createdAt} stackRole />
           <p className="whitespace-pre-wrap break-words">{row.text}</p>
+        </div>
+      ))}
+      {pendingComments.map(({ text, mutationId }) => (
+        <div key={mutationId} aria-busy="true">
+          <p className="text-muted text-sm">{t`Pending`}</p>
+          <p className="whitespace-pre-wrap break-words">{text}</p>
         </div>
       ))}
       {list.hasNextPage && (
@@ -105,102 +169,19 @@ function McpPostComments({ postId, ...props }: McpEventSocialProps & { postId: s
       <McpSocialTextComposer
         label={t`Write a comment`}
         length={EVENT_WALL_TEXT_LIMIT}
-        send={add.mutateAsync}
-        pending={add.isPending}
+        send={(text) => add.mutateAsync({ text, postId, commentCount })}
+        pending={pendingComments.length > 0}
         error={add.isError}
       />
     </div>
   );
 }
 
-function WallComposer({
-  app,
-  eventId,
-  viewerUserId,
-  canUploadPhotos,
-}: McpEventSocialProps & { canUploadPhotos: boolean }) {
-  const { t } = useLingui();
-  const client = useQueryClient();
-  const [files, setFiles] = useState<File[]>([]);
-  const uploaded = useRef(new Map<File, string>());
-  const [caption, setCaption] = useState("");
-  const publish = useMutation({
-    mutationFn: async () => {
-      const photoIds = [];
-      for (const file of files) {
-        const existing = uploaded.current.get(file);
-        if (existing) {
-          photoIds.push(existing);
-          continue;
-        }
-        const base64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
-        const photo = (await callTool(app, "upload_event_wall_photo", {
-          params: { eventId },
-          body: { base64 },
-        })) as EventWallPhoto;
-        uploaded.current.set(file, photo.id);
-        photoIds.push(photo.id);
-      }
-      return callTool(app, "publish_event_wall_post", {
-        params: { eventId },
-        body: { caption: caption.trim(), photoIds },
-      });
-    },
-    onSuccess: () => {
-      uploaded.current.clear();
-      setFiles([]);
-      setCaption("");
-      return client.invalidateQueries({ queryKey: ["mcp-event-social", viewerUserId, eventId] });
-    },
-  });
-  const invalid =
-    files.length > EVENT_WALL_POST_PHOTOS ||
-    files.some((file) => file.size > EVENT_WALL_PHOTO_BYTES);
-  const canPublish =
-    !publish.isPending && !invalid && (files.length ? canUploadPhotos : Boolean(caption.trim()));
-  return (
-    <Card>
-      <form
-        className="space-y-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (canPublish) publish.mutate();
-        }}
-      >
-        {canUploadPhotos && (
-          <Label>
-            {t`Photos`}
-            <Input
-              key={publish.isSuccess ? "uploaded" : "choose"}
-              type="file"
-              multiple
-              accept="image/jpeg,image/png,image/webp"
-              disabled={publish.isPending}
-              onChange={(event) => {
-                uploaded.current.clear();
-                setFiles(Array.from(event.currentTarget.files ?? []));
-              }}
-            />
-          </Label>
-        )}
-        <TextField
-          fullWidth
-          aria-label={t`Caption`}
-          value={caption}
-          onChange={setCaption}
-          isDisabled={publish.isPending}
-        >
-          <TextArea maxLength={EVENT_WALL_TEXT_LIMIT} placeholder={t`Write a caption`} />
-        </TextField>
-        <Button type="submit" isDisabled={!canPublish}>{t`Publish post`}</Button>
-        {invalid && <p role="alert">{t`Choose up to eight photos, at most 2 MB each.`}</p>}
-        {publish.isError && <p role="alert">{t`Could not publish the post.`}</p>}
-      </form>
-    </Card>
-  );
+export function McpEventWall(props: McpEventSocialProps) {
+  return <ScopedEventWall key={JSON.stringify(eventSocialKey(props))} {...props} />;
 }
 
-export function McpEventWall(props: McpEventSocialProps) {
+function ScopedEventWall(props: McpEventSocialProps) {
   const { app, eventId } = props;
   const { t } = useLingui();
   const client = useQueryClient();
@@ -212,17 +193,39 @@ export function McpEventWall(props: McpEventSocialProps) {
     "list_event_wall_posts",
     access.data?.canReadWall === true,
   );
+  const publicationKey = wallWriteKey(props, "publish");
+  const publishing = useIsMutating({ mutationKey: publicationKey, exact: true });
+  const pendingComments = useMutationState({
+    filters: { mutationKey: wallWriteKey(props, "comment"), exact: true, status: "pending" },
+    select: (mutation): PendingComment => ({
+      ...(mutation.state.variables as CommentWrite),
+      mutationId: mutation.mutationId,
+    }),
+  });
   const react = useMutation({
-    mutationFn: ({ postId, emoji }: { postId: string; emoji: EventWallReaction | null }) =>
-      callTool(app, "set_event_wall_reaction", { params: { eventId, postId }, body: { emoji } }),
-    onSuccess: () => client.invalidateQueries({ queryKey: list.queryKey, exact: true }),
+    mutationFn: async ({ postId, emoji }: { postId: string; emoji: EventWallReaction | null }) =>
+      (await callTool(app, "set_event_wall_reaction", {
+        params: { eventId, postId },
+        body: { emoji },
+      })) as EventWallPost,
+    onSuccess: (receipt, { postId }) =>
+      applyReceipt(
+        client,
+        list.queryKey,
+        postChange(postId, (post) => ({
+          ...post,
+          viewerReaction: receipt.viewerReaction,
+          reactions: receipt.reactions,
+        })),
+      ),
   });
   const remove = useMutation({
     mutationFn: (postId: string) =>
       callTool(app, "delete_event_wall_post", { params: { eventId, postId } }),
-    onSuccess: () => {
+    onSuccess: async (_, postId) => {
+      await applyReceipt(client, list.queryKey, (data) => removeWallPost(data, postId));
       setDeleteCandidate(undefined);
-      return client.invalidateQueries({ queryKey: list.queryKey, exact: true });
+      setThread((current) => (current === postId ? undefined : current));
     },
   });
   if (access.isPending || (access.data?.canReadWall && list.isPending))
@@ -232,64 +235,93 @@ export function McpEventWall(props: McpEventSocialProps) {
   return (
     <section className="space-y-3" aria-label={t`Event wall`}>
       {access.data.canPost && (
-        <WallComposer {...props} canUploadPhotos={access.data.photoUploadsAvailable} />
+        <McpEventWallComposer
+          {...props}
+          canUploadPhotos={access.data.photoUploadsAvailable}
+          mutationKey={publicationKey}
+          onPublished={(receipt) =>
+            applyReceipt<EventWallPost>(client, list.queryKey, (data) =>
+              insertWallReceipt(data, receipt),
+            )
+          }
+        />
       )}
       {list.isError && <p role="alert">{t`Could not load posts.`}</p>}
-      {!list.isError && !list.items.length && <p>{t`No posts yet`}</p>}
-      {list.items.map((post) => (
-        <Card key={post.id}>
-          <Card.Header className="flex-row items-start justify-between gap-2">
-            <EventSocialIdentity author={post.author} createdAt={post.createdAt} stackRole />
-            {access.data.canPost && (
-              <Button
-                size="sm"
-                variant="ghost"
-                isIconOnly
-                aria-label={t`Delete post`}
-                onPress={() => {
-                  remove.reset();
-                  setDeleteCandidate(post.id);
-                }}
-              >
-                <Trash2 size={16} aria-hidden />
-              </Button>
-            )}
-          </Card.Header>
-          <Card.Content>
-            <p className="whitespace-pre-wrap break-words">{post.caption}</p>
-            <div className="flex flex-wrap gap-2">
-              {post.photos.map((photo) => (
-                <WallPhoto key={photo.id} {...props} photo={photo} />
-              ))}
-            </div>
-          </Card.Content>
-          <Card.Footer className="flex flex-wrap gap-2">
-            {(Object.keys(reactions) as EventWallReaction[]).map((emoji) => (
-              <ToggleButton
-                key={emoji}
-                size="sm"
-                aria-label={labels[emoji]}
-                isDisabled={react.isPending}
-                isSelected={post.viewerReaction === emoji}
-                onChange={(selected) =>
-                  react.mutate({ postId: post.id, emoji: selected ? emoji : null })
-                }
-              >
-                {reactions[emoji]} {post.reactions[emoji] || null}
-              </ToggleButton>
-            ))}
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-expanded={thread === post.id}
-              onPress={() => setThread(thread === post.id ? undefined : post.id)}
-            >
-              {t`Comments`} {post.commentCount}
-            </Button>
-          </Card.Footer>
-          {thread === post.id && <McpPostComments {...props} postId={post.id} />}
-        </Card>
-      ))}
+      {!list.isError && !list.items.length && !publishing && <p>{t`No posts yet`}</p>}
+      {list.items.map((row) => {
+        const reaction =
+          react.isPending && react.variables.postId === row.id ? react.variables : undefined;
+        const post = reaction ? setViewerReaction(row, reaction.emoji) : row;
+        const comments = pendingComments.filter(({ postId }) => postId === post.id);
+        const commentCount = Math.max(
+          post.commentCount,
+          ...comments.map((draft) => draft.commentCount + 1),
+        );
+        return (
+          <div key={post.id} hidden={remove.isPending && remove.variables === post.id}>
+            <Card>
+              <Card.Header className="flex-row items-start justify-between gap-2">
+                <EventSocialIdentity author={post.author} createdAt={post.createdAt} stackRole />
+                {access.data.canPost && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    isIconOnly
+                    aria-label={t`Delete post`}
+                    onPress={() => {
+                      remove.reset();
+                      setDeleteCandidate(post.id);
+                    }}
+                  >
+                    <Trash2 size={16} aria-hidden />
+                  </Button>
+                )}
+              </Card.Header>
+              <Card.Content>
+                <p className="whitespace-pre-wrap break-words">{post.caption}</p>
+                <div className="flex flex-wrap gap-2">
+                  {post.photos.map((photo) => (
+                    <WallPhoto key={photo.id} {...props} photo={photo} />
+                  ))}
+                </div>
+              </Card.Content>
+              <Card.Footer className="flex flex-wrap gap-2">
+                {(Object.keys(reactions) as EventWallReaction[]).map((emoji) => (
+                  <ToggleButton
+                    key={emoji}
+                    size="sm"
+                    aria-label={labels[emoji]}
+                    isDisabled={react.isPending}
+                    isSelected={post.viewerReaction === emoji}
+                    onChange={(selected) =>
+                      react.mutate({ postId: post.id, emoji: selected ? emoji : null })
+                    }
+                  >
+                    {reactions[emoji]} {post.reactions[emoji] || null}
+                  </ToggleButton>
+                ))}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-expanded={thread === post.id}
+                  onPress={() => setThread(thread === post.id ? undefined : post.id)}
+                >
+                  {t`Comments`} {commentCount}
+                </Button>
+              </Card.Footer>
+              {thread === post.id && (
+                <McpPostComments
+                  {...props}
+                  postId={post.id}
+                  commentCount={post.commentCount}
+                  pendingComments={comments}
+                  postsKey={list.queryKey}
+                />
+              )}
+            </Card>
+          </div>
+        );
+      })}
       {deleteCandidate && (
         <ContactConfirmDialog
           title={t`Delete post`}

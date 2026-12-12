@@ -26,7 +26,8 @@ the Web app and Android releases.
 - Record whole-event results, see rating changes, and browse global or group OpenSkill rankings by game.
 - Chat with participants while planning an event and after confirmation. In confirmed and finished
   events, managers can publish text and photos, and participants can add comments and reactions.
-  Mobile fields stay above the keyboard, and photos can be cropped from the camera or library.
+  The wall shows changes immediately, including local photo previews during upload. Mobile fields
+  stay above the keyboard, and photos can be cropped from the camera or library.
 - Connect with friends, search users and discover permission-gated device contacts on mobile.
 - Link a BoardGameGeek account, sync owned games and browse a MongoDB-backed catalog with
   covers, durations, difficulty and player-count recommendations. Compare visible collections

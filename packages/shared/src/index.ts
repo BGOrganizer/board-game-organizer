@@ -43,6 +43,13 @@ export * from "./events/eventTablePeople";
 export * from "./events/eventTableRoster";
 export * from "./events/eventTableSeats";
 export * from "./events/eventVotes";
+export {
+  insertWallReceipt,
+  postChange,
+  removeWallPost,
+  setViewerReaction,
+  updatePages,
+} from "./events/eventWallCache";
 export * from "./events/eventWizardForm";
 export * from "./events/hooks/useEventCutoff";
 export * from "./events/hooks/useEventJoinForm";

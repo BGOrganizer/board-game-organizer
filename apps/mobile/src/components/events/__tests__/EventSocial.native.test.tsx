@@ -118,6 +118,7 @@ let state: {
   rejectSecondUpload: boolean;
   pendingUpload?: Promise<void>;
   pendingPublish?: Promise<void>;
+  pendingDelete?: Promise<void>;
   publishStatus: number;
   deleteStatus: number;
   reactionStatus: number;
@@ -309,6 +310,7 @@ beforeEach(() => {
         });
       }
       if (url.pathname === `${path}/posts/${postId}` && http === "DELETE") {
+        await state.pendingDelete;
         if (state.deleteStatus !== 200)
           return json({ error: "Fixture deletion failed" }, state.deleteStatus);
         state.posts = [];
@@ -810,6 +812,8 @@ it("crops camera and library photos, uploads both, and loads the protected full 
 });
 
 it("lets the manager retry deleting a post while photo uploads are unavailable", async () => {
+  const deletion = deferred<void>();
+  state.pendingDelete = deletion.promise;
   state.deleteStatus = 503;
   await render(<Fixture mode="wall" capabilities={{ ...access, photoUploadsAvailable: false }} />);
   expect(await screen.findByText("Photo uploads are unavailable")).toBeOnTheScreen();
@@ -822,9 +826,14 @@ it("lets the manager retry deleting a post while photo uploads are unavailable",
   await fireEvent.press(
     screen.getByTestId("confirmation-action-0", { includeHiddenElements: true }),
   );
+  await waitFor(() =>
+    expect(screen.queryByText(post.caption, { includeHiddenElements: true })).toBeNull(),
+  );
+  await act(() => deletion.resolve());
   expect(
     await screen.findByText("Could not delete post", { includeHiddenElements: true }),
   ).toBeOnTheScreen();
+  expect(screen.getByText(post.caption, { includeHiddenElements: true })).toBeOnTheScreen();
   state.deleteStatus = 200;
   await fireEvent.press(
     screen.getByTestId("confirmation-action-0", { includeHiddenElements: true }),
@@ -1088,16 +1097,15 @@ it.each([
         operation === "publish" ? 2 : 1,
       ),
     );
-    if (operation === "publish") {
-      expect(screen.queryByTestId("event-wall-caption", hidden)).toBeNull();
-    } else {
-      await fireEvent.press(screen.getByTestId("event-wall-composer-overlay", hidden));
-      expect(screen.getByTestId("event-wall-caption", hidden)).toBeOnTheScreen();
-    }
+    expect(screen.queryByTestId("event-wall-caption", hidden)).toBeNull();
+    expect(await screen.findAllByLabelText("Selected photo", hidden)).toHaveLength(
+      operation === "upload-two" ? 2 : 1,
+    );
   }
   await view.rerender(<Fixture mode="wall" capabilities={{ ...access, canPost: false }} />);
   expect(screen.queryByTestId("event-wall-new-post")).toBeNull();
   expect(screen.queryByTestId("event-wall-caption", hidden)).toBeNull();
+  expect(screen.queryByLabelText("Selected photo", hidden)).toBeNull();
   await act(() => {
     if (operation === "picker-error") selection.reject(new Error("Picker no longer available"));
     else selection.resolve(picked);

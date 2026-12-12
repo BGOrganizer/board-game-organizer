@@ -8,9 +8,9 @@ import {
   eventLocalToIso,
   eventOptionsRequireVote,
   hasOptionVoters,
+  useEventDetailSocialAccess,
   useEventRecord,
   useEventRecordActions,
-  useEventSocialAccess,
   useNotificationChanges,
   useRecordTables,
 } from "@board-game-organizer/shared";
@@ -91,23 +91,11 @@ export function EventDetail({
     event = communityAccessDenied(q.error) ? undefined : q.data;
   const [requestedTab, setTab] = useState<string>(initialTab);
   const transitionVersion = useRef<number | null>(null);
-  const socialEligible =
-    Boolean(event) && !event?.readOnly && !event?.personalAccessOnly && !event?.sharedResultsOnly;
-  const social = useEventSocialAccess(
-    { ...o, enabled: o.enabled !== false && socialEligible },
-    eventId,
-  );
-  const firstPaintAccess = event?.socialAccess;
-  const socialAccess =
-    socialEligible && !communityAccessDenied(social.error)
-      ? firstPaintAccess && (!social.data || q.dataUpdatedAt > social.dataUpdatedAt)
-        ? { ...firstPaintAccess, unreadChat: social.data?.unreadChat === true }
-        : social.data
-      : undefined;
+  const socialAccess = useEventDetailSocialAccess(o, eventId, event, q.dataUpdatedAt);
   const canChat = socialAccess?.canChat === true;
-  const canReadWall =
-    socialAccess?.canReadWall === true &&
-    (event?.status === "CONFIRMED" || event?.status === "TERMINATED");
+  const canReadWall = socialAccess?.canReadWall === true;
+  const canNotify =
+    Boolean(event) && !event?.readOnly && !event?.personalAccessOnly && !event?.sharedResultsOnly;
   const tab =
     ((event?.sharedResultsOnly || event?.personalAccessOnly) && requestedTab === "participants") ||
     (!canReadWall && requestedTab === "wall")
@@ -123,12 +111,7 @@ export function EventDetail({
     {
       ...o,
       locale: i18n.locale.startsWith("it") ? "it" : "en",
-      enabled:
-        o.enabled !== false &&
-        Boolean(event) &&
-        !event?.readOnly &&
-        !event?.personalAccessOnly &&
-        !event?.sharedResultsOnly,
+      enabled: o.enabled !== false && canNotify,
     },
     {
       kind: "event",
@@ -472,7 +455,7 @@ export function EventDetail({
       <EventDetailsCard
         event={event}
         titleAction={
-          !event.readOnly && !event.personalAccessOnly && !event.sharedResultsOnly ? (
+          canNotify ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               {canChat ? (
                 <EventChatButton

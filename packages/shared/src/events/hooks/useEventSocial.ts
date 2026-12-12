@@ -26,8 +26,8 @@ import {
   emptyReactions,
   insertWallReceipt,
   postChange,
+  removeWallPost,
   setViewerReaction,
-  updatePages,
 } from "../eventWallCache";
 import { usePendingSocialRows, useSocialMutation } from "./useEventSocialMutation";
 import { useRecordListWindow } from "./useRecordListWindow";
@@ -73,13 +73,18 @@ export function eventSocialAccessQueryKey(options: CommunityApiOptions, eventId:
   return [...socialKey(options, eventId), "access"] as const;
 }
 
-export function useEventSocialAccess(options: CommunityApiOptions, eventId: string) {
+export function useEventSocialAccess(
+  options: CommunityApiOptions,
+  eventId: string,
+  observedAccessAt = 0,
+) {
   return useQuery({
     queryKey: eventSocialAccessQueryKey(options, eventId),
     queryFn: ({ signal }) =>
       communityRequest<EventSocialAccess>(options, route(eventId), "GET", undefined, signal),
     enabled: enabled(options, eventId),
     staleTime: 30_000,
+    refetchOnMount: ({ state }) => (observedAccessAt > state.dataUpdatedAt ? "always" : true),
     refetchInterval: (query) => (query.state.data?.canChat ? 30_000 : false),
     retry: retryRead,
   });
@@ -283,7 +288,19 @@ function useWallPage<T>(
   };
 }
 
-type PublishWallPost = { caption: string; photoIds: string[]; photos?: EventWallPhoto[] };
+type UploadWallPhoto = (base64: string) => Promise<EventWallPhoto>;
+type WallPhotoPreview = { key: string; uri?: string };
+type WallPhotoDraft = WallPhotoPreview & {
+  upload: (send: UploadWallPhoto) => Promise<EventWallPhoto>;
+};
+type PublishWallPost = {
+  caption: string;
+  draftPhotos: readonly WallPhotoDraft[];
+  isActive?: () => boolean;
+};
+type EventWallDisplayPost = EventSocialDisplayRow<EventWallPost> & {
+  localPhotos?: WallPhotoPreview[];
+};
 
 export function useEventWall(
   options: CommunityApiOptions,
@@ -302,22 +319,40 @@ export function useEventWall(
   const publish = useSocialMutation(
     key,
     "publish-post",
-    ({ caption, photoIds }: PublishWallPost, signal) =>
-      communityRequest<EventWallPost>(options, path, "POST", { caption, photoIds }, signal),
+    async (input: PublishWallPost, signal) => {
+      const ensureActive = () => {
+        if (signal.aborted || input.isActive?.() === false)
+          throw Object.assign(new Error("Aborted"), { name: "AbortError" });
+      };
+      const photoIds: string[] = [];
+      for (const draft of input.draftPhotos) {
+        ensureActive();
+        const photo = await draft.upload((base64) => {
+          ensureActive();
+          return communityRequest<EventWallPhoto>(
+            options,
+            `${route(eventId)}/photos`,
+            "POST",
+            { base64 },
+            signal,
+          );
+        });
+        photoIds.push(photo.id);
+      }
+      ensureActive();
+      return communityRequest<EventWallPost>(
+        options,
+        path,
+        "POST",
+        { caption: input.caption, photoIds },
+        signal,
+      );
+    },
     (receipt) => {
       updateOptimisticBase(client, postsKey, (data) => insertWallReceipt(data, receipt));
       return invalidate();
     },
     { filters },
-  );
-  const uploadPhoto = useSocialMutation(key, "upload-photo", (base64: string, signal) =>
-    communityRequest<EventWallPhoto>(
-      options,
-      `${route(eventId)}/photos`,
-      "POST",
-      { base64 },
-      signal,
-    ),
   );
   const reactToPost = useSocialMutation(
     key,
@@ -355,21 +390,19 @@ export function useEventWall(
         signal,
       ),
     (_receipt, postId) => {
-      updateOptimisticBase(client, postsKey, (data) =>
-        updatePages<EventWallPost>(data, (rows) => rows.filter(({ id }) => id !== postId)),
-      );
+      updateOptimisticBase(client, postsKey, (data) => removeWallPost(data, postId));
       return invalidate();
     },
-    { filters },
+    { filters, change: (postId) => (data) => removeWallPost(data, postId) },
   );
   const pending = usePendingSocialRows<PublishWallPost>(
     key,
     "publish-post",
     canLoad && !communityAccessDenied(list.error),
   );
-  const posts: EventSocialDisplayRow<EventWallPost>[] = pending.length
+  const posts: EventWallDisplayPost[] = pending.length
     ? [
-        ...pending.reverse().flatMap((draft): EventSocialDisplayRow<EventWallPost>[] =>
+        ...pending.reverse().flatMap((draft): EventWallDisplayPost[] =>
           items.some(({ id }) => id === draft.confirmedId)
             ? []
             : [
@@ -378,7 +411,8 @@ export function useEventWall(
                   createdAt: draft.createdAt,
                   caption: draft.input.caption.trim(),
                   author: pendingAuthor(client, options, eventId, author),
-                  photos: draft.input.photos ?? [],
+                  photos: [],
+                  localPhotos: draft.input.draftPhotos.map(({ key, uri }) => ({ key, uri })),
                   commentCount: 0,
                   reactions: emptyReactions,
                   viewerReaction: null,
@@ -389,7 +423,7 @@ export function useEventWall(
         ...items,
       ]
     : items;
-  return { posts, list, publish, uploadPhoto, reactToPost, deletePost };
+  return { posts, list, publish, reactToPost, deletePost };
 }
 
 export function useEventWallComments(

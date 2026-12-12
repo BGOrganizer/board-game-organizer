@@ -2,11 +2,10 @@
 
 import type { EventWallReaction } from "@board-game-organizer/schemas";
 import type { CommunityApiOptions, useEventWall } from "@board-game-organizer/shared";
-import { Button, Card, Drawer, ToggleButton } from "@heroui/react";
+import { Button, Card, Drawer, Skeleton, ToggleButton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowLeft, ArrowRight, MessageCircle, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { ContactConfirmDialog } from "@/components/common/ui/ContactConfirmDialog";
 import { EventSocialIdentity } from "./EventSocialIdentity";
 import { EventWallComments } from "./EventWallComments";
 import { EventWallImage } from "./EventWallImage";
@@ -18,18 +17,17 @@ export function EventWallPostCard({
   eventId,
   post,
   reactToPost,
-  deletePost,
+  onDelete,
 }: {
   options: CommunityApiOptions;
   eventId: string;
   post: Wall["posts"][number];
   reactToPost: Wall["reactToPost"];
-  deletePost?: Wall["deletePost"];
+  onDelete?: () => void;
 }) {
   const { t } = useLingui();
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [photo, setPhoto] = useState<number>();
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const selectedPhoto = photo === undefined ? undefined : post.photos[photo];
   const reactions = [
     { id: "like", icon: "👍", label: t`Like` },
@@ -43,13 +41,13 @@ export function EventWallPostCard({
     <Card>
       <Card.Header className="flex-row items-start justify-between gap-2">
         <EventSocialIdentity author={post.author} createdAt={post.createdAt} stackRole />
-        {deletePost && !post.pending ? (
+        {onDelete && !post.pending ? (
           <Button
             size="sm"
             isIconOnly
             variant="ghost"
             aria-label={t`Delete post`}
-            onPress={() => setConfirmDelete(true)}
+            onPress={onDelete}
           >
             <Trash2 className="size-4" aria-hidden />
           </Button>
@@ -59,7 +57,26 @@ export function EventWallPostCard({
         {post.caption ? (
           <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{post.caption}</p>
         ) : null}
-        {!post.pending && post.photos.length ? (
+        {post.pending && post.localPhotos?.length ? (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {post.localPhotos.map(({ key, uri }) => (
+              <div
+                key={key}
+                aria-label={t`Selected photo`}
+                role="img"
+                className="aspect-square overflow-hidden rounded-xl"
+              >
+                {uri ? (
+                  // biome-ignore lint/performance/noImgElement: this is a local object URL, outside the image optimizer.
+                  <img src={uri} alt="" className="size-full object-cover" />
+                ) : (
+                  <Skeleton className="size-full" />
+                )}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {post.photos.length ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {post.photos.map((item, index) => (
               <Button
@@ -118,29 +135,6 @@ export function EventWallPostCard({
           <EventWallComments options={options} eventId={eventId} postId={post.id} />
         ) : null}
       </Card.Content>
-      {confirmDelete && deletePost ? (
-        <ContactConfirmDialog
-          title={t`Delete post`}
-          description={t`The post and its comments will be removed from the event wall.`}
-          busy={deletePost.isPending}
-          onCancel={() => setConfirmDelete(false)}
-          actions={[
-            {
-              label: t`Delete`,
-              variant: "danger",
-              onPress: () =>
-                deletePost.mutate(post.id, { onSuccess: () => setConfirmDelete(false) }),
-            },
-          ]}
-        >
-          {deletePost.isError ? (
-            <p
-              role="alert"
-              className="text-sm text-danger"
-            >{t`Could not delete post. Try again.`}</p>
-          ) : null}
-        </ContactConfirmDialog>
-      ) : null}
       {selectedPhoto && photo !== undefined ? (
         <Drawer.Backdrop
           isOpen

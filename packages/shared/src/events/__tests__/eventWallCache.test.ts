@@ -4,6 +4,7 @@ import {
   emptyReactions,
   insertWallReceipt,
   postChange,
+  removeWallPost,
   setViewerReaction,
 } from "../eventWallCache";
 
@@ -42,6 +43,14 @@ describe("wall receipts", () => {
       ...posts,
       pages: [posts.pages[0], { items: [receipt], nextCursor: null }],
     });
+  });
+
+  it("removes a single post without advancing any retained page cursor", () => {
+    expect(removeWallPost(posts, older.id)).toEqual({
+      ...posts,
+      pages: [posts.pages[0], { items: [], nextCursor: null }],
+    });
+    expect(posts.pages[1].items).toEqual([older]);
   });
 });
 

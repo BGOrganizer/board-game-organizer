@@ -868,18 +868,22 @@ The Event header opens one chat for managers, demonstrators and participants wit
 waiting-list registration. Confirmed and finished assignments also grant access while the
 event and parent group remain accessible. An open invitation or visibility of a public Event alone
 does not grant social access. Event lists and details return the recipient's social capabilities
-with the Event so the chat button and Wall tab are visible immediately. Chat unread state is
+with the Event. Opening an Event from a cached list shows the chat button and Wall tab at first
+render for the eligible viewer, using the freshest authorized Event data. Chat unread state is
 fetched and updated independently. The API checks the audience on every operation.
 
 The Wall is available for confirmed and finished Events. Admins and moderators publish posts with
 text, photos or both. On mobile, both camera and library photos can be cropped before upload.
-Text-only posts also work when photo storage is unavailable. The eligible audience can comment and toggle one reaction per
-post. Managers can remove posts. Photo requests verify current membership and post visibility.
+Text-only posts also work when photo storage is unavailable. The eligible audience can comment
+and toggle one reaction per post. Managers can remove posts. Photo requests verify current
+membership and post visibility.
 The chat read marker advances only through a visible message and owns its unread dot independently
 of Event notices. On Android and iOS, the message field and send button sit above the open keyboard
 and return to the bottom of the chat when it closes. The mobile post and comment fields also
-remain above the keyboard. Pending messages, posts, comments and reactions appear immediately
-and reconcile with the server receipt.
+remain above the keyboard. The post sheet restores its content height when the keyboard closes and
+keeps Cancel inside the bottom safe area. Pending messages, posts, comments and reactions appear
+immediately. A pending post shows local photo previews during upload. Confirming a deletion hides the
+post immediately. Server responses reconcile each change, and a failure rolls back only that change.
 
 ## Notification attention
 
