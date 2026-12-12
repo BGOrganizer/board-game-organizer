@@ -407,6 +407,39 @@ it("replaces a pending wall row with its receipt before the refreshed wall list 
   expect(model.result.current.posts).toEqual([saved]);
 });
 
+it("settles comment submission and starts the cooldown before the refreshed list returns", async () => {
+  const refresh = deferred<Response>();
+  const receipt: EventWallComment = {
+    id: ids[1],
+    text: "A saved comment",
+    createdAt: message(1, "").createdAt,
+    author: message(1, "").author,
+  };
+  let succeeded = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        succeeded = true;
+        return Response.json(receipt, { status: 201 });
+      }
+      return succeeded ? refresh.promise : Response.json({ items: [], nextCursor: null });
+    }),
+  );
+  const model = renderHook(() => useEventWallComments(options, eventId, ids[0], true), {
+    wrapper: wrapper(),
+  });
+  await waitFor(() => expect(model.result.current.list.isSuccess).toBe(true));
+  act(() => model.result.current.addComment.mutate(receipt.text));
+  await waitFor(() => {
+    expect(model.result.current.list.isFetching).toBe(true);
+    expect(model.result.current.addComment.isSuccess).toBe(true);
+    expect(model.result.current.coolingDown).toBe(true);
+    expect(model.result.current.comments).toEqual([receipt]);
+  });
+  await act(() => refresh.resolve(Response.json({ items: [receipt], nextCursor: null })));
+});
+
 it("uses fresh authentication for private photos and fails before sending an anonymous request", async () => {
   await expect(eventWallPhotoRequest(options, eventId, "photo-id")).resolves.toEqual({
     url: `https://api.test/api/events/${eventId}/social/photos/photo-id?size=thumbnail`,

@@ -26,6 +26,7 @@ export interface StoredChatMessage extends SocialContent {
 export interface StoredWallPost extends SocialContent {
   caption: string;
   photos: EventWallPhoto[];
+  commentRevision?: number;
 }
 export interface StoredWallComment extends SocialContent {
   postId: ObjectId;
@@ -179,12 +180,24 @@ export class EventSocialRepository {
   }
 
   async insertComment(comment: StoredWallComment) {
+    // Comment writes also update the post so concurrent transactions retry the cooldown check.
+    await this.posts.updateOne(
+      { _id: comment.postId },
+      { $inc: { commentRevision: 1 } },
+      this.options,
+    );
     await this.comments.insertOne(comment, this.options);
   }
 
-  commentsSince(eventId: string, authorId: string, since: string, limit: number) {
+  commentsSince(
+    eventId: string,
+    authorId: string,
+    since: string,
+    limit: number,
+    postId?: ObjectId,
+  ) {
     return this.comments.countDocuments(
-      { eventId, authorId, createdAt: { $gte: since } },
+      { eventId, authorId, createdAt: { $gte: since }, ...(postId && { postId }) },
       {
         ...this.options,
         limit,

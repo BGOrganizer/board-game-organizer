@@ -875,7 +875,9 @@ fetched and updated independently. The API checks the audience on every operatio
 The Wall is available for confirmed and finished Events. Admins and moderators publish posts with
 text, photos or both. On mobile, both camera and library photos can be cropped before upload.
 Text-only posts also work when photo storage is unavailable. The eligible audience can comment
-and toggle one reaction per post. Managers can remove posts. Photo requests verify current
+and toggle one reaction per post. Comments from the same user on the same post are spaced by at
+least two seconds. The send action becomes available again without closing the editor or waiting
+for the comments list to refresh. Managers can remove posts. Photo requests verify current
 membership and post visibility.
 The chat read marker advances only through a visible message and owns its unread dot independently
 of Event notices. On Android and iOS, the message field and send button sit above the open keyboard

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  EVENT_WALL_COMMENT_INTERVAL_MS,
   EVENT_WALL_EVENT_PHOTOS,
   type EventRecord,
   type GroupRecord,
@@ -194,7 +195,10 @@ beforeEach(async () => {
     });
   }
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 it("authorizes accepted participants and demonstrators in planning without exposing the wall or pending invitations", async () => {
   const service = await setup();
@@ -313,6 +317,28 @@ it("publishes caption-only wall posts without storage for authorized managers", 
     items: [post],
     nextCursor: null,
   });
+});
+
+it("serializes comments from the same user on a post and accepts the next one after two seconds", async () => {
+  const social = await setup("CONFIRMED", true);
+  const post = await transact((service) =>
+    service.publish(eventId, moderator, { caption: "Our first game", photoIds: [] }),
+  );
+  const now = Date.now();
+  vi.setSystemTime(now);
+  const send = (text: string) =>
+    transact((service) => service.comment(eventId, member, post.id, text));
+  const results = await Promise.allSettled([send("First draft"), send("Concurrent draft")]);
+  expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+  expect(results.filter(({ status }) => status === "rejected")).toMatchObject([
+    { reason: { code: "EVENT_WALL_COMMENT_RATE_LIMIT", status: 429 } },
+  ]);
+  vi.setSystemTime(now + EVENT_WALL_COMMENT_INTERVAL_MS - 1);
+  await expect(send("Too early")).rejects.toMatchObject({ status: 429 });
+  vi.setSystemTime(now + EVENT_WALL_COMMENT_INTERVAL_MS);
+  await expect(send("A second comment")).resolves.toMatchObject({ text: "A second comment" });
+  const comments = await social.comments(eventId, owner, post.id, { limit: 3 });
+  expect(comments.items).toHaveLength(2);
 });
 
 it("limits wall media to its event and owner, handles publish retries, aggregates visible responses and deletes the post", async () => {
@@ -514,7 +540,7 @@ it("limits media and comments and projects reactions separately for each post", 
     social.posts(eventId, member, { limit: 1, cursor: firstPage.nextCursor ?? "" }),
   ).resolves.toMatchObject({ items: [{ id: first.id }], nextCursor: null });
 
-  const createdAt = new Date().toISOString();
+  const createdAt = new Date(Date.now() - EVENT_WALL_COMMENT_INTERVAL_MS).toISOString();
   await db.collection(COLLECTIONS.EVENT_WALL_COMMENTS).insertMany(
     Array.from({ length: 30 }, () => ({
       eventId,

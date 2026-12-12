@@ -20,7 +20,12 @@ export function EventWallComments({
   postId: string;
 }) {
   const { t } = useLingui();
-  const { comments, list, addComment } = useEventWallComments(options, eventId, postId, true);
+  const { comments, list, addComment, coolingDown } = useEventWallComments(
+    options,
+    eventId,
+    postId,
+    true,
+  );
   const [draft, setDraft] = useState("");
   return (
     <section className="space-y-3 border-t border-border pt-3" aria-label={t`Comments`}>
@@ -72,7 +77,7 @@ export function EventWallComments({
         onSubmit={(event) => {
           event.preventDefault();
           const text = draft.trim();
-          if (!text || addComment.isPending) return;
+          if (!text || addComment.isPending || coolingDown) return;
           const submittedDraft = draft;
           setDraft("");
           addComment.mutate(text, {
@@ -87,11 +92,17 @@ export function EventWallComments({
           type="submit"
           isIconOnly
           aria-label={t`Send comment`}
-          isDisabled={!draft.trim() || addComment.isPending}
+          isDisabled={!draft.trim() || addComment.isPending || coolingDown}
         >
           <Send className="size-4" aria-hidden />
         </Button>
       </form>
+      {coolingDown ? (
+        <p
+          role="status"
+          className="text-sm text-muted"
+        >{t`Wait a moment before commenting again.`}</p>
+      ) : null}
       {addComment.isError ? (
         <p role="alert" className="text-sm text-danger">{t`Could not send comment. Try again.`}</p>
       ) : null}

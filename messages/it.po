@@ -8173,3 +8173,6 @@ msgstr "Scrivi un commento"
 
 msgid "Write a message"
 msgstr "Scrivi un messaggio"
+
+msgid "Wait a moment before commenting again."
+msgstr "Aspetta un momento prima di inviare un altro commento."

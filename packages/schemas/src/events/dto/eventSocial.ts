@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const EVENT_CHAT_TEXT_LIMIT = 1_000;
 export const EVENT_WALL_TEXT_LIMIT = 500;
+export const EVENT_WALL_COMMENT_INTERVAL_MS = 2_000;
 export const EVENT_WALL_PHOTO_BYTES = 2_000_000;
 export const EVENT_WALL_EVENT_PHOTOS = 20;
 export const EVENT_WALL_POST_PHOTOS = 8;

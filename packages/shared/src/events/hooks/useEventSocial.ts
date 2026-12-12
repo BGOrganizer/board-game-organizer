@@ -31,6 +31,7 @@ import {
 } from "../eventWallCache";
 import { usePendingSocialRows, useSocialMutation } from "./useEventSocialMutation";
 import { useRecordListWindow } from "./useRecordListWindow";
+import { useWallCommentCooldown } from "./useWallCommentCooldown";
 
 const pageSize = 20;
 const route = (eventId: string) => `events/${encodeURIComponent(eventId)}/social`;
@@ -441,17 +442,17 @@ export function useEventWallComments(
   const canLoad = active && enabled(options, eventId) && Boolean(postId);
   const action = `comment-${postId}`;
   const { list, items } = useWallPage<EventWallComment>(options, commentsKey, canLoad, path);
+  const { coolingDown, startCooldown } = useWallCommentCooldown();
   const addComment = useSocialMutation(
     key,
     action,
     (text: string, signal) =>
       communityRequest<EventWallComment>(options, path, "POST", { text }, signal),
-    async (receipt) => {
+    (receipt) => {
       updateOptimisticBase(client, commentsKey, (data) => insertWallReceipt(data, receipt));
-      await Promise.all([
-        client.invalidateQueries(filters),
-        client.invalidateQueries({ queryKey: [...key, "posts"], exact: true }),
-      ]);
+      startCooldown();
+      void client.invalidateQueries(filters);
+      void client.invalidateQueries({ queryKey: [...key, "posts"], exact: true });
     },
     { filters },
   );
@@ -478,5 +479,5 @@ export function useEventWallComments(
         ...items,
       ]
     : items;
-  return { comments, list, addComment };
+  return { comments, list, addComment, coolingDown };
 }

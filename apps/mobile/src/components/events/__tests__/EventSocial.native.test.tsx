@@ -289,7 +289,12 @@ beforeEach(() => {
         if (http === "POST") {
           if (state.commentStatus !== 200)
             return json({ error: "Fixture comment failed" }, state.commentStatus);
-          const created = { author, createdAt, id: olderMessageId, text: String(body.text) };
+          const created = {
+            author,
+            createdAt,
+            id: String(state.comments.length + 10).padStart(24, "0"),
+            text: String(body.text),
+          };
           await state.pendingComment;
           state.comments = [...state.comments, created];
           return json(created);
@@ -746,10 +751,17 @@ it("keeps loaded comments while retrying the next page, preserves an edited draf
   await fireEvent.changeText(input, "Still working on a new thought");
   await act(() => comment.resolve());
   expect(await screen.findByText("First comment", hidden)).toBeOnTheScreen();
+  expect(
+    await screen.findByText("Wait a moment before commenting again.", hidden),
+  ).toBeOnTheScreen();
   expect(input.props.value).toBe("Still working on a new thought");
+  expect(send).toBeDisabled();
+  await waitFor(() => expect(send).toBeEnabled(), { timeout: 3500 });
+  await fireEvent.press(send);
+  expect(await screen.findByText("Still working on a new thought", hidden)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole("button", { name: "Close", ...hidden }));
   expect(screen.queryByTestId("event-wall-comment-input", hidden)).toBeNull();
-  expect(requests.filter(({ method }) => method === "POST")).toHaveLength(1);
+  expect(requests.filter(({ method }) => method === "POST")).toHaveLength(2);
 });
 
 it("crops camera and library photos, uploads both, and loads the protected full image", async () => {

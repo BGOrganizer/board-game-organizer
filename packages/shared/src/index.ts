@@ -70,6 +70,7 @@ export * from "./events/hooks/useTableGuestActions";
 export * from "./events/hooks/useTableGuestVoteForm";
 export * from "./events/hooks/useTableLeaderboard";
 export * from "./events/hooks/useTableSeatOrder";
+export { useWallCommentCooldown } from "./events/hooks/useWallCommentCooldown";
 export * from "./events/tablePlayerRating";
 export * from "./events/tableScoreForm";
 export * from "./events/tableTitle";

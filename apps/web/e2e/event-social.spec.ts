@@ -1,5 +1,6 @@
 import type {
   EventChatMessage,
+  EventWallComment,
   EventWallPost,
   EventWallReaction,
 } from "@board-game-organizer/schemas";
@@ -36,7 +37,7 @@ test("opens planning chat and enables reactions and comments after event confirm
   let status: "PLANNING" | "CONFIRMED" = "PLANNING";
   let unreadChat = true;
   let viewerReaction: EventWallReaction | null = null;
-  let comment = "";
+  const comments: EventWallComment[] = [];
   let canPost = false;
   let note: EventWallPost | undefined;
   const publishResponse = Promise.withResolvers<void>();
@@ -100,7 +101,7 @@ test("opens planning chat and enables reactions and comments after event confirm
       caption: "Event photo",
       createdAt: at,
       photos: [{ id: photoId, width: 400, height: 300 }],
-      commentCount: comment ? 1 : 0,
+      commentCount: comments.length,
       reactions: { like: viewerReaction === "like" ? 1 : 0, love: 0, celebrate: 0, trophy: 0 },
       viewerReaction,
     });
@@ -133,18 +134,17 @@ test("opens planning chat and enables reactions and comments after event confirm
     }
     if (path === `/social/posts/${postId}/comments`) {
       if (request.method() === "POST") {
-        comment = (request.postDataJSON() as { text: string }).text;
-        return route.fulfill({
-          status: 201,
-          json: { id: commentId, author: friend, text: comment, createdAt: at },
-        });
+        const { text } = request.postDataJSON() as { text: string };
+        const reply: EventWallComment = {
+          id: comments.length === 0 ? commentId : "e8c1176f155f446a984c4470",
+          author: friend,
+          text,
+          createdAt: at,
+        };
+        comments.push(reply);
+        return route.fulfill({ status: 201, json: reply });
       }
-      return route.fulfill({
-        json: {
-          items: comment ? [{ id: commentId, author: friend, text: comment, createdAt: at }] : [],
-          nextCursor: null,
-        },
-      });
+      return route.fulfill({ json: { items: comments, nextCursor: null } });
     }
     if (path === `/social/photos/${photoId}`) {
       expect(request.headers().authorization).toMatch(/^Bearer /);
@@ -185,6 +185,14 @@ test("opens planning chat and enables reactions and comments after event confirm
   await page.getByRole("textbox", { name: "Write a comment" }).fill("Great photo!");
   await page.getByRole("button", { name: "Send comment" }).click();
   await expect(page.getByText("Great photo!")).toBeVisible();
+  await page.getByRole("textbox", { name: "Write a comment" }).fill("Thanks for sharing!");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Wait a moment before commenting again." }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send comment" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Send comment" })).toBeEnabled();
+  await page.getByRole("button", { name: "Send comment" }).click();
+  await expect(page.getByText("Thanks for sharing!")).toBeVisible();
 
   canPost = true;
   await page.reload();

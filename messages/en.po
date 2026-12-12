@@ -8174,3 +8174,6 @@ msgstr "Write a comment"
 
 msgid "Write a message"
 msgstr "Write a message"
+
+msgid "Wait a moment before commenting again."
+msgstr "Wait a moment before commenting again."

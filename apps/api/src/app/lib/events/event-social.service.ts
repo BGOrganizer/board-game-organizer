@@ -1,4 +1,5 @@
 import {
+  EVENT_WALL_COMMENT_INTERVAL_MS,
   EVENT_WALL_EVENT_PHOTOS,
   type EventChatMessage,
   type EventSocialAccess,
@@ -357,7 +358,15 @@ export class EventSocialService {
       await this.relationships.getBlockedUserIds(actor),
     );
     const now = new Date();
+    const earliestAllowed = new Date(now.getTime() - EVENT_WALL_COMMENT_INTERVAL_MS + 1);
     if (
+      (await this.repository.commentsSince(
+        eventId,
+        actor,
+        earliestAllowed.toISOString(),
+        1,
+        post._id,
+      )) > 0 ||
       (await this.repository.commentsSince(
         eventId,
         actor,

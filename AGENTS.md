@@ -280,6 +280,7 @@ Report unavailable kernel limits separately from the application limits actually
 - Event chat and wall access must use the current authorized Event audience. Keep chat history
   paginated and account-scoped, and poll only when the conversation is active. Keep the mobile
   composer above the keyboard using the measured native overlap and navigation header offset.
+  Keep the wall comment cooldown independent of background list refreshes.
   Verify photo access per request and keep the original file and storage credentials outside
   client caches.
 - Confirmed Event reminders run automatically for eligible accounts, once per Event and recipient.

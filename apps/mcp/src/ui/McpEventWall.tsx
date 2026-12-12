@@ -12,6 +12,7 @@ import {
   removeWallPost,
   setViewerReaction,
   updatePages,
+  useWallCommentCooldown,
 } from "@board-game-organizer/shared";
 import { Button, Card, Skeleton, ToggleButton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
@@ -123,6 +124,7 @@ function McpPostComments({
   const client = useQueryClient();
   const { app, eventId } = props;
   const list = usePanelList<EventWallComment>(props, "list_event_wall_comments", true, postId);
+  const { coolingDown, startCooldown } = useWallCommentCooldown();
   const add = useMutation({
     mutationKey: wallWriteKey(props, "comment"),
     gcTime: 0,
@@ -132,6 +134,7 @@ function McpPostComments({
         body: { text },
       })) as EventWallComment,
     onSuccess: async (receipt) => {
+      startCooldown();
       await applyReceipt<EventWallComment>(client, list.queryKey, (data) => {
         if (data?.pages.some((page) => page.items.some(({ id }) => id === receipt.id))) return data;
         return updatePages<EventWallComment>(data, (items, index) =>
@@ -170,9 +173,15 @@ function McpPostComments({
         label={t`Write a comment`}
         length={EVENT_WALL_TEXT_LIMIT}
         send={(text) => add.mutateAsync({ text, postId, commentCount })}
-        pending={pendingComments.length > 0}
+        pending={pendingComments.length > 0 || coolingDown}
         error={add.isError}
       />
+      {coolingDown ? (
+        <p
+          role="status"
+          className="text-sm text-muted"
+        >{t`Wait a moment before commenting again.`}</p>
+      ) : null}
     </div>
   );
 }

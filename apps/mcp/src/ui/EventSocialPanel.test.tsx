@@ -259,6 +259,12 @@ it("projects a pending comment and count and keeps the failed draft for retry", 
   expect(screen.getByText(comment.text, { selector: "p" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Comments 1" })).toBeVisible();
   expect(input).toHaveValue("");
+  expect(screen.getByRole("status")).toHaveTextContent("Wait a moment before commenting again.");
+  fireEvent.change(input, { target: { value: "A second comment" } });
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled(), {
+    timeout: 3500,
+  });
 });
 
 it("publishes a caption without uploading a photo when storage is unavailable", async () => {

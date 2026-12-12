@@ -44,10 +44,16 @@ export function EventWallComments({
   );
   const insets = useSafeAreaInsets();
   const [muted, accentForeground] = useThemeColor(["muted", "accent-foreground"]);
-  const { comments, list, addComment } = useEventWallComments(options, eventId, postId, true);
+  const { comments, list, addComment, coolingDown } = useEventWallComments(
+    options,
+    eventId,
+    postId,
+    true,
+  );
   const [draft, setDraft] = useState("");
   const text = draft.trim();
   const denied = communityAccessDenied(list.error);
+  const canSend = Boolean(text) && !addComment.isPending && !coolingDown;
   const more = () => {
     if (list.hasNextPage && (!list.isFetching || list.cachedMore)) void list.fetchNextPage();
   };
@@ -61,15 +67,16 @@ export function EventWallComments({
         }
       }}
     >
-      <BottomSheet.Portal unstable_accessibilityContainerViewIsModal>
+      <BottomSheet.Portal disableFullWindowOverlay unstable_accessibilityContainerViewIsModal>
         <BottomSheet.Overlay />
         <BottomSheet.Content
           snapPoints={["80%"]}
           enableDynamicSizing={false}
-          keyboardBehavior="extend"
+          keyboardBehavior="fillParent"
           keyboardBlurBehavior="restore"
           android_keyboardInputMode="adjustResize"
           topInset={insets.top}
+          bottomInset={insets.bottom}
           contentContainerProps={{ style: { flex: 1, minHeight: 0, padding: 0 } }}
         >
           <View
@@ -78,7 +85,6 @@ export function EventWallComments({
               gap: 8,
               flex: 1,
               minHeight: 0,
-              paddingBottom: insets.bottom,
             }}
           >
             <View
@@ -158,6 +164,11 @@ export function EventWallComments({
                     {t("Could not send comment")}
                   </Typography>
                 ) : null}
+                {coolingDown ? (
+                  <Typography accessibilityLiveRegion="polite" className="text-sm text-muted">
+                    {t("Wait a moment before commenting again.")}
+                  </Typography>
+                ) : null}
                 <View
                   style={{
                     flexDirection: "row",
@@ -173,7 +184,6 @@ export function EventWallComments({
                       maxLength={EVENT_WALL_TEXT_LIMIT}
                       value={draft}
                       onChangeText={setDraft}
-                      onBlur={Keyboard.dismiss}
                       testID="event-wall-comment-input"
                       accessibilityLabel={t("Write a comment")}
                       placeholder={t("Write a comment")}
@@ -184,10 +194,11 @@ export function EventWallComments({
                     isIconOnly
                     size="sm"
                     style={{ minWidth: 44, minHeight: 44 }}
-                    isDisabled={!text || addComment.isPending}
+                    isDisabled={!canSend}
                     accessibilityLabel={t("Send comment")}
                     testID="event-wall-send-comment"
                     onPress={() => {
+                      if (!canSend) return;
                       const submittedDraft = draft;
                       setDraft("");
                       addComment.mutate(text, {

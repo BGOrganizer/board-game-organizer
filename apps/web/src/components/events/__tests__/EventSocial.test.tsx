@@ -748,6 +748,9 @@ it("moves between photos and recovers failed loads and writes in a comment threa
   ).toBeVisible();
   expect(draft).toHaveValue("A second comment");
   expect(commentRequests).toBe(2);
+  expect(await thread.findByText("Wait a moment before commenting again.")).toBeVisible();
+  expect(send).toBeDisabled();
+  await waitFor(() => expect(send).toBeEnabled(), { timeout: 3500 });
   fireEvent.click(await screen.findByRole("button", { name: "Comments (3)" }));
   expect(screen.queryByRole("region", { name: "Comments" })).toBeNull();
   client.clear();
