@@ -97,8 +97,13 @@ export function EventDetail({
     { ...o, enabled: o.enabled !== false && socialEligible },
     eventId,
   );
+  const firstPaintAccess = event?.socialAccess;
   const socialAccess =
-    socialEligible && !communityAccessDenied(social.error) ? social.data : undefined;
+    socialEligible && !communityAccessDenied(social.error)
+      ? firstPaintAccess && (!social.data || q.dataUpdatedAt > social.dataUpdatedAt)
+        ? { ...firstPaintAccess, unreadChat: social.data?.unreadChat === true }
+        : social.data
+      : undefined;
   const canChat = socialAccess?.canChat === true;
   const canReadWall =
     socialAccess?.canReadWall === true &&

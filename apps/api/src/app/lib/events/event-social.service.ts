@@ -73,6 +73,7 @@ export class EventSocialService {
       canPost,
       unreadChat,
       photoUploadsAvailable: canPost && eventWallStorageConfigured(),
+      ...(role ? { role } : {}),
     };
   }
 
@@ -252,6 +253,7 @@ export class EventSocialService {
   }
 
   private async postPhotos(eventId: string, actor: string, photoIds: string[]) {
+    if (!photoIds.length) return [];
     const ids = photoIds.map(toId);
     const photos = await this.repository.photosForOwner(eventId, ids, actor);
     return ids.map((id) => {
@@ -309,11 +311,12 @@ export class EventSocialService {
       photos: photos.map(photoProjection),
     };
     await this.repository.insertPost(post);
-    await this.repository.updatePhotos(
-      eventId,
-      photos.map(({ _id }) => _id),
-      { $set: { postId: post._id }, $unset: { expiresAt: "" } },
-    );
+    if (photos.length)
+      await this.repository.updatePhotos(
+        eventId,
+        photos.map(({ _id }) => _id),
+        { $set: { postId: post._id }, $unset: { expiresAt: "" } },
+      );
     return (await this.projectPosts(eventId, actor, [], [post]))[0];
   }
 

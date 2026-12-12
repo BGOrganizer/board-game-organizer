@@ -31,6 +31,7 @@ export function EventChatDrawer({
   const olderOffset = useRef<{ height: number; top: number; first?: string } | null>(null);
   const marked = useRef<string | null>(null);
   const latestId = chat.messages.at(-1)?.id;
+  const latestConfirmedId = chat.lastConfirmedMessageId;
   const firstId = chat.messages[0]?.id;
   const { mutate: markRead } = chat.markRead;
 
@@ -48,16 +49,23 @@ export function EventChatDrawer({
   useEffect(() => {
     const node = bottom.current;
     const root = viewport.current;
-    if (!node || !root || !latestId || typeof IntersectionObserver === "undefined") return;
+    if (
+      !node ||
+      !root ||
+      !latestConfirmedId ||
+      latestId !== latestConfirmedId ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return;
     const acknowledge = () => {
-      if (document.visibilityState === "hidden" || marked.current === latestId) return;
+      if (document.visibilityState === "hidden" || marked.current === latestConfirmedId) return;
       const marker = node.getBoundingClientRect();
       const bounds = root.getBoundingClientRect();
       if (marker.top < bounds.top || marker.bottom > bounds.bottom) return;
-      marked.current = latestId;
-      markRead(latestId, {
+      marked.current = latestConfirmedId;
+      markRead(latestConfirmedId, {
         onError: () => {
-          if (marked.current === latestId) marked.current = null;
+          if (marked.current === latestConfirmedId) marked.current = null;
         },
       });
     };
@@ -73,7 +81,7 @@ export function EventChatDrawer({
       observer.disconnect();
       document.removeEventListener("visibilitychange", acknowledge);
     };
-  }, [latestId, markRead]);
+  }, [latestConfirmedId, latestId, markRead]);
 
   return (
     <Drawer.Backdrop
@@ -173,8 +181,10 @@ export function EventChatDrawer({
                 const text = draft.trim();
                 if (!text || chat.send.isPending) return;
                 followLatest.current = true;
+                const submittedDraft = draft;
+                setDraft("");
                 chat.send.mutate(text, {
-                  onSuccess: () => setDraft((current) => (current.trim() === text ? "" : current)),
+                  onError: () => setDraft((current) => current || submittedDraft),
                 });
               }}
             >

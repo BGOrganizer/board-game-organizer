@@ -1,4 +1,4 @@
-import type { EventSocialAccess, EventWallPost } from "@board-game-organizer/schemas";
+import type { EventSocialAccess } from "@board-game-organizer/schemas";
 import {
   type CommunityApiOptions,
   communityAccessDenied,
@@ -11,7 +11,7 @@ import { Dialog } from "heroui-native/dialog";
 import { useThemeColor } from "heroui-native/hooks";
 import { Skeleton } from "heroui-native/skeleton";
 import { Typography } from "heroui-native/text";
-import { ImagePlus, MessageCircle, MessagesSquare, Trash2 } from "lucide-react-native";
+import { MessageCircle, MessagesSquare, SquarePen, Trash2 } from "lucide-react-native";
 import { type ReactNode, useMemo, useState } from "react";
 import { View } from "react-native";
 import { ConfirmDialog } from "@/components/common/ui/ConfirmDialog";
@@ -73,7 +73,7 @@ export function EventWall({
       void wall.list.fetchNextPage();
   };
 
-  function renderPost(post: EventWallPost) {
+  function renderPost(post: ReturnType<typeof useEventWall>["posts"][number]) {
     return (
       <Card style={{ padding: 12 }}>
         <Card.Body style={{ gap: 10 }}>
@@ -88,10 +88,12 @@ export function EventWall({
             <View style={{ flex: 1 }}>
               <EventSocialAuthor
                 author={post.author}
+                mine={post.pending}
+                stackRole
                 time={clock.format(new Date(post.createdAt))}
               />
             </View>
-            {canWrite ? (
+            {canWrite && !post.pending ? (
               <Button
                 variant="danger-soft"
                 size="sm"
@@ -107,20 +109,26 @@ export function EventWall({
           {post.caption ? (
             <Typography className="text-foreground">{post.caption}</Typography>
           ) : null}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {post.photos.map((item) => (
-              <View key={item.id} style={{ width: "48%", flexGrow: 1 }}>
-                <EventWallPhoto
-                  options={options}
-                  eventId={eventId}
-                  photoId={item.id}
-                  size="thumbnail"
-                  style={{ width: "100%", aspectRatio: 1, borderRadius: 10 }}
-                  onOpen={() => setPhoto({ id: item.id, ratio: item.width / item.height })}
-                />
-              </View>
-            ))}
-          </View>
+          {post.photos.length ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {post.photos.map((item) => (
+                <View key={item.id} style={{ width: "48%", flexGrow: 1 }}>
+                  {post.pending ? (
+                    <Skeleton style={{ width: "100%", aspectRatio: 1, borderRadius: 10 }} />
+                  ) : (
+                    <EventWallPhoto
+                      options={options}
+                      eventId={eventId}
+                      photoId={item.id}
+                      size="thumbnail"
+                      style={{ width: "100%", aspectRatio: 1, borderRadius: 10 }}
+                      onOpen={() => setPhoto({ id: item.id, ratio: item.width / item.height })}
+                    />
+                  )}
+                </View>
+              ))}
+            </View>
+          ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
             {reactions.map(([key, symbol, label]) => {
               const selected = post.viewerReaction === key;
@@ -133,7 +141,7 @@ export function EventWall({
                   style={{ minWidth: 44, minHeight: 44 }}
                   accessibilityState={{ selected }}
                   accessibilityLabel={`${t(label)} (${count})`}
-                  isDisabled={wall.reactToPost.isPending}
+                  isDisabled={post.pending || wall.reactToPost.isPending}
                   testID={`event-wall-reaction-${key}`}
                   onPress={() =>
                     wall.reactToPost.mutate({ postId: post.id, emoji: selected ? null : key })
@@ -151,6 +159,7 @@ export function EventWall({
               size="sm"
               style={{ minHeight: 44 }}
               testID="event-wall-open-comments"
+              isDisabled={post.pending}
               accessibilityLabel={`${t("Comments")} (${post.commentCount})`}
               onPress={() => setComments(post.id)}
             >
@@ -192,14 +201,15 @@ export function EventWall({
               <Typography className="text-lg font-semibold text-foreground">
                 {t("Event wall")}
               </Typography>
-              {canWrite && access.photoUploadsAvailable ? (
+              {canWrite ? (
                 <Button
                   size="sm"
                   style={{ minHeight: 44 }}
                   testID="event-wall-new-post"
+                  isDisabled={compose}
                   onPress={() => setCompose(true)}
                 >
-                  <ImagePlus size={18} color={accentForeground} accessible={false} />
+                  <SquarePen size={18} color={accentForeground} accessible={false} />
                   <Button.Label>{t("New post")}</Button.Label>
                 </Button>
               ) : null}
@@ -249,8 +259,12 @@ export function EventWall({
           ) : null
         }
       />
-      {canWrite && access.photoUploadsAvailable && compose ? (
-        <EventWallComposer wall={wall} onClose={() => setCompose(false)} />
+      {canWrite && compose ? (
+        <EventWallComposer
+          wall={wall}
+          photoUploadsAvailable={access.photoUploadsAvailable}
+          onClose={() => setCompose(false)}
+        />
       ) : null}
       {active && !denied && comments ? (
         <EventWallComments

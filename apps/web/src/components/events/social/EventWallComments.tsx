@@ -47,7 +47,11 @@ export function EventWallComments({
           onEndReached={() => {}}
           renderItem={(comment) => (
             <div className="space-y-1">
-              <EventSocialIdentity author={comment.author} createdAt={comment.createdAt} />
+              <EventSocialIdentity
+                author={comment.author}
+                createdAt={comment.createdAt}
+                stackRole
+              />
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">{comment.text}</p>
             </div>
           )}
@@ -69,8 +73,10 @@ export function EventWallComments({
           event.preventDefault();
           const text = draft.trim();
           if (!text || addComment.isPending) return;
+          const submittedDraft = draft;
+          setDraft("");
           addComment.mutate(text, {
-            onSuccess: () => setDraft((current) => (current.trim() === text ? "" : current)),
+            onError: () => setDraft((current) => current || submittedDraft),
           });
         }}
       >

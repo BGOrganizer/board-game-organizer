@@ -19,7 +19,7 @@ export const renderCommitBudgets: Readonly<Record<string, number>> = {
   "Event group link: enhance the summary with the authoritative record": 4,
   "Event invitation route: validate a guest's optional email and save without creating a contact": 23,
   "Event planning settings: explain the enabled assisted BGG recommendation": 5,
-  "Event wall: read cached posts, view a photo, comment, react and publish": 41,
+  "Event wall: read cached posts, view a photo, comment, react and publish": 46,
   "EventCard window: twelve cached planning events": 1,
   "EventCard: actual planning-event card and indicators": 1,
   "EventCardIndicators: open real event privacy explanation": 4,

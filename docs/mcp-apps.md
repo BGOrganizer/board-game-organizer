@@ -26,7 +26,8 @@ pickers with verified venues and staged logo uploads. The game information badge
 results loads missing BGG details through the host’s `get_bgg_games` tool.
 
 Event chat and wall tools share authorization, pagination and mutations with the Web and Mobile
-API. In the interactive event detail, open the chat icon or the Wall tab. Photo uploads and reads
+API. In the interactive event detail, open the chat icon or the Wall tab. Managers can publish
+text without uploading a photo. Photo uploads and reads
 use app-only tools, and private image bytes are delivered to the widget without embedding them in
 the model-facing response.
 
@@ -140,6 +141,14 @@ project `bgo-mcp-development` for Development and `bgo-mcp-production` for Produ
 `BGO_MCP_GATEWAY_PR_NUMBER` in Development to the PR selected for that gateway.
 The selected PR's API alias follows its verified Preview deployments. If the selection changes
 without changes to the gateway files, deploy the gateway for the newly selected PR.
+Switching Vercel accounts also requires the new organization, token and gateway project in the
+GitHub environment. Keep the public MCP URL stable to retain the existing Clerk resource and
+client configuration.
+
+If the public MCP URL changes, update the resource in Clerk's matching instance and use the exact
+new URL in `MCP_RESOURCE_URL`. Clerk's MCP administration uses `applications:read` to find the
+application and `applications:manage` to update the resource, subject to the workspace role.
+[Clerk MCP configuration](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server#configure-authentication-for-your-own-mcp-server)
 
 Keep `VERCEL_PROTECTION_BYPASS` as a sensitive server-side variable in the Development gateway's
 Vercel project. The Development build targets the verified PR API alias. The Production build

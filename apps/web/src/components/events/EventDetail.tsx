@@ -67,23 +67,19 @@ export function EventDetail({
   const chatTrigger = useRef<HTMLButtonElement>(null);
   const chatOwner = JSON.stringify([o.apiUrl, o.userId, eventId]);
   const [openChatOwner, setOpenChatOwner] = useState<string>();
+  const socialEligible =
+    Boolean(event) && !event?.readOnly && !event?.personalAccessOnly && !event?.sharedResultsOnly;
   const social = useEventSocialAccess(
-    {
-      ...o,
-      enabled:
-        o.enabled !== false &&
-        Boolean(event) &&
-        !q.isPlaceholderData &&
-        !event?.readOnly &&
-        !event?.personalAccessOnly &&
-        !event?.sharedResultsOnly,
-    },
+    { ...o, enabled: o.enabled !== false && socialEligible },
     eventId,
   );
+  const firstPaintAccess = event?.socialAccess;
   const socialAccess =
-    social.isError || event?.readOnly || event?.personalAccessOnly || event?.sharedResultsOnly
-      ? undefined
-      : social.data;
+    socialEligible && !communityAccessDenied(social.error)
+      ? firstPaintAccess && (!social.data || q.dataUpdatedAt > social.dataUpdatedAt)
+        ? { ...firstPaintAccess, unreadChat: social.data?.unreadChat === true }
+        : social.data
+      : undefined;
   const wallAccess =
     event?.status !== "PLANNING" && socialAccess?.canReadWall ? socialAccess : undefined;
   const chatOpen = Boolean(socialAccess?.canChat && openChatOwner === chatOwner);

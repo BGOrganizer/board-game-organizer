@@ -172,6 +172,34 @@ it("uploads selected bytes through an app-only tool and publishes with the verif
   );
 });
 
+it("publishes a caption without uploading a photo when storage is unavailable", async () => {
+  const mock = fixture("wall", {
+    get_event_social_access: { ...access, photoUploadsAvailable: false },
+    list_event_wall_posts: { items: [], nextCursor: null },
+    publish_event_wall_post: { ...post, photos: [] },
+  });
+  const caption = await screen.findByRole("textbox", { name: "Caption" });
+  const publish = screen.getByRole("button", { name: "Publish post" });
+  expect(screen.queryByLabelText("Photos")).toBeNull();
+  expect(publish).toBeDisabled();
+  fireEvent.change(caption, { target: { value: "   " } });
+  fireEvent.submit(publish.closest("form") as HTMLFormElement);
+  expect(mock.mock.calls.map(([call]) => call.name)).not.toContain("publish_event_wall_post");
+  fireEvent.change(caption, { target: { value: " Our first game " } });
+  expect(publish).toBeEnabled();
+  fireEvent.submit(publish.closest("form") as HTMLFormElement);
+  await waitFor(() =>
+    expect(mock).toHaveBeenCalledWith(
+      {
+        name: "publish_event_wall_post",
+        arguments: { params: { eventId }, body: { caption: "Our first game", photoIds: [] } },
+      },
+      { signal: undefined },
+    ),
+  );
+  expect(mock.mock.calls.map(([call]) => call.name)).not.toContain("upload_event_wall_photo");
+});
+
 it("marks only displayed chat messages read when the user requests it", async () => {
   const mock = fixture("chat", {
     get_event_social_access: { ...access, unreadChat: true },
@@ -308,6 +336,7 @@ it("pages wall posts and comments and shows an unavailable photo", async () => {
               id: args?.query?.cursor ?? "first-comment",
               author: user,
               text: args?.query?.cursor ? "Earlier comment" : "First comment",
+              createdAt: post.createdAt,
             },
           ],
           nextCursor: args?.query?.cursor ? null : "comment-page",

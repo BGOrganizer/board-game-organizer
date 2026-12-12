@@ -29,7 +29,7 @@ const chatPage = z.strictObject({
 export const eventSocialOperations = [
   defineOperation({
     name: "get_event_social_access",
-    description: "Check whether you can read or post in this event's chat and photo wall.",
+    description: "Check whether you can read or post in this event's chat and wall.",
     path: "/api/events/[eventId]/social",
     method: "GET",
     handler: access.GET,
@@ -71,7 +71,8 @@ export const eventSocialOperations = [
   }),
   defineOperation({
     name: "publish_event_wall_post",
-    description: "Publish a caption and previously uploaded photo IDs to an event you manage.",
+    description:
+      "Publish a post to an event you manage. Provide text, previously uploaded photo IDs, or both.",
     path: "/api/events/[eventId]/social/posts",
     method: "POST",
     handler: posts.POST,

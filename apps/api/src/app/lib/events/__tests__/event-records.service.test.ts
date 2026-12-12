@@ -457,6 +457,7 @@ function setup(type: "PRIVATE" | "PUBLIC" | null = null) {
   const relationships = {
     isFriend: vi.fn(async (_a: string, _b: string) => true),
     isBlocked: vi.fn(async (_a: string, _b: string) => false),
+    getBlockedUserIds: vi.fn(async (_userId: string): Promise<string[]> => []),
   };
   const notifications = {
       notifyMany: vi.fn(async (_rows: NotificationEvent[]) => []),
@@ -1814,6 +1815,24 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+it("projects social access in lists and details for confirmed participants and respects bilateral blocks", async () => {
+  const f = setup("PRIVATE");
+  const event = await f.create();
+  expect(event.socialAccess).toMatchObject({ role: "admin", canChat: true, canReadWall: false });
+  await f.service.join(guest, event.id, id, f.participation(event.id, id));
+  f.events.set(event.id, { ...f.events.get(event.id)!, status: "CONFIRMED" });
+  const allowed = { role: "participant", canChat: true, canReadWall: true, canPost: false };
+  expect((await f.service.list(guest, { limit: 20 })).items[0].socialAccess).toMatchObject(allowed);
+  expect((await f.service.detail(guest, event.id)).socialAccess).toMatchObject(allowed);
+  f.relationships.getBlockedUserIds.mockResolvedValue([owner]);
+  f.relationships.isBlocked.mockImplementation(
+    async (viewer, target) => viewer === guest && target === owner,
+  );
+  const denied = { canChat: false, canReadWall: false, canPost: false };
+  expect((await f.service.list(guest, { limit: 20 })).items[0].socialAccess).toMatchObject(denied);
+  expect((await f.service.detail(guest, event.id)).socialAccess).toMatchObject(denied);
 });
 
 describe("creation correlation without client identity authority", () => {

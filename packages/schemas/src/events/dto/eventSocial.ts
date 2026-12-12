@@ -30,14 +30,15 @@ export const sendEventChatMessageSchema = z.strictObject({
   clientId: z.uuid(),
 });
 export const readEventChatSchema = z.strictObject({ throughId: socialId });
-export const createEventWallPostSchema = z.strictObject({
-  caption: z.string().trim().max(EVENT_WALL_TEXT_LIMIT),
-  photoIds: z
-    .array(socialId)
-    .min(1)
-    .max(EVENT_WALL_POST_PHOTOS)
-    .refine((ids) => new Set(ids).size === ids.length),
-});
+const wallCaption = z.string().trim().max(EVENT_WALL_TEXT_LIMIT);
+const wallPhotoIds = z
+  .array(socialId)
+  .max(EVENT_WALL_POST_PHOTOS)
+  .refine((ids) => new Set(ids).size === ids.length);
+export const createEventWallPostSchema = z.union([
+  z.strictObject({ caption: wallCaption.min(1), photoIds: wallPhotoIds.default([]) }),
+  z.strictObject({ caption: wallCaption.default(""), photoIds: wallPhotoIds.min(1) }),
+]);
 export const createEventWallCommentSchema = z.strictObject({ text: text(EVENT_WALL_TEXT_LIMIT) });
 export const setEventWallReactionSchema = z.strictObject({
   emoji: eventWallReactionSchema.nullable(),
@@ -53,12 +54,15 @@ export const eventWallPhotoQuerySchema = z.strictObject({
   "x-vercel-protection-bypass": bypass,
 });
 
-export interface EventSocialAccess {
+export interface EventSocialCapabilities {
   canChat: boolean;
   canReadWall: boolean;
   canPost: boolean;
-  unreadChat: boolean;
   photoUploadsAvailable: boolean;
+  role?: EventSocialUser["role"];
+}
+export interface EventSocialAccess extends EventSocialCapabilities {
+  unreadChat: boolean;
 }
 export interface EventSocialUser {
   id: string;

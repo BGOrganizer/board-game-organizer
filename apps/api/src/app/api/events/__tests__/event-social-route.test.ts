@@ -187,6 +187,28 @@ it("promotes photo bytes outside the retriable transaction before committing a p
   expect(test.retain).toHaveBeenCalledTimes(2);
 });
 
+it("publishes a caption through the authorized write transaction without photo storage", async () => {
+  test.storageConfigured.mockReturnValue(false);
+  const submit = (body: { caption: string; photoIds?: string[] }) =>
+    posts.POST(request("POST", "", body), context);
+  await expect(submit({ caption: "   " })).resolves.toHaveProperty("status", 400);
+  expect(test.transaction).not.toHaveBeenCalled();
+  const response = await submit({ caption: " Our first game " });
+  expect(response.status).toBe(201);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(mocks.publish).toHaveBeenCalledExactlyOnceWith(eventId, actor, {
+    caption: "Our first game",
+    photoIds: [],
+  });
+  mocks.publish.mockRejectedValueOnce(new CommunityError(403, "EVENT_SOCIAL_ACCESS_DENIED"));
+  await expect(submit({ caption: " Not authorized ", photoIds: [] })).resolves.toHaveProperty(
+    "status",
+    403,
+  );
+  expect(mocks.publicationPaths).not.toHaveBeenCalled();
+  expect(test.retain).not.toHaveBeenCalled();
+});
+
 it("authorizes a binary photo before reading provider storage and exposes only the safe stream", async () => {
   test.get.mockResolvedValueOnce(new Blob(["photo"]).stream());
   const response = await photo.GET(request("GET", "?size=thumbnail"), context);

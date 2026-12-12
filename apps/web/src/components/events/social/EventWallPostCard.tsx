@@ -1,6 +1,6 @@
 "use client";
 
-import type { EventWallPost, EventWallReaction } from "@board-game-organizer/schemas";
+import type { EventWallReaction } from "@board-game-organizer/schemas";
 import type { CommunityApiOptions, useEventWall } from "@board-game-organizer/shared";
 import { Button, Card, Drawer, ToggleButton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
@@ -22,7 +22,7 @@ export function EventWallPostCard({
 }: {
   options: CommunityApiOptions;
   eventId: string;
-  post: EventWallPost;
+  post: Wall["posts"][number];
   reactToPost: Wall["reactToPost"];
   deletePost?: Wall["deletePost"];
 }) {
@@ -42,8 +42,8 @@ export function EventWallPostCard({
   return (
     <Card>
       <Card.Header className="flex-row items-start justify-between gap-2">
-        <EventSocialIdentity author={post.author} createdAt={post.createdAt} />
-        {deletePost ? (
+        <EventSocialIdentity author={post.author} createdAt={post.createdAt} stackRole />
+        {deletePost && !post.pending ? (
           <Button
             size="sm"
             isIconOnly
@@ -59,24 +59,26 @@ export function EventWallPostCard({
         {post.caption ? (
           <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{post.caption}</p>
         ) : null}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {post.photos.map((item, index) => (
-            <Button
-              key={item.id}
-              variant="ghost"
-              className="aspect-square size-full overflow-hidden rounded-xl p-0"
-              aria-label={t`Open photo ${index + 1}`}
-              onPress={() => setPhoto(index)}
-            >
-              <EventWallImage
-                options={options}
-                eventId={eventId}
-                photoId={item.id}
-                size="thumbnail"
-              />
-            </Button>
-          ))}
-        </div>
+        {!post.pending && post.photos.length ? (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {post.photos.map((item, index) => (
+              <Button
+                key={item.id}
+                variant="ghost"
+                className="aspect-square size-full overflow-hidden rounded-xl p-0"
+                aria-label={t`Open photo ${index + 1}`}
+                onPress={() => setPhoto(index)}
+              >
+                <EventWallImage
+                  options={options}
+                  eventId={eventId}
+                  photoId={item.id}
+                  size="thumbnail"
+                />
+              </Button>
+            ))}
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <fieldset className="flex flex-wrap gap-1" aria-label={t`Reactions`}>
             {reactions.map(({ id, icon, label }) => (
@@ -85,7 +87,7 @@ export function EventWallPostCard({
                 size="sm"
                 aria-label={label}
                 isSelected={post.viewerReaction === id}
-                isDisabled={reactionBusy}
+                isDisabled={reactionBusy || post.pending}
                 onChange={(selected) =>
                   reactToPost.mutate({ postId: post.id, emoji: selected ? id : null })
                 }
@@ -98,6 +100,7 @@ export function EventWallPostCard({
           <Button
             size="sm"
             variant="ghost"
+            isDisabled={post.pending}
             aria-expanded={commentsOpen}
             onPress={() => setCommentsOpen(!commentsOpen)}
           >

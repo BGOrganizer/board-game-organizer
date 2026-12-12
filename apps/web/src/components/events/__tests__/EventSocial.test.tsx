@@ -43,6 +43,7 @@ function setup(
   access: EventSocialAccess,
   status: "PLANNING" | "CONFIRMED" = "PLANNING",
   overrideSocial?: OverrideResponse,
+  socialAccess?: EventSocialAccess,
 ) {
   const objectUrl = vi.fn(() => "blob:http://localhost/image");
   vi.stubGlobal(
@@ -160,7 +161,8 @@ function setup(
       pathname === `${social}/photos/${uploadedPhoto.id}`
     )
       return new Response(new Blob(["photo"], { type: "image/webp" }));
-    if (pathname === `/api/events/${eventId}`) return Response.json({ ...plannedEvent, status });
+    if (pathname === `/api/events/${eventId}`)
+      return Response.json({ ...plannedEvent, status, socialAccess });
     if (pathname === `/api/events/${eventId}/tables`)
       return Response.json({ items: [], nextCursor: null });
     if (pathname === "/api/notifications/changes")
@@ -204,12 +206,15 @@ it("opens from the event header, acknowledges visible chat and retains the selec
     target: { value: "  I can play  " },
   });
   fireEvent.click(within(chat).getByRole("button", { name: "Send message" }));
-  expect(await within(chat).findByText("I can play")).toBeVisible();
-  expect(
-    fetcher.mock.calls.some(
-      ([, init]) => init?.method === "POST" && JSON.parse(String(init.body)).text === "I can play",
-    ),
-  ).toBe(true);
+  await waitFor(() => expect(within(chat).getByText("I can play")).toBeVisible());
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.some(
+        ([, init]) =>
+          init?.method === "POST" && JSON.parse(String(init.body)).text === "I can play",
+      ),
+    ).toBe(true),
+  );
   fireEvent.click(within(chat).getByRole("button", { name: "Back to event" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Event chat" })).toBeNull());
   expect(screen.getByRole("tab", { name: "Tables" })).toHaveAttribute("aria-selected", "true");
@@ -244,7 +249,7 @@ it("limits wall publishing to managers and lets participants open photographs, r
     target: { value: "Thanks!" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Send comment" }));
-  expect(await screen.findByText("Thanks!")).toBeVisible();
+  await waitFor(() => expect(screen.getByText("Thanks!")).toBeVisible());
   expect(fetcher.mock.calls.some(([url]) => url.endsWith(`/photos/${photoId}?size=full`))).toBe(
     true,
   );
@@ -293,9 +298,11 @@ it("lets a manager recover failed publication and deletion without duplicating p
   fireEvent.change(files, {
     target: { files: [new File(["image"], "board.webp", { type: "image/webp" })] },
   });
-  expect(screen.getByText("board.webp")).toBeVisible();
+  expect(await screen.findByRole("img", { name: "board.webp" })).toBeVisible();
   fireEvent.change(files, { target: { files: null } });
-  expect(screen.queryByText("board.webp")).toBeNull();
+  expect(screen.getByRole("img", { name: "board.webp" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+  expect(screen.queryByRole("img", { name: "board.webp" })).toBeNull();
   expect(screen.getByText("Publish").closest("button")).toBeDisabled();
   fireEvent.change(files, {
     target: { files: [new File(["image"], "board.webp", { type: "image/webp" })] },
@@ -312,15 +319,20 @@ it("lets a manager recover failed publication and deletion without duplicating p
   readerResult.mockRestore();
   fireEvent.submit(form);
   expect(await screen.findByText("Could not publish the post. Try again.")).toBeVisible();
-  fireEvent.submit(form);
-  await screen.findByRole("button", { name: "Delete post" });
-  const caption = await screen.findByText("Friday photo", { selector: "p" });
+  fireEvent.click(screen.getByRole("button", { name: "Publish", exact: true }));
+  const card = await waitFor(() => {
+    const caption = screen.getByText("Friday photo", { selector: "p" });
+    const row = caption.closest('[data-slot="card"]');
+    if (!(row instanceof HTMLElement)) throw new Error("Expected the published wall post");
+    expect(within(row).getByLabelText("Delete post")).toBeEnabled();
+    return row;
+  });
+  const caption = within(card).getByText("Friday photo", { selector: "p" });
   const calls = fetcher.mock.calls.filter(
     ([url, init]) => url.endsWith("/social/photos") && init?.method === "POST",
   );
   expect(calls).toHaveLength(1);
   expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ base64: "aW1hZ2U=" });
-  const card = caption.closest('[data-slot="card"]') as HTMLElement;
   fireEvent.click(within(card).getByLabelText("Delete post"));
   const dialog = await screen.findByRole("dialog", { name: "Delete post" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -405,7 +417,7 @@ it("recovers the chat history and retries a message without discarding its draft
   expect(draft).toHaveValue("Try this plan");
   sendMessage = true;
   fireEvent.click(button);
-  expect(await chat.findByText("Try this plan", { selector: "p" })).toBeVisible();
+  await waitFor(() => expect(chat.getByText("Try this plan", { selector: "p" })).toBeVisible());
   expect(draft).toHaveValue("");
   client.clear();
 });
@@ -429,8 +441,10 @@ it("shows an empty conversation without reading a nonexistent message", async ()
   client.clear();
 });
 
-it("recovers an empty wall and disables the composer while photo storage is unavailable", async () => {
+it("publishes a text-only post optimistically while photo storage is unavailable", async () => {
   let serviceOnline = false;
+  let published: EventWallPost | undefined;
+  const write = Promise.withResolvers<Response>();
   const { client, fetcher } = setup(
     {
       canChat: false,
@@ -440,10 +454,11 @@ it("recovers an empty wall and disables the composer while photo storage is unav
       photoUploadsAvailable: false,
     },
     "CONFIRMED",
-    (path) => {
+    (path, method) => {
+      if (path === "/posts") if (method === "POST") return write.promise;
       if (path === "/posts")
         return serviceOnline
-          ? Response.json({ items: [], nextCursor: null })
+          ? Response.json({ items: published ? [published] : [], nextCursor: null })
           : serviceUnavailable();
     },
   );
@@ -451,14 +466,54 @@ it("recovers an empty wall and disables the composer while photo storage is unav
   expect(await screen.findByText("Could not load posts")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Event chat" })).toBeNull();
   expect(screen.getByText("Photo uploads are unavailable")).toBeVisible();
-  expect(screen.getByRole("button", { name: "New post" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "New post" }));
-  expect(screen.queryByText("Caption")).toBeNull();
   serviceOnline = true;
   const wall = screen.getByRole("region", { name: "Event wall" });
   fireEvent.click(within(wall).getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("No posts yet")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "New post" }));
+  expect(screen.queryByText("Caption")).toBeNull();
+  expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "Caption" }), {
+    target: { value: "Bring some snacks" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+  expect(await screen.findByText("Bring some snacks")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Comments (0)" })).toBeDisabled();
+  published = {
+    id: postId,
+    author,
+    caption: "Bring some snacks",
+    createdAt: at,
+    photos: [],
+    commentCount: 0,
+    reactions: { like: 0, love: 0, celebrate: 0, trophy: 0 },
+    viewerReaction: null,
+  };
+  await act(() => write.resolve(Response.json(published, { status: 201 })));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Comments (0)" })).toBeEnabled());
   expect(fetcher.mock.calls.some(([url]) => url.includes("/photos"))).toBe(false);
+  client.clear();
+});
+
+it("shows the social affordances before unread attention is fetched", async () => {
+  const approved = {
+    canChat: true,
+    canReadWall: true,
+    canPost: false,
+    unreadChat: false,
+    photoUploadsAvailable: false,
+  };
+  const request = Promise.withResolvers<Response>();
+  const { client } = setup(
+    approved,
+    "CONFIRMED",
+    (path) => (path === "" ? request.promise : undefined),
+    approved,
+  );
+  expect(await screen.findByRole("button", { name: "Event chat" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Wall" })).toBeVisible();
+  await act(() => request.resolve(Response.json({ ...approved, unreadChat: true })));
+  expect(await screen.findByRole("button", { name: "Event chat, unread messages" })).toBeVisible();
   client.clear();
 });
 

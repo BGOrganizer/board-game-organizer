@@ -1,4 +1,4 @@
-import { EVENT_CHAT_TEXT_LIMIT, type EventChatMessage } from "@board-game-organizer/schemas";
+import { EVENT_CHAT_TEXT_LIMIT } from "@board-game-organizer/schemas";
 import {
   type CommunityApiOptions,
   communityAccessDenied,
@@ -32,6 +32,7 @@ function isAppActive() {
 }
 
 const messageVisibility = { itemVisiblePercentThreshold: 40 };
+type DisplayMessage = ReturnType<typeof useEventChat>["messages"][number];
 
 export function EventChat({ options, eventId }: { options: CommunityApiOptions; eventId: string }) {
   const t = useT();
@@ -43,14 +44,14 @@ export function EventChat({ options, eventId }: { options: CommunityApiOptions; 
   const chat = useEventChat(options, eventId, canChat && focused && foreground);
   const [draft, setDraft] = useState("");
   const [visible, setVisible] = useState<string[]>([]);
-  const list = useRef<FlatList<EventChatMessage>>(null);
+  const list = useRef<FlatList<DisplayMessage>>(null);
   const readRequested = useRef<string>(undefined);
-  const last = chat.messages.at(-1)?.id;
-  const onViewable = useRef(
-    ({ viewableItems }: { viewableItems: ViewToken<EventChatMessage>[] }) => {
-      setVisible(viewableItems.map((item) => item.item.id));
-    },
-  ).current;
+  const last = chat.lastConfirmedMessageId;
+  const latest = chat.messages.at(-1);
+  const pendingMessage = latest?.pending ? latest.id : undefined;
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken<DisplayMessage>[] }) => {
+    setVisible(viewableItems.map((item) => item.item.id));
+  }).current;
   const canView = canChat && !communityAccessDenied(chat.error);
   useEffect(() => {
     if (
@@ -66,6 +67,9 @@ export function EventChat({ options, eventId }: { options: CommunityApiOptions; 
       chat.markRead.mutate(last);
     }
   }, [canView, chat.markRead, focused, foreground, last, visible]);
+  useEffect(() => {
+    if (pendingMessage) list.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [pendingMessage]);
   const rows = useMemo(() => [...chat.messages].reverse(), [chat.messages]);
   const clock = useMemo(
     () =>
@@ -81,11 +85,10 @@ export function EventChat({ options, eventId }: { options: CommunityApiOptions; 
   const text = draft.trim();
   const send = () => {
     if (!text || chat.send.isPending) return;
+    const submittedDraft = draft;
+    setDraft("");
     chat.send.mutate(text, {
-      onSuccess: () => {
-        setDraft((current) => (current.trim() === text ? "" : current));
-        list.current?.scrollToOffset({ offset: 0, animated: true });
-      },
+      onError: () => setDraft((current) => current || submittedDraft),
     });
   };
 

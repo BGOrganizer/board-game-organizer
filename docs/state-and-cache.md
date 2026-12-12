@@ -90,13 +90,14 @@ proactively; presence heartbeat and polling while an explicitly started BGG sync
 narrow exceptions. The open Event chat polls incrementally for messages. Event details recheck
 chat attention every 30 seconds. Immediate reentry reuses the resource-scoped access result.
 Chat, wall and authenticated image payloads stay in memory and use account-owned cache keys.
+Pending social rows render separately from authoritative query pages. They cannot become pagination
+cursors, read markers, or mutation targets. Receipts replace pending rows without duplication.
 Relevant notification events may mark affected data stale without fetching every inactive query.
 
 Every relationship mutation must mark the `['contacts']` prefix stale; if search is active,
 `useContacts` must rerun the last query so action state updates without manual refresh. Event/Table/registration
 mutations reconcile the affected `['events']` and `['groups']` scopes.
-Optimistic feedback is the project-wide default for explicit remote mutations on both clients,
-not a screen-by-screen opt-in. Reuse the existing scoped journal/intent layer: update owned Query
+Every remote write on both clients requires immediate optimistic feedback. Reuse the existing scoped journal/intent layer: update owned Query
 caches when cached state exists, cancel conflicting requests first, then reconcile from the server
 response and refetch only affected active data when necessary. When authoritative facts cannot be
 projected safely, show action-specific pending intent rather than inventing accepted consent, roles,

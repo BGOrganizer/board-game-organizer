@@ -1,4 +1,4 @@
-import type { EventSocialUser } from "@board-game-organizer/schemas";
+import type { EventSocialDisplayAuthor } from "@board-game-organizer/shared";
 import { Avatar } from "heroui-native/avatar";
 import { Chip } from "heroui-native/chip";
 import { Typography } from "heroui-native/text";
@@ -8,10 +8,12 @@ import { useT } from "@/lib/i18n";
 export function EventSocialAuthor({
   author,
   mine,
+  stackRole,
   time,
 }: {
-  author: EventSocialUser;
+  author: EventSocialDisplayAuthor;
   mine?: boolean;
+  stackRole?: boolean;
   time: string;
 }) {
   const t = useT();
@@ -23,7 +25,17 @@ export function EventSocialAuthor({
         ? t("Moderator")
         : author.role === "demonstrator"
           ? t("Demonstrator")
-          : undefined;
+          : author.role === "participant" && stackRole
+            ? t("Participant")
+            : undefined;
+  const name = (
+    <Typography className="font-semibold text-foreground">{mine ? t("You") : username}</Typography>
+  );
+  const badge = role ? (
+    <Chip size="sm" color="accent" variant="soft">
+      <Chip.Label>{role}</Chip.Label>
+    </Chip>
+  ) : null;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
       {mine ? null : (
@@ -32,14 +44,17 @@ export function EventSocialAuthor({
           <Avatar.Fallback>{author.username[0]?.toUpperCase() ?? "?"}</Avatar.Fallback>
         </Avatar>
       )}
-      <Typography className="font-semibold text-foreground">
-        {mine ? t("You") : username}
-      </Typography>
-      {role ? (
-        <Chip size="sm" color="accent" variant="soft">
-          <Chip.Label>{role}</Chip.Label>
-        </Chip>
-      ) : null}
+      {stackRole ? (
+        <View style={{ alignItems: "flex-start", gap: 4 }}>
+          {name}
+          {badge}
+        </View>
+      ) : (
+        <>
+          {name}
+          {badge}
+        </>
+      )}
       <Typography className="text-xs text-muted">{time}</Typography>
     </View>
   );

@@ -1,4 +1,8 @@
-import type { EventChatMessage } from "@board-game-organizer/schemas";
+import type {
+  EventChatMessage,
+  EventWallComment,
+  EventWallPost,
+} from "@board-game-organizer/schemas";
 import {
   eventSocialAccessQueryKey,
   eventWallPhotoRequest,
@@ -28,6 +32,13 @@ function message(index: number, text: string): EventChatMessage {
   };
 }
 const clients: QueryClient[] = [];
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settled) => {
+    resolve = settled;
+  });
+  return { promise, resolve };
+}
 function wrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(client);
@@ -91,6 +102,160 @@ it("loads older chat pages, sends without jumping the poll cursor, and preserves
     `https://api.test/api/events/${eventId}/social/chat/read`,
     expect.objectContaining({ method: "PATCH", body: JSON.stringify({ throughId: ids[3] }) }),
   );
+});
+
+it("keeps independent chat drafts visible and deduplicates a polled receipt ahead of the send response", async () => {
+  const fail = deferred<Response>();
+  const succeed = deferred<Response>();
+  const idsByRequest: string[] = [];
+  let polled = false;
+  const fetcher = vi.fn(async (_input: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      const { clientId } = JSON.parse(String(init.body));
+      idsByRequest.push(clientId);
+      return idsByRequest.length === 1 ? fail.promise : succeed.promise;
+    }
+    return Response.json({
+      items: polled
+        ? [{ ...message(1, "Same text"), clientId: idsByRequest[1] }]
+        : [message(0, "Cached")],
+      nextCursor: null,
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const model = renderHook(() => useEventChat(options, eventId, true), { wrapper: wrapper() });
+  await waitFor(() => expect(model.result.current.lastConfirmedMessageId).toBe(ids[0]));
+
+  const rejected = deferred<unknown>();
+  let kept!: Promise<EventChatMessage>;
+  act(() => {
+    void model.result.current.send.mutateAsync("Same text").catch(rejected.resolve);
+    kept = model.result.current.send.mutateAsync("Same text");
+  });
+  const pending = () => model.result.current.messages.filter((row) => row.pending);
+  await waitFor(() => expect(pending()).toHaveLength(2));
+  expect(new Set(pending().map((row) => row.id)).size).toBe(2);
+  expect(pending()[0].author).toMatchObject({ id: options.userId, username: "" });
+  expect(model.result.current.lastConfirmedMessageId).toBe(ids[0]);
+  expect(idsByRequest).toHaveLength(1);
+
+  await act(async () => {
+    fail.resolve(Response.json({ error: "FAILED" }, { status: 503 }));
+    expect(await rejected.promise).toMatchObject({ status: 503 });
+  });
+  await waitFor(() => expect(idsByRequest).toHaveLength(2));
+  expect(pending()).toHaveLength(1);
+  expect(idsByRequest[0]).not.toBe(idsByRequest[1]);
+  polled = true;
+  await act(async () => {
+    await model.result.current.refetch();
+  });
+  await waitFor(() => {
+    expect(pending()).toEqual([]);
+    expect(model.result.current.lastConfirmedMessageId).toBe(ids[1]);
+  });
+  await act(async () => {
+    succeed.resolve(Response.json({ ...message(1, "Same text"), clientId: idsByRequest[1] }));
+    await kept;
+  });
+  expect(model.result.current.messages.map(({ id }) => id)).toEqual([ids[0], ids[1]]);
+});
+
+it("shows pending wall posts and comments and rolls back only the rejected reaction", async () => {
+  const publishing = deferred<Response>();
+  const commenting = deferred<Response>();
+  const reacting = deferred<Response>();
+  const author = message(0, "").author;
+  const initial: EventWallPost = {
+    id: ids[0],
+    author,
+    caption: "Existing wall post",
+    createdAt: message(0, "").createdAt,
+    photos: [],
+    commentCount: 0,
+    reactions: { like: 1, love: 0, celebrate: 0, trophy: 0 },
+    viewerReaction: "like",
+  };
+  const published: EventWallPost = { ...initial, id: ids[1], caption: "Text-only update" };
+  const comment: EventWallComment = {
+    id: ids[2],
+    author,
+    text: "A reply",
+    createdAt: initial.createdAt,
+  };
+  let posts = [initial];
+  let comments: EventWallComment[] = [];
+  const fetcher = vi.fn(async (input: string, init?: RequestInit) => {
+    const path = new URL(input).pathname;
+    if (init?.method === "PUT") return reacting.promise;
+    if (init?.method === "POST") {
+      if (path.endsWith("/comments")) return commenting.promise;
+      expect(JSON.parse(String(init.body))).toEqual({ caption: "Text-only update", photoIds: [] });
+      return publishing.promise;
+    }
+    return Response.json({
+      items: path.endsWith("/comments") ? comments : posts,
+      nextCursor: null,
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const model = renderHook(
+    () => ({
+      wall: useEventWall(options, eventId, true, author),
+      comments: useEventWallComments(options, eventId, initial.id, true),
+    }),
+    { wrapper: wrapper() },
+  );
+  await waitFor(() => expect(model.result.current.wall.posts).toEqual([initial]));
+
+  const rejected = deferred<unknown>();
+  let posted!: Promise<EventWallPost>;
+  let replied!: Promise<EventWallComment>;
+  act(() => {
+    posted = model.result.current.wall.publish.mutateAsync({
+      caption: "Text-only update",
+      photoIds: [],
+      photos: [],
+    });
+    replied = model.result.current.comments.addComment.mutateAsync("A reply");
+    void model.result.current.wall.reactToPost
+      .mutateAsync({ postId: initial.id, emoji: "love" })
+      .catch(rejected.resolve);
+  });
+  await waitFor(() => {
+    expect(model.result.current.wall.posts[0]).toMatchObject({
+      pending: true,
+      caption: published.caption,
+      photos: [],
+      author,
+    });
+    expect(model.result.current.wall.posts[1]).toMatchObject({
+      viewerReaction: "love",
+      reactions: { like: 0, love: 1 },
+    });
+    expect(model.result.current.comments.comments[0]).toMatchObject({
+      pending: true,
+      text: comment.text,
+    });
+  });
+
+  await act(async () => {
+    reacting.resolve(Response.json({ error: "FAILED" }, { status: 409 }));
+    expect(await rejected.promise).toMatchObject({ status: 409 });
+  });
+  expect(model.result.current.wall.posts[0].pending).toBe(true);
+  expect(model.result.current.wall.posts[1]).toEqual(initial);
+  expect(model.result.current.comments.comments[0].pending).toBe(true);
+
+  posts = [published, { ...initial, commentCount: 1 }];
+  comments = [comment];
+  await act(async () => {
+    publishing.resolve(Response.json(published));
+    commenting.resolve(Response.json(comment));
+    await Promise.all([posted, replied]);
+  });
+  expect(model.result.current.wall.posts).toEqual(posts);
+  expect(model.result.current.comments.comments).toEqual(comments);
 });
 
 it("uses fresh authentication for private photos and fails before sending an anonymous request", async () => {

@@ -23,7 +23,6 @@ export function EventWall({
   const { t } = useLingui();
   const wall = useEventWall(options, eventId, true);
   const [composing, setComposing] = useState(false);
-  const canPublish = access.canPost && access.photoUploadsAvailable;
   const more = () => {
     if (wall.list.hasNextPage && !wall.list.isFetchingNextPage && !wall.list.isFetchNextPageError)
       void wall.list.fetchNextPage();
@@ -37,8 +36,8 @@ export function EventWall({
           ) : null}
           <Button
             size="sm"
-            isDisabled={!canPublish}
-            aria-expanded={composing && canPublish}
+            isDisabled={wall.publish.isPending}
+            aria-expanded={composing}
             onPress={() => setComposing(!composing)}
           >
             <ImagePlus className="size-4" aria-hidden />
@@ -46,8 +45,14 @@ export function EventWall({
           </Button>
         </div>
       ) : null}
-      {composing && canPublish ? (
-        <EventWallComposer wall={wall} onClose={() => setComposing(false)} />
+      {access.canPost ? (
+        <EventWallComposer
+          wall={wall}
+          isOpen={composing}
+          allowPhotos={access.photoUploadsAvailable}
+          onClose={() => setComposing(false)}
+          onOpen={() => setComposing(true)}
+        />
       ) : null}
       {wall.list.isPending ? <Skeleton className="h-40 w-full rounded-xl" /> : null}
       {wall.list.isError && !wall.posts.length ? (

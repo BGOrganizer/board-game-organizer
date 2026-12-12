@@ -90,9 +90,10 @@ function McpPostComments({ postId, ...props }: McpEventSocialProps & { postId: s
     <div className="space-y-2">
       {list.isError && <p role="alert">{t`Could not load comments.`}</p>}
       {list.items.map((row) => (
-        <p key={row.id}>
-          <strong>@{row.author.username}</strong> {row.text}
-        </p>
+        <div key={row.id} className="space-y-1">
+          <EventSocialIdentity author={row.author} createdAt={row.createdAt} stackRole />
+          <p className="whitespace-pre-wrap break-words">{row.text}</p>
+        </div>
       ))}
       {list.hasNextPage && (
         <Button
@@ -112,7 +113,12 @@ function McpPostComments({ postId, ...props }: McpEventSocialProps & { postId: s
   );
 }
 
-function WallComposer({ app, eventId, viewerUserId }: McpEventSocialProps) {
+function WallComposer({
+  app,
+  eventId,
+  viewerUserId,
+  canUploadPhotos,
+}: McpEventSocialProps & { canUploadPhotos: boolean }) {
   const { t } = useLingui();
   const client = useQueryClient();
   const [files, setFiles] = useState<File[]>([]);
@@ -137,7 +143,7 @@ function WallComposer({ app, eventId, viewerUserId }: McpEventSocialProps) {
       }
       return callTool(app, "publish_event_wall_post", {
         params: { eventId },
-        body: { caption, photoIds },
+        body: { caption: caption.trim(), photoIds },
       });
     },
     onSuccess: () => {
@@ -150,37 +156,43 @@ function WallComposer({ app, eventId, viewerUserId }: McpEventSocialProps) {
   const invalid =
     files.length > EVENT_WALL_POST_PHOTOS ||
     files.some((file) => file.size > EVENT_WALL_PHOTO_BYTES);
+  const canPublish =
+    !publish.isPending && !invalid && (files.length ? canUploadPhotos : Boolean(caption.trim()));
   return (
     <Card>
       <form
         className="space-y-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!invalid && files.length && !publish.isPending) publish.mutate();
+          if (canPublish) publish.mutate();
         }}
       >
-        <Label>
-          {t`Photos`}
-          <Input
-            key={publish.isSuccess ? "uploaded" : "choose"}
-            type="file"
-            multiple
-            accept="image/jpeg,image/png,image/webp"
-            disabled={publish.isPending}
-            onChange={(event) => {
-              uploaded.current.clear();
-              setFiles(Array.from(event.currentTarget.files ?? []));
-            }}
-          />
-        </Label>
-        <TextField fullWidth value={caption} onChange={setCaption} isDisabled={publish.isPending}>
-          <Label>{t`Caption`}</Label>
-          <TextArea maxLength={EVENT_WALL_TEXT_LIMIT} />
+        {canUploadPhotos && (
+          <Label>
+            {t`Photos`}
+            <Input
+              key={publish.isSuccess ? "uploaded" : "choose"}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp"
+              disabled={publish.isPending}
+              onChange={(event) => {
+                uploaded.current.clear();
+                setFiles(Array.from(event.currentTarget.files ?? []));
+              }}
+            />
+          </Label>
+        )}
+        <TextField
+          fullWidth
+          aria-label={t`Caption`}
+          value={caption}
+          onChange={setCaption}
+          isDisabled={publish.isPending}
+        >
+          <TextArea maxLength={EVENT_WALL_TEXT_LIMIT} placeholder={t`Write a caption`} />
         </TextField>
-        <Button
-          type="submit"
-          isDisabled={invalid || !files.length || publish.isPending}
-        >{t`Publish post`}</Button>
+        <Button type="submit" isDisabled={!canPublish}>{t`Publish post`}</Button>
         {invalid && <p role="alert">{t`Choose up to eight photos, at most 2 MB each.`}</p>}
         {publish.isError && <p role="alert">{t`Could not publish the post.`}</p>}
       </form>
@@ -219,13 +231,15 @@ export function McpEventWall(props: McpEventSocialProps) {
   const labels = { like: t`Like`, love: t`Love`, celebrate: t`Celebrate`, trophy: t`Trophy` };
   return (
     <section className="space-y-3" aria-label={t`Event wall`}>
-      {access.data.canPost && access.data.photoUploadsAvailable && <WallComposer {...props} />}
+      {access.data.canPost && (
+        <WallComposer {...props} canUploadPhotos={access.data.photoUploadsAvailable} />
+      )}
       {list.isError && <p role="alert">{t`Could not load posts.`}</p>}
       {!list.isError && !list.items.length && <p>{t`No posts yet`}</p>}
       {list.items.map((post) => (
         <Card key={post.id}>
           <Card.Header className="flex-row items-start justify-between gap-2">
-            <EventSocialIdentity author={post.author} createdAt={post.createdAt} />
+            <EventSocialIdentity author={post.author} createdAt={post.createdAt} stackRole />
             {access.data.canPost && (
               <Button
                 size="sm"

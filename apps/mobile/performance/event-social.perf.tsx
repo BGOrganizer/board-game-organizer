@@ -314,10 +314,11 @@ it("Event wall: open private photos and comments, react and publish a post", asy
           screen.getByTestId("event-wall-caption", hidden),
           "A table full of stories",
         );
-        await fireEvent.press(screen.getByRole("button", { name: "Add photos", ...hidden }));
+        await fireEvent.press(screen.getByRole("button", { name: "Photo library", ...hidden }));
         expect(await screen.findByLabelText("Selected photo", hidden)).toBeOnTheScreen();
         await fireEvent.press(screen.getByRole("button", { name: "Publish post", ...hidden }));
         expect(await screen.findByText("A table full of stories")).toBeVisible();
+        await waitFor(() => expect(screen.getByRole("button", { name: "New post" })).toBeEnabled());
         await fireEvent.press(screen.getAllByRole("button", { name: "Delete post" })[0]);
         const dialog = within(screen.getByTestId("confirmation-dialog", hidden));
         expect(dialog.getByText("Delete post?", hidden)).toBeOnTheScreen();

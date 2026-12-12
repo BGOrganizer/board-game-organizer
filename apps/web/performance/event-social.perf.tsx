@@ -235,7 +235,7 @@ test(chatScenario, async () => {
       await act(async () => {
         fireEvent.click(chat.getByRole("button", { name: "Send message" }));
       });
-      expect(await chat.findByText("I will bring the games")).toBeVisible();
+      await waitFor(() => expect(chat.getByText("I will bring the games")).toBeVisible());
       expect(chat.getByText("You")).toBeVisible();
       expect(draft).toHaveValue("");
       expect(calls).toEqual([
@@ -291,9 +291,9 @@ test(wallScenario, async () => {
         await act(async () =>
           fireEvent.click(thread.getByRole("button", { name: "Send comment" })),
         );
-        expect(await thread.findByText("Let's play again next week")).toBeVisible();
+        await waitFor(() => expect(thread.getByText("Let's play again next week")).toBeVisible());
         expect(comment).toHaveValue("");
-        expect(wall.getByRole("button", { name: "Comments (2)" })).toHaveAttribute(
+        expect(await wall.findByRole("button", { name: "Comments (2)" })).toHaveAttribute(
           "aria-expanded",
           "true",
         );
@@ -303,17 +303,20 @@ test(wallScenario, async () => {
         fireEvent.change(upload, {
           target: { files: [new File(["game image"], "games.webp", { type: "image/webp" })] },
         });
-        expect(wall.getByText("games.webp")).toBeVisible();
+        expect(await wall.findByRole("img", { name: "games.webp" })).toBeVisible();
         fireEvent.change(wall.getByLabelText("Caption"), { target: { value: "Our second game" } });
         await act(async () => {
           fireEvent.submit(upload.closest("form") as HTMLFormElement);
         });
-        const caption = await wall.findByText("Our second game", { selector: "p" });
-        expect(caption).toBeVisible();
-        const post = caption.closest("li");
-        if (!post) throw new Error("Expected the published wall post");
-        const publishedPhoto = within(post).getByRole("button", { name: "Open photo 1" });
-        await waitFor(() => expect(publishedPhoto.querySelector("img")).toBeVisible());
+        await waitFor(() =>
+          expect(wall.getByText("Our second game", { selector: "p" })).toBeVisible(),
+        );
+        await waitFor(() => {
+          const post = wall.getByText("Our second game", { selector: "p" }).closest("li");
+          if (!post) throw new Error("Expected the published wall post");
+          const publishedPhoto = within(post).getByRole("button", { name: "Open photo 1" });
+          expect(publishedPhoto.querySelector("img")).toBeVisible();
+        });
         expect(wall.queryByLabelText("Photos")).toBeNull();
         expect(wall.getByText(initialPost.caption)).toBeVisible();
         expect(calls.filter(({ method }) => method !== "GET")).toEqual([

@@ -295,6 +295,22 @@ it("serializes concurrent messages, reads only through a shown item and filters 
   ).rejects.toMatchObject({ status: 429 });
 });
 
+it("publishes caption-only wall posts without storage for authorized managers", async () => {
+  const social = await setup("CONFIRMED", true);
+  vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
+  vi.stubEnv("BLOB_STORE_ID", "");
+  const payload = { caption: "Our first game", photoIds: [] };
+  await expect(
+    transact((service) => service.publish(eventId, member, payload)),
+  ).rejects.toMatchObject({ status: 403 });
+  const post = await transact((service) => service.publish(eventId, moderator, payload));
+  expect(post).toMatchObject({ caption: payload.caption, photos: [], author: { id: moderator } });
+  await expect(social.posts(eventId, member, { limit: 1 })).resolves.toEqual({
+    items: [post],
+    nextCursor: null,
+  });
+});
+
 it("limits wall media to its event and owner, handles publish retries, aggregates visible responses and deletes the post", async () => {
   const social = await setup("CONFIRMED", true);
   vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");

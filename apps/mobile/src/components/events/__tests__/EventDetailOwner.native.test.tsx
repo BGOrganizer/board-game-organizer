@@ -89,6 +89,7 @@ let changes: NotificationChangeRow[];
 let tabCounts: { details: number; participants: number; tables: number; members: number };
 let eventCode: number;
 let socialCode: number;
+let pendingSocial: Promise<Response> | undefined;
 let tablesCode: number;
 let nextTablesCode: number;
 let tablesCursor: string | null;
@@ -165,6 +166,7 @@ beforeEach(async () => {
   tablesCursor = null;
   nextTables = [];
   pendingEvent = pendingTables = undefined;
+  pendingSocial = undefined;
   reads.length = writes.length = 0;
   client = new QueryClient({
     defaultOptions: {
@@ -249,7 +251,10 @@ beforeEach(async () => {
           status: event.status,
         });
       if (path === `/api/events/${event.id}/social`)
-        return json(socialCode === 200 ? social : { error: "Access denied" }, socialCode);
+        return (
+          pendingSocial ??
+          json(socialCode === 200 ? social : { error: "Access denied" }, socialCode)
+        );
       if (path === `/api/events/${event.id}/social/posts`)
         return json({ items: [], nextCursor: null });
       if (path === "/api/notifications/changes")
@@ -397,6 +402,30 @@ it("preserves cached content after an ordinary refresh failure and removes priva
   );
   expect(await screen.findByText("Could not load event")).toBeVisible();
   expect(screen.queryByText("Dates and times", { includeHiddenElements: true })).toBeNull();
+});
+
+it("shows chat and the Wall before the separate unread query resolves", async () => {
+  confirmed();
+  const approval = {
+    canChat: true,
+    canReadWall: true,
+    canPost: true,
+    photoUploadsAvailable: false,
+  };
+  event = { ...event, socialAccess: approval };
+  const response = Promise.withResolvers<Response>();
+  pendingSocial = response.promise;
+  await render(<Fixture />);
+  await screen.findByRole("header", { name: event.name });
+  expect(screen.getByTestId("event-chat-button")).toHaveAccessibleName("Event chat");
+  expect(screen.getByTestId("top-tab-wall")).toBeOnTheScreen();
+  expect(reads.some((url) => url.pathname.endsWith("/social/posts"))).toBe(false);
+  await act(() => response.resolve(json({ ...approval, unreadChat: true })));
+  await waitFor(() =>
+    expect(screen.getByTestId("event-chat-button")).toHaveAccessibleName(
+      "Event chat, unread messages",
+    ),
+  );
 });
 
 it("shows no premature empty-state while the real tables query is pending, then shows genuine emptiness", async () => {

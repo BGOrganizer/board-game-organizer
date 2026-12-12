@@ -77,6 +77,37 @@ tags: [manual, events]
             - tapOn:
                 id: event-wall-comment-input
             - inputText: ${SOCIAL_WALL_COMMENT}
+            - assertVisible:
+                id: event-wall-comment-input
+            - assertVisible:
+                id: event-wall-send-comment
             - tapOn:
                 id: event-wall-send-comment
             - assertVisible: ${SOCIAL_WALL_COMMENT}
+            - hideKeyboard
+            - assertVisible:
+                id: event-wall-comment-input
+            - tapOn:
+                id: event-wall-close-comments
+      # Use a signed-in event manager to check the text-only composer.
+      - runFlow:
+          when:
+            true: ${typeof SOCIAL_WALL_POST === 'string' && SOCIAL_WALL_POST.trim().length > 0}
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: event-wall-new-post
+                direction: UP
+            - tapOn:
+                id: event-wall-new-post
+            - tapOn:
+                id: event-wall-caption
+            - inputText: ${SOCIAL_WALL_POST}
+            - assertVisible:
+                id: event-wall-caption
+            - hideKeyboard
+            - assertVisible:
+                id: event-wall-caption
+            - tapOn:
+                id: event-wall-publish
+            - assertVisible: ${SOCIAL_WALL_POST}

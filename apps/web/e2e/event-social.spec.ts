@@ -1,3 +1,8 @@
+import type {
+  EventChatMessage,
+  EventWallPost,
+  EventWallReaction,
+} from "@board-game-organizer/schemas";
 import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { expect, test } from "@playwright/test";
 import { eventId, plannedEvent } from "../src/test-fixtures/eventRecords";
@@ -5,7 +10,7 @@ import { completeMobileNumberIfNeeded } from "./mobile-number";
 
 const E2E_EMAIL = process.env.E2E_EMAIL ?? "";
 const at = "2030-06-01T10:00:00.000Z";
-const friend = { id: "friend", username: "host", role: "moderator" };
+const friend = { id: "friend", username: "host", role: "moderator" } as const;
 const firstMessage = {
   id: "43abc47913514d4db85107c4",
   author: friend,
@@ -30,9 +35,17 @@ test("opens planning chat and enables reactions and comments after event confirm
   const eventPath = `/api/events/${eventId}`;
   let status: "PLANNING" | "CONFIRMED" = "PLANNING";
   let unreadChat = true;
-  let viewerReaction: string | null = null;
+  let viewerReaction: EventWallReaction | null = null;
   let comment = "";
-  const messages = [firstMessage];
+  let canPost = false;
+  let note: EventWallPost | undefined;
+  const messages: EventChatMessage[] = [firstMessage];
+  const access = () => ({
+    canChat: true,
+    canReadWall: status === "CONFIRMED",
+    canPost,
+    photoUploadsAvailable: !canPost,
+  });
 
   await page.route(`**${eventPath}**`, async (route) => {
     const request = route.request();
@@ -47,6 +60,7 @@ test("opens planning chat and enables reactions and comments after event confirm
           role: "member",
           canEdit: false,
           canManage: false,
+          socialAccess: access(),
         },
       });
     }
@@ -54,11 +68,8 @@ test("opens planning chat and enables reactions and comments after event confirm
     if (path === "/social")
       return route.fulfill({
         json: {
-          canChat: true,
-          canReadWall: status === "CONFIRMED",
-          canPost: false,
+          ...access(),
           unreadChat,
-          photoUploadsAvailable: true,
         },
       });
     if (path === "/social/chat/read") {
@@ -71,7 +82,7 @@ test("opens planning chat and enables reactions and comments after event confirm
           json: { items: url.searchParams.has("after") ? [] : messages, nextCursor: null },
         });
       const { text, clientId } = request.postDataJSON() as { text: string; clientId: string };
-      const entry = {
+      const entry: EventChatMessage = {
         id: "43abc47913514d4db85107c5",
         author: { id: ownerId, username: "guest", role: "participant" },
         text,
@@ -81,7 +92,7 @@ test("opens planning chat and enables reactions and comments after event confirm
       messages.push(entry);
       return route.fulfill({ status: 201, json: entry });
     }
-    const post = () => ({
+    const post = (): EventWallPost => ({
       id: postId,
       author: friend,
       caption: "Event photo",
@@ -91,10 +102,26 @@ test("opens planning chat and enables reactions and comments after event confirm
       reactions: { like: viewerReaction === "like" ? 1 : 0, love: 0, celebrate: 0, trophy: 0 },
       viewerReaction,
     });
-    if (path === "/social/posts")
-      return route.fulfill({ json: { items: [post()], nextCursor: null } });
+    if (path === "/social/posts") {
+      if (request.method() === "POST") {
+        const input = request.postDataJSON() as { caption: string; photoIds: string[] };
+        expect(input.photoIds).toEqual([]);
+        note = {
+          ...post(),
+          id: "9ed31dde65b646a195d88fe9",
+          author: { id: ownerId, username: "guest", role: "admin" },
+          caption: input.caption,
+          photos: [],
+          commentCount: 0,
+          reactions: { like: 0, love: 0, celebrate: 0, trophy: 0 },
+          viewerReaction: null,
+        };
+        return route.fulfill({ status: 201, json: note });
+      }
+      return route.fulfill({ json: { items: note ? [note, post()] : [post()], nextCursor: null } });
+    }
     if (path === `/social/posts/${postId}/reaction`) {
-      viewerReaction = (request.postDataJSON() as { emoji: string | null }).emoji;
+      viewerReaction = (request.postDataJSON() as { emoji: EventWallReaction | null }).emoji;
       return route.fulfill({ json: post() });
     }
     if (path === `/social/posts/${postId}/comments`) {
@@ -151,4 +178,18 @@ test("opens planning chat and enables reactions and comments after event confirm
   await page.getByRole("textbox", { name: "Write a comment" }).fill("Great photo!");
   await page.getByRole("button", { name: "Send comment" }).click();
   await expect(page.getByText("Great photo!")).toBeVisible();
+
+  canPost = true;
+  await page.reload();
+  await page.getByRole("tab", { name: "Wall" }).click();
+  await page.getByRole("button", { name: "New post" }).click();
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
+  await page.getByRole("textbox", { name: "Caption" }).fill("Bring some snacks");
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().includes("/social/posts") && response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByText("Bring some snacks")).toBeVisible();
+  expect((await saved).status()).toBe(201);
 });

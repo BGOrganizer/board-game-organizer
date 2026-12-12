@@ -24,9 +24,9 @@ the Web app and Android releases.
 - Invite friends or share a single-use Table link for a private Group Event. Managers of standalone
   and private Group Events can seat guests and enter their votes when needed.
 - Record whole-event results, see rating changes, and browse global or group OpenSkill rankings by game.
-- Chat with participants while planning an event and after confirmation. On mobile, the message
-  field stays above the keyboard. In confirmed and finished events, managers can publish photos and
-  participants can add comments and reactions.
+- Chat with participants while planning an event and after confirmation. In confirmed and finished
+  events, managers can publish text and photos, and participants can add comments and reactions.
+  Mobile fields stay above the keyboard, and photos can be cropped from the camera or library.
 - Connect with friends, search users and discover permission-gated device contacts on mobile.
 - Link a BoardGameGeek account, sync owned games and browse a MongoDB-backed catalog with
   covers, durations, difficulty and player-count recommendations. Compare visible collections

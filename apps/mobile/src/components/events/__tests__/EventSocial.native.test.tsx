@@ -21,7 +21,12 @@ import { EventChat } from "../EventChat";
 import { EventWall } from "../EventWall";
 import { EventWallPhoto } from "../EventWallPhoto";
 
-const picker = vi.hoisted(() => ({ launchImageLibraryAsync: vi.fn() }));
+const picker = vi.hoisted(() => ({
+  getCameraPermissionsAsync: vi.fn(),
+  requestCameraPermissionsAsync: vi.fn(),
+  launchCameraAsync: vi.fn(),
+  launchImageLibraryAsync: vi.fn(),
+}));
 const navigation = vi.hoisted(() => ({
   focused: true,
   authorized: true,
@@ -165,6 +170,11 @@ beforeEach(() => {
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
   });
   picker.launchImageLibraryAsync.mockReset();
+  picker.launchCameraAsync.mockReset();
+  picker.requestCameraPermissionsAsync.mockReset();
+  picker.getCameraPermissionsAsync
+    .mockReset()
+    .mockResolvedValue({ granted: true, canAskAgain: true });
   vi.stubGlobal(
     "FileReader",
     class {
@@ -250,6 +260,7 @@ beforeEach(() => {
             ...post,
             id: "000000000000000000000011",
             caption: String(body.caption),
+            photos: (body.photoIds as string[]).map((id) => ({ ...post.photos[0], id })),
             commentCount: 0,
           };
           state.posts = [created, ...state.posts];
@@ -718,9 +729,13 @@ it("keeps loaded comments while retrying the next page, preserves an edited draf
   state.pendingComment = comment.promise;
   const input = screen.getByTestId("event-wall-comment-input", hidden);
   const send = screen.getByTestId("event-wall-send-comment", hidden);
+  await fireEvent(input, "focus", { nativeEvent: { target: 103 } });
   await fireEvent.changeText(input, "First comment");
   await fireEvent.press(send);
   await waitFor(() => expect(send).toBeDisabled());
+  expect(await screen.findByText("First comment", hidden)).toBeOnTheScreen();
+  await fireEvent(input, "blur", { nativeEvent: { target: 103 } });
+  expect(input).toBeOnTheScreen();
   await fireEvent.changeText(input, "Still working on a new thought");
   await act(() => comment.resolve());
   expect(await screen.findByText("First comment", hidden)).toBeOnTheScreen();
@@ -730,13 +745,18 @@ it("keeps loaded comments while retrying the next page, preserves an edited draf
   expect(requests.filter(({ method }) => method === "POST")).toHaveLength(1);
 });
 
-it("uploads selected photos, publishes their IDs, and loads the protected full image", async () => {
+it("crops camera and library photos, uploads both, and loads the protected full image", async () => {
+  picker.getCameraPermissionsAsync
+    .mockResolvedValueOnce({ granted: false, canAskAgain: true })
+    .mockResolvedValueOnce({ granted: true, canAskAgain: true });
+  picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
+  picker.launchCameraAsync.mockResolvedValue({
+    canceled: false,
+    assets: [{ uri: "file:///fixture.webp", base64: "UklGRg==" }],
+  });
   picker.launchImageLibraryAsync.mockResolvedValue({
     canceled: false,
-    assets: [
-      { uri: "file:///fixture.webp", base64: "UklGRg==" },
-      { uri: "file:///second.webp", base64: secondPhoto },
-    ],
+    assets: [{ uri: "file:///second.webp", base64: secondPhoto }],
   });
   await render(<Fixture mode="wall" />);
   expect(await screen.findByText(post.caption)).toBeOnTheScreen();
@@ -749,8 +769,15 @@ it("uploads selected photos, publishes their IDs, and loads the protected full i
     "New memory",
   );
   await fireEvent.press(
+    screen.getByTestId("event-wall-take-photo", { includeHiddenElements: true }),
+  );
+  await fireEvent.press(
     screen.getByTestId("event-wall-choose-photos", { includeHiddenElements: true }),
   );
+  const crop = expect.objectContaining({ allowsEditing: true, allowsMultipleSelection: false });
+  expect(picker.requestCameraPermissionsAsync).toHaveBeenCalledOnce();
+  expect(picker.launchCameraAsync).toHaveBeenCalledWith(crop);
+  expect(picker.launchImageLibraryAsync).toHaveBeenCalledWith(crop);
   await waitFor(() =>
     expect(screen.getByTestId("event-wall-publish", { includeHiddenElements: true })).toBeEnabled(),
   );
@@ -782,7 +809,7 @@ it("lets the manager retry deleting a post while photo uploads are unavailable",
   await render(<Fixture mode="wall" capabilities={{ ...access, photoUploadsAvailable: false }} />);
   expect(await screen.findByText("Photo uploads are unavailable")).toBeOnTheScreen();
   expect(await screen.findByText(post.caption)).toBeOnTheScreen();
-  expect(screen.queryByTestId("event-wall-new-post")).toBeNull();
+  expect(screen.getByTestId("event-wall-new-post")).toBeEnabled();
   await fireEvent.press(screen.getByRole("button", { name: "Delete post" }));
   expect(
     await screen.findByText("Delete post?", { includeHiddenElements: true }),
@@ -801,18 +828,67 @@ it("lets the manager retry deleting a post while photo uploads are unavailable",
   expect(screen.queryByText(post.caption)).toBeNull();
 });
 
+it("shows a text-only post immediately without photo storage and reconciles the saved row", async () => {
+  const request = deferred<void>();
+  state.pendingPublish = request.promise;
+  const hidden = { includeHiddenElements: true };
+  await render(<Fixture mode="wall" capabilities={{ ...access, photoUploadsAvailable: false }} />);
+  await fireEvent.press(await screen.findByTestId("event-wall-new-post"));
+  const caption = screen.getByTestId("event-wall-caption", hidden);
+  expect(caption).toHaveAccessibleName("Caption");
+  expect(screen.queryByText("Caption", hidden)).toBeNull();
+  expect(screen.queryByTestId("event-wall-take-photo", hidden)).toBeNull();
+  expect(screen.queryByTestId("event-wall-choose-photos", hidden)).toBeNull();
+  expect(screen.getByTestId("event-wall-publish", hidden)).toBeDisabled();
+  await fireEvent(caption, "focus", { nativeEvent: { target: 101 } });
+  await fireEvent.changeText(caption, "  Text-only memory  ");
+  await fireEvent.press(screen.getByTestId("event-wall-publish", hidden));
+  expect(await screen.findByText("Text-only memory")).toBeOnTheScreen();
+  expect(screen.queryByTestId("event-wall-caption", hidden)).toBeNull();
+  const pending = screen.getAllByTestId("event-wall-open-comments")[0];
+  expect(pending).toBeDisabled();
+  await act(() => request.resolve());
+  await waitFor(() => expect(screen.getAllByTestId("event-wall-open-comments")[0]).toBeEnabled());
+  expect(screen.getAllByText("Text-only memory")).toHaveLength(1);
+  expect(requests.filter(({ method }) => method === "POST")).toEqual([
+    { url: `${path}/posts`, method: "POST", body: { caption: "Text-only memory", photoIds: [] } },
+  ]);
+});
+
+it("keeps camera capture behind consent and removes the Settings action when permission is restored", async () => {
+  picker.getCameraPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: false });
+  picker.launchCameraAsync.mockResolvedValue({ canceled: true, assets: null });
+  await render(<Fixture mode="wall" />);
+  const hidden = { includeHiddenElements: true };
+  await fireEvent.press(await screen.findByTestId("event-wall-new-post"));
+  await fireEvent.press(screen.getByTestId("event-wall-take-photo", hidden));
+  expect(await screen.findByText("Camera permission is required", hidden)).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Open settings", ...hidden })).toBeEnabled();
+  expect(picker.requestCameraPermissionsAsync).not.toHaveBeenCalled();
+  expect(picker.launchCameraAsync).not.toHaveBeenCalled();
+  picker.getCameraPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
+  await act(() => DeviceEventEmitter.emit("appStateDidChange", { app_state: "active" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Open settings", ...hidden })).toBeNull();
+    expect(screen.queryByText("Camera permission is required", hidden)).toBeNull();
+  });
+  await fireEvent.press(screen.getByTestId("event-wall-take-photo", hidden));
+  expect(picker.launchCameraAsync).toHaveBeenCalledOnce();
+  expect(screen.queryByLabelText("Selected photo", hidden)).toBeNull();
+});
+
 it("ignores canceled picking, rejects unavailable and oversized assets, then removes a photo", async () => {
   picker.launchImageLibraryAsync
     .mockResolvedValueOnce({ canceled: true, assets: null })
     .mockRejectedValueOnce(new Error("System photo access unavailable"))
+    .mockResolvedValueOnce({ canceled: false, assets: [{ uri: "file:///unavailable.webp" }] })
     .mockResolvedValueOnce({
       canceled: false,
-      assets: [
-        { uri: "file:///unavailable.webp" },
-        { uri: "file:///large.webp", base64: "A".repeat(2_700_000) },
-        { uri: "file:///selected.webp", base64: "UklGRg==" },
-        { uri: "file:///selected.webp", base64: "UklGRg==" },
-      ],
+      assets: [{ uri: "file:///large.webp", base64: "A".repeat(2_700_000) }],
+    })
+    .mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: "file:///selected.webp", base64: "UklGRg==" }],
     });
   await render(<Fixture mode="wall" />);
   await fireEvent.press(await screen.findByTestId("event-wall-new-post"));
@@ -827,6 +903,10 @@ it("ignores canceled picking, rejects unavailable and oversized assets, then rem
   expect(await screen.findByText("Could not select photos", hidden)).toBeOnTheScreen();
   await choosePhotos();
   expect(await screen.findByText("Choose a supported photo up to 2 MB", hidden)).toBeOnTheScreen();
+  await choosePhotos();
+  expect(await screen.findByText("Choose a supported photo up to 2 MB", hidden)).toBeOnTheScreen();
+  await choosePhotos();
+  await choosePhotos();
   expect(screen.getAllByLabelText("Selected photo", hidden)).toHaveLength(1);
   expect(publish()).toBeEnabled();
   await fireEvent.press(screen.getByRole("button", { name: "Remove photo", ...hidden }));
@@ -874,23 +954,24 @@ it("retries an image decode error and discards a late result when access is disa
   expect(screen.queryByLabelText("Event photo")).toBeNull();
 });
 
-it("offers one remaining gallery selection and respects the maximum even if the picker returns more", async () => {
+it("allows one crop per gallery selection and stops adding photos at the post limit", async () => {
   const asset = (index: number) => ({ uri: `file:///gallery-${index}.webp`, base64: "UklGRg==" });
-  picker.launchImageLibraryAsync
-    .mockResolvedValueOnce({
+  for (let index = 0; index < 8; index++) {
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({
       canceled: false,
-      assets: Array.from({ length: 7 }, (_, index) => asset(index)),
-    })
-    .mockResolvedValueOnce({ canceled: false, assets: [asset(7), asset(8)] });
+      assets: [asset(index), asset(8)],
+    });
+  }
   await render(<Fixture mode="wall" />);
   const hidden = { includeHiddenElements: true };
   await fireEvent.press(await screen.findByTestId("event-wall-new-post"));
   const choose = screen.getByTestId("event-wall-choose-photos", hidden);
-  await fireEvent.press(choose);
-  expect(screen.getAllByLabelText("Selected photo", hidden)).toHaveLength(7);
-  await fireEvent.press(choose);
+  for (let index = 0; index < 8; index++) {
+    await fireEvent.press(choose);
+    expect(screen.getAllByLabelText("Selected photo", hidden)).toHaveLength(index + 1);
+  }
   expect(picker.launchImageLibraryAsync).toHaveBeenLastCalledWith(
-    expect.objectContaining({ selectionLimit: 1, allowsMultipleSelection: false }),
+    expect.objectContaining({ allowsEditing: true, allowsMultipleSelection: false }),
   );
   expect(screen.getAllByLabelText("Selected photo", hidden)).toHaveLength(8);
   expect(choose).toBeDisabled();
@@ -905,11 +986,15 @@ it.each([
   "publish",
 ] as const)("stops composing when permission changes during %s", async (operation) => {
   const assets = [{ uri: "file:///first.webp", base64: "UklGRg==" }];
-  if (operation === "upload-two") assets.push({ uri: "file:///second.webp", base64: secondPhoto });
   const picked = { canceled: false, assets };
   const selection = deferred<typeof picked>();
   const upload = deferred<void>();
   picker.launchImageLibraryAsync.mockReturnValueOnce(selection.promise);
+  if (operation === "upload-two")
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: "file:///second.webp", base64: secondPhoto }],
+    });
   if (operation === "publish") state.pendingPublish = upload.promise;
   else state.pendingUpload = upload.promise;
   const view = await render(<Fixture mode="wall" />);
@@ -919,6 +1004,8 @@ it.each([
   const stillPicking = operation === "picker" || operation === "picker-error";
   if (!stillPicking) {
     await act(() => selection.resolve(picked));
+    if (operation === "upload-two")
+      await fireEvent.press(screen.getByTestId("event-wall-choose-photos", hidden));
     const publish = await screen.findByTestId("event-wall-publish", hidden);
     expect(publish).toBeEnabled();
     await fireEvent.press(publish);
@@ -927,8 +1014,12 @@ it.each([
         operation === "publish" ? 2 : 1,
       ),
     );
-    await fireEvent.press(screen.getByTestId("event-wall-composer-overlay", hidden));
-    expect(screen.getByTestId("event-wall-caption", hidden)).toBeOnTheScreen();
+    if (operation === "publish") {
+      expect(screen.queryByTestId("event-wall-caption", hidden)).toBeNull();
+    } else {
+      await fireEvent.press(screen.getByTestId("event-wall-composer-overlay", hidden));
+      expect(screen.getByTestId("event-wall-caption", hidden)).toBeOnTheScreen();
+    }
   }
   await view.rerender(<Fixture mode="wall" capabilities={{ ...access, canPost: false }} />);
   expect(screen.queryByTestId("event-wall-new-post")).toBeNull();

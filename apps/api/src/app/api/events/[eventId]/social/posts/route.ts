@@ -26,14 +26,16 @@ export function POST(request: Request, { params }: Context) {
     recordQuery(request, emptyRecordQuery);
     const eventId = communityId((await params).eventId);
     const input = await communityBody(request, createEventWallPostSchema);
-    const paths = await transactEventWall((social) =>
-      social.publicationPaths(eventId, actor, input.photoIds),
-    );
-    if (paths.length) {
-      try {
-        await retainWallPhotos(paths);
-      } catch {
-        throw new CommunityError(503, "EVENT_PHOTO_STORAGE_UNAVAILABLE");
+    if (input.photoIds.length) {
+      const paths = await transactEventWall((social) =>
+        social.publicationPaths(eventId, actor, input.photoIds),
+      );
+      if (paths.length) {
+        try {
+          await retainWallPhotos(paths);
+        } catch {
+          throw new CommunityError(503, "EVENT_PHOTO_STORAGE_UNAVAILABLE");
+        }
       }
     }
     const result = await transactEventWall((social) => social.publish(eventId, actor, input));

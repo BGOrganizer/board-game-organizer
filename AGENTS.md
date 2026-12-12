@@ -253,6 +253,8 @@ Report unavailable kernel limits separately from the application limits actually
 ## 6. Data and state ownership
 
 - TanStack Query owns all remote data; Zustand/local state owns UI and unsaved drafts only.
+- Every remote write must show an optimistic update. Project known data or show a scoped pending
+  intent immediately, then reconcile the authoritative receipt or roll back the failed write.
 - Scope private keys by API URL, stable user ID and resource parameters, never a rotating JWT.
   Resolve a fresh token with `getToken` immediately before each request; preserve cancellation,
   session-owner isolation and cache purge on logout/account changes.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   createEventWallCommentSchema,
   createEventWallPostSchema,
@@ -51,16 +52,31 @@ describe("event social inputs", () => {
     });
   });
 
-  it("requires unique photo IDs and supported reactions and variants", () => {
+  it("requires a caption or unique photo IDs and normalizes omitted fields", () => {
+    expect(z.toJSONSchema(createEventWallPostSchema, { io: "input" })).toMatchObject({
+      anyOf: [{ required: ["caption"] }, { required: ["photoIds"] }],
+    });
+    expect(createEventWallPostSchema.parse({ caption: " Our first game " })).toEqual({
+      caption: "Our first game",
+      photoIds: [],
+    });
+    expect(createEventWallPostSchema.parse({ photoIds: [id] })).toEqual({
+      caption: "",
+      photoIds: [id],
+    });
     expect(createEventWallPostSchema.parse({ caption: " ", photoIds: [id] })).toEqual({
       caption: "",
       photoIds: [id],
     });
+    expect(createEventWallPostSchema.safeParse({}).success).toBe(false);
     for (const photos of [[], [id, id], new Array(EVENT_WALL_POST_PHOTOS + 1).fill(id)]) {
       expect(createEventWallPostSchema.safeParse({ caption: "", photoIds: photos }).success).toBe(
         false,
       );
     }
+  });
+
+  it("requires supported reactions and variants", () => {
     for (const emoji of ["like", "love", "celebrate", "trophy", null]) {
       expect(setEventWallReactionSchema.parse({ emoji })).toEqual({ emoji });
     }

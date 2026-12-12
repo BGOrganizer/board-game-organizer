@@ -4,6 +4,7 @@ import {
   communityAccessDenied,
   useEventWallComments,
 } from "@board-game-organizer/shared";
+import { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { useLingui } from "@lingui/react";
 import { BottomSheet } from "heroui-native/bottom-sheet";
 import { Button } from "heroui-native/button";
@@ -13,11 +14,10 @@ import { Typography } from "heroui-native/text";
 import { TextField } from "heroui-native/text-field";
 import { MessageCircle, Send } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { Keyboard, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { Input } from "@/components/common/ui/Input";
-import { InputFlatList } from "@/components/common/ui/InputFlatList";
 import { useT } from "@/lib/i18n";
 import { EventSocialAuthor } from "./EventSocialAuthor";
 
@@ -52,19 +52,35 @@ export function EventWallComments({
     if (list.hasNextPage && (!list.isFetching || list.cachedMore)) void list.fetchNextPage();
   };
   return (
-    <BottomSheet isOpen onOpenChange={onClose}>
+    <BottomSheet
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) {
+          Keyboard.dismiss();
+          onClose();
+        }
+      }}
+    >
       <BottomSheet.Portal unstable_accessibilityContainerViewIsModal>
         <BottomSheet.Overlay />
         <BottomSheet.Content
           snapPoints={["80%"]}
           enableDynamicSizing={false}
-          keyboardBehavior="interactive"
+          keyboardBehavior="extend"
           keyboardBlurBehavior="restore"
           android_keyboardInputMode="adjustResize"
           topInset={insets.top}
-          contentContainerProps={{ style: { flex: 1 } }}
+          contentContainerProps={{ style: { flex: 1, minHeight: 0, padding: 0 } }}
         >
-          <View style={{ paddingHorizontal: 16, gap: 8, flex: 1, paddingBottom: insets.bottom }}>
+          <View
+            style={{
+              paddingHorizontal: 16,
+              gap: 8,
+              flex: 1,
+              minHeight: 0,
+              paddingBottom: insets.bottom,
+            }}
+          >
             <View
               style={{
                 flexDirection: "row",
@@ -75,13 +91,19 @@ export function EventWallComments({
               <BottomSheet.Title>{t("Comments")}</BottomSheet.Title>
               <BottomSheet.Close
                 accessibilityLabel={t("Close")}
+                testID="event-wall-close-comments"
                 style={{ minWidth: 44, minHeight: 44 }}
               />
             </View>
-            <InputFlatList
+            <BottomSheetFlatList
               testID="event-wall-comments-list"
               data={comments}
               keyExtractor={(row) => row.id}
+              style={{ flex: 1, minHeight: 0 }}
+              keyboardShouldPersistTaps="handled"
+              initialNumToRender={8}
+              maxToRenderPerBatch={6}
+              windowSize={7}
               contentContainerStyle={{ gap: 12, paddingVertical: 8 }}
               onEndReached={!list.isFetchNextPageError ? more : undefined}
               onEndReachedThreshold={0.5}
@@ -89,6 +111,8 @@ export function EventWallComments({
                 <View style={{ gap: 4 }}>
                   <EventSocialAuthor
                     author={item.author}
+                    mine={item.pending}
+                    stackRole
                     time={clock.format(new Date(item.createdAt))}
                   />
                   <Typography className="text-foreground">{item.text}</Typography>
@@ -135,7 +159,13 @@ export function EventWallComments({
                   </Typography>
                 ) : null}
                 <View
-                  style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", paddingBottom: 8 }}
+                  style={{
+                    flexDirection: "row",
+                    gap: 8,
+                    alignItems: "flex-end",
+                    flexShrink: 0,
+                    paddingBottom: 8,
+                  }}
                 >
                   <TextField style={{ flex: 1 }}>
                     <Input
@@ -143,6 +173,7 @@ export function EventWallComments({
                       maxLength={EVENT_WALL_TEXT_LIMIT}
                       value={draft}
                       onChangeText={setDraft}
+                      onBlur={Keyboard.dismiss}
                       testID="event-wall-comment-input"
                       accessibilityLabel={t("Write a comment")}
                       placeholder={t("Write a comment")}
@@ -156,12 +187,13 @@ export function EventWallComments({
                     isDisabled={!text || addComment.isPending}
                     accessibilityLabel={t("Send comment")}
                     testID="event-wall-send-comment"
-                    onPress={() =>
+                    onPress={() => {
+                      const submittedDraft = draft;
+                      setDraft("");
                       addComment.mutate(text, {
-                        onSuccess: () =>
-                          setDraft((current) => (current.trim() === text ? "" : current)),
-                      })
-                    }
+                        onError: () => setDraft((current) => current || submittedDraft),
+                      });
+                    }}
                   >
                     <Send size={18} color={accentForeground} accessible={false} />
                   </Button>
