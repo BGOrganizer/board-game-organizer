@@ -133,6 +133,25 @@ it("keeps single badges and online state, and needs no space without badges", ()
   expect((container.firstElementChild as HTMLElement).children).toHaveLength(3);
 });
 
+it("restores initials when an already loaded avatar is removed", async () => {
+  const complete = vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+  const width = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(32);
+  try {
+    const { container, rerender } = renderWithI18n(
+      <UserAvatar name="@Alex" avatarUrl="/alex.png" />,
+    );
+    await vi.waitFor(() =>
+      expect(container.querySelector("img")).toHaveAttribute("src", "/alex.png"),
+    );
+    rerender(<UserAvatar name="@Alex" />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("Al")).toBeVisible();
+  } finally {
+    complete.mockRestore();
+    width.mockRestore();
+  }
+});
+
 it("shows only known canonical relationships and explains every independent fact", async () => {
   const { rerender } = renderWithI18n(<UserRelationshipBadge user={{ id: "user" }} />);
   expect(screen.queryByRole("button")).toBeNull();

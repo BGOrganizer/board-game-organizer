@@ -37,8 +37,12 @@ export function UserAvatar({
         ...style,
       }}
     >
-      <Avatar size={size} className="z-0">
-        {avatarContent ?? <Avatar.Image src={avatarUrl ?? undefined} alt="" />}
+      <Avatar
+        key={avatarContent != null || avatarUrl ? "artwork" : "initials"}
+        size={size}
+        className="z-0"
+      >
+        {avatarContent ?? (avatarUrl ? <Avatar.Image src={avatarUrl} alt="" /> : null)}
         <Avatar.Fallback>{name.replace(/^@/, "").slice(0, 2) || "?"}</Avatar.Fallback>
       </Avatar>
       {online !== undefined ? (
