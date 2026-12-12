@@ -39,7 +39,7 @@ export function EventWallPostCard({
   return (
     <Card>
       <Card.Header className="flex-row items-start justify-between gap-2">
-        <EventSocialIdentity author={post.author} createdAt={post.createdAt} stackRole />
+        <EventSocialIdentity author={post.author} createdAt={post.createdAt} />
         {onDelete && !post.pending ? (
           <Button
             size="sm"

@@ -8,12 +8,10 @@ import { useT } from "@/lib/i18n";
 export function EventSocialAuthor({
   author,
   mine,
-  stackRole,
   time,
 }: {
   author: EventSocialDisplayAuthor;
   mine?: boolean;
-  stackRole?: boolean;
   time: string;
 }) {
   const t = useT();
@@ -25,7 +23,7 @@ export function EventSocialAuthor({
         ? t("Moderator")
         : author.role === "demonstrator"
           ? t("Demonstrator")
-          : author.role === "participant" && stackRole
+          : author.role === "participant"
             ? t("Participant")
             : undefined;
   const name = (
@@ -44,17 +42,10 @@ export function EventSocialAuthor({
           <Avatar.Fallback>{author.username[0]?.toUpperCase() ?? "?"}</Avatar.Fallback>
         </Avatar>
       )}
-      {stackRole ? (
-        <View style={{ alignItems: "flex-start", gap: 4 }}>
-          {name}
-          {badge}
-        </View>
-      ) : (
-        <>
-          {name}
-          {badge}
-        </>
-      )}
+      <View style={{ alignItems: "flex-start", gap: 4 }}>
+        {name}
+        {badge}
+      </View>
       <Typography className="text-xs text-muted">{time}</Typography>
     </View>
   );

@@ -91,7 +91,6 @@ export function EventWall({
               <EventSocialAuthor
                 author={post.author}
                 mine={post.pending}
-                stackRole
                 time={clock.format(new Date(post.createdAt))}
               />
             </View>

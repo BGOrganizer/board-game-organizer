@@ -52,11 +52,7 @@ export function EventWallComments({
           onEndReached={() => {}}
           renderItem={(comment) => (
             <div className="space-y-1">
-              <EventSocialIdentity
-                author={comment.author}
-                createdAt={comment.createdAt}
-                stackRole
-              />
+              <EventSocialIdentity author={comment.author} createdAt={comment.createdAt} />
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">{comment.text}</p>
             </div>
           )}

@@ -152,7 +152,7 @@ function McpPostComments({
       {list.isError && <p role="alert">{t`Could not load comments.`}</p>}
       {comments.map((row) => (
         <div key={row.id} className="space-y-1">
-          <EventSocialIdentity author={row.author} createdAt={row.createdAt} stackRole />
+          <EventSocialIdentity author={row.author} createdAt={row.createdAt} />
           <p className="whitespace-pre-wrap break-words">{row.text}</p>
         </div>
       ))}
@@ -270,7 +270,7 @@ function ScopedEventWall(props: McpEventSocialProps) {
           <div key={post.id} hidden={remove.isPending && remove.variables === post.id}>
             <Card>
               <Card.Header className="flex-row items-start justify-between gap-2">
-                <EventSocialIdentity author={post.author} createdAt={post.createdAt} stackRole />
+                <EventSocialIdentity author={post.author} createdAt={post.createdAt} />
                 {access.data.canPost && (
                   <Button
                     size="sm"

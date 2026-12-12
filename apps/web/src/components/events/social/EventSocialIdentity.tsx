@@ -8,13 +8,9 @@ import { UserAvatar } from "@/components/common/ui/UserAvatar";
 export function EventSocialIdentity({
   author,
   createdAt,
-  own,
-  stackRole = false,
 }: {
   author: EventSocialDisplayAuthor;
   createdAt: string;
-  own?: boolean;
-  stackRole?: boolean;
 }) {
   const { t, i18n } = useLingui();
   const username = formatUsername(author.username, t`Username unavailable`);
@@ -24,7 +20,7 @@ export function EventSocialIdentity({
       admin: t`Admin`,
       moderator: t`Moderator`,
       demonstrator: t`Demonstrator`,
-      participant: stackRole ? t`Participant` : null,
+      participant: t`Participant`,
     }[author.role];
   const badge = role ? (
     <Chip size="sm" color="accent" variant="soft">
@@ -33,9 +29,9 @@ export function EventSocialIdentity({
   ) : null;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      {!own ? <UserAvatar name={username} avatarUrl={author.avatarUrl} /> : null}
-      <div className={stackRole ? "flex flex-col items-start gap-1" : "flex items-center gap-2"}>
-        <strong className="break-all font-medium">{own ? t`You` : username}</strong>
+      <UserAvatar name={username} avatarUrl={author.avatarUrl} />
+      <div className="flex flex-col items-start gap-1">
+        <strong className="break-all font-medium">{username}</strong>
         {badge}
       </div>
       <time dateTime={createdAt} className="text-xs text-muted">

@@ -10,6 +10,7 @@ import { installBrowserIntersections } from "@/test-fixtures/browserIntersection
 import { eventId, plannedEvent } from "@/test-fixtures/eventRecords";
 import { renderWithI18n } from "@/test-utils";
 import { EventDetail } from "../EventDetail";
+import { EventSocialIdentity } from "../social/EventSocialIdentity";
 
 const options = vi.hoisted(() => ({
   apiUrl: "https://event-social.test",
@@ -182,6 +183,18 @@ function setup(
   );
   return { client, fetcher, marks, intersections, view };
 }
+
+it("keeps the role with the wall author's name and reconciles an unresolved author", () => {
+  const { rerender } = renderWithI18n(
+    <EventSocialIdentity author={{ id: "host", username: "" }} createdAt={at} />,
+  );
+  expect(screen.getByText("Username unavailable")).toBeVisible();
+  expect(screen.queryByText("Moderator")).toBeNull();
+  rerender(<EventSocialIdentity author={author} createdAt={at} />);
+  const name = screen.getByText("@friend");
+  expect(name.nextElementSibling).toHaveTextContent("Moderator");
+  expect(screen.queryByText("Username unavailable")).toBeNull();
+});
 
 it("opens from the event header, acknowledges visible chat and retains the selected event tab", async () => {
   const { client, fetcher, marks, intersections } = setup({

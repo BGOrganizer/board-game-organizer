@@ -94,7 +94,6 @@ export function EventWallComments({
             <EventSocialAuthor
               author={item.author}
               mine={item.pending}
-              stackRole
               time={clock.format(new Date(item.createdAt))}
             />
             <Typography className="text-foreground">{item.text}</Typography>
