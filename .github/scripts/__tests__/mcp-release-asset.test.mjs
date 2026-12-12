@@ -11,7 +11,7 @@ test("MCP release archives include the BGO icon, license and matching remote OAu
       "development",
       "1.9.0-dev.pr.33.sha-0123456789ab",
       "Board Game Organizer Dev",
-      "https://bgo-mcp-development.vercel.app/mcp",
+      "https://bgo-mcp-development-three.vercel.app/mcp",
     ],
   ]) {
     const asset = mcpReleaseAsset(environment, version);
