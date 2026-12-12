@@ -93,8 +93,9 @@ continue to enforce group roles, private data visibility, consent and validation
 The Production GitHub release includes a portable MCP plugin ZIP with the semantic-release
 version and Production endpoint. The Development prerelease for the PR selected by
 `BGO_MCP_GATEWAY_PR_NUMBER` includes a ZIP named for that PR and its verified preview commit.
-Both archives include the BGO logo and the public OAuth connection configuration. The server
-and interactive widget are delivered by the API deployment.
+The Development ZIP connects to `https://bgo-mcp-development-three.vercel.app/mcp`.
+Both archives include the BGO logo and the public OAuth connection configuration. The API deployment
+delivers the server and interactive widget.
 
 Use the Production ZIP to start a [ChatGPT and Codex directory submission](https://developers.openai.com/plugins/deploy/submission).
 Provide the published privacy policy and terms in the OpenAI submission portal. For the
@@ -137,6 +138,8 @@ jobs are opt-in and deploy when the gateway source or its deployment action chan
 `VERCEL_MCP_GATEWAY_PROJECT_ID` in the corresponding GitHub environment. Use the dedicated Vercel
 project `bgo-mcp-development` for Development and `bgo-mcp-production` for Production. Set
 `BGO_MCP_GATEWAY_PR_NUMBER` in Development to the PR selected for that gateway.
+The selected PR's API alias follows its verified Preview deployments. If the selection changes
+without changes to the gateway files, deploy the gateway for the newly selected PR.
 
 Keep `VERCEL_PROTECTION_BYPASS` as a sensitive server-side variable in the Development gateway's
 Vercel project. The Development build targets the verified PR API alias. The Production build
