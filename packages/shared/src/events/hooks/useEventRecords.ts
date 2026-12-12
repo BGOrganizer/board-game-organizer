@@ -305,15 +305,22 @@ export function useEventRecord(o: CommunityApiOptions, id: string) {
     placeholderData: () => cachedEventFromLists(client, o, id)?.record,
     refetchOnMount: ({ state }) => {
       const record = state.data;
-      if (!record) return true;
       const cached = cachedEventFromLists(client, o, id);
-      return cached &&
+      return record &&
+        cached &&
         isNewerEvent(cached, { record, updatedAt: state.dataUpdatedAt }) &&
-        (cached.record.version !== record.version || cached.record.readOnly !== record.readOnly)
+        (cached.record.version !== record.version ||
+          allowsEventSocial(cached.record) !== allowsEventSocial(record))
         ? "always"
         : true;
     },
   });
+}
+
+function allowsEventSocial(record: PlannedEventResponse | undefined) {
+  return Boolean(
+    record && !record.readOnly && !record.personalAccessOnly && !record.sharedResultsOnly,
+  );
 }
 
 export function useEventDetailSocialAccess(
@@ -331,15 +338,7 @@ export function useEventDetailSocialAccess(
     return preview && isNewerEvent(preview, current) ? preview : current;
   }, [client, apiUrl, userId, id, event, updatedAt]);
   const record = snapshot?.record;
-  const eligible =
-    enabled(o) &&
-    Boolean(record) &&
-    !event?.readOnly &&
-    !event?.personalAccessOnly &&
-    !event?.sharedResultsOnly &&
-    !record?.readOnly &&
-    !record?.personalAccessOnly &&
-    !record?.sharedResultsOnly;
+  const eligible = enabled(o) && allowsEventSocial(event) && allowsEventSocial(record);
   // TanStack gives placeholder data a zero timestamp. Use its list receipt to arbitrate cached access.
   const known = record?.socialAccess;
   const social = useEventSocialAccess(
@@ -347,7 +346,7 @@ export function useEventDetailSocialAccess(
     id,
     known && snapshot?.updatedAt,
   );
-  if (!eligible || !snapshot || communityAccessDenied(social.error)) return undefined;
+  if (!snapshot || !eligible || communityAccessDenied(social.error)) return undefined;
   const access =
     known && (!social.data || snapshot.updatedAt > social.dataUpdatedAt)
       ? { ...known, unreadChat: social.data?.unreadChat === true }

@@ -175,12 +175,12 @@ function setup(
     return new Response("{}", { status: 404 });
   });
   vi.stubGlobal("fetch", fetcher);
-  renderWithI18n(
+  const view = renderWithI18n(
     <QueryClientProvider client={client}>
       <EventDetail eventId={eventId} />
     </QueryClientProvider>,
   );
-  return { client, fetcher, marks, intersections };
+  return { client, fetcher, marks, intersections, view };
 }
 
 it("opens from the event header, acknowledges visible chat and retains the selected event tab", async () => {
@@ -393,6 +393,64 @@ it("shows the local photo in the pending post during upload and restores the edi
 function serviceUnavailable() {
   return Response.json({ error: "API_UNAVAILABLE" }, { status: 503 });
 }
+
+it.each([true, false])(
+  "keeps photo-only publication safe when leaving the Wall before the response (saved: %s)",
+  async (saved) => {
+    const publication = Promise.withResolvers<Response>();
+    const published = {
+      id: olderId,
+      caption: "",
+      author,
+      createdAt: at,
+      photos: [{ id: photoId, width: 400, height: 300 }],
+      commentCount: 0,
+      reactions: { like: 0, love: 0, celebrate: 0, trophy: 0 },
+      viewerReaction: null,
+    } satisfies EventWallPost;
+    const { client, fetcher, view } = setup(
+      {
+        canChat: true,
+        canReadWall: true,
+        canPost: true,
+        unreadChat: false,
+        photoUploadsAvailable: true,
+      },
+      "CONFIRMED",
+      (path, method) => {
+        if (path === "/posts" && method === "POST") return publication.promise;
+        if (path === "/posts" && method === "GET")
+          return Response.json({ items: [], nextCursor: null });
+      },
+    );
+    Object.defineProperty(URL, "createObjectURL", { value: undefined });
+    fireEvent.click(await screen.findByRole("tab", { name: "Wall" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New post" }));
+    const camera = screen.getByLabelText("Camera");
+    fireEvent.change(camera, {
+      target: { files: [new File(["image"], "camera.webp", { type: "image/webp" })] },
+    });
+    expect(await screen.findByText("camera.webp")).toBeVisible();
+    const form = camera.closest("form") as HTMLFormElement;
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    const pending = await screen.findByRole("img", { name: "Selected photo" });
+    expect(pending.querySelector("img")).toBeNull();
+    const requests = () => fetcher.mock.calls.filter(([, init]) => init?.method === "POST");
+    await waitFor(() => expect(requests()).toHaveLength(2));
+    view.unmount();
+    await act(() => publication.resolve(saved ? Response.json(published) : serviceUnavailable()));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(requests().map(([url]) => new URL(url).pathname)).toEqual([
+      `${socialPath}/photos`,
+      `${socialPath}/posts`,
+    ]);
+    expect(screen.queryByLabelText("Caption")).toBeNull();
+    client.clear();
+  },
+);
 
 it("recovers the chat history and retries a message without discarding its draft", async () => {
   let loadInitial = false;

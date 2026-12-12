@@ -319,6 +319,94 @@ it("keeps upload and deletion optimistic from dispatch and rolls back only the f
   await waitFor(() => expect(model.result.current.posts).toEqual([original]));
 });
 
+it("withdraws the optimistic post without sending photo bytes after access changes during preparation", async () => {
+  const preparation = deferred<void>();
+  const started = vi.fn();
+  const fetcher = vi.fn(async (_url: string, _init?: RequestInit) =>
+    Response.json({ items: [], nextCursor: null }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  const model = renderHook(() => useEventWall(options, eventId, true), { wrapper: wrapper() });
+  await waitFor(() => expect(model.result.current.list.isSuccess).toBe(true));
+
+  let active = true;
+  const failure = deferred<unknown>();
+  act(() => {
+    void model.result.current.publish
+      .mutateAsync({
+        caption: "Prepare a photo",
+        isActive: () => active,
+        draftPhotos: [
+          {
+            key: "picture",
+            uri: "blob:preview",
+            upload: async (send) => {
+              started();
+              await preparation.promise;
+              return send("AQID");
+            },
+          },
+        ],
+      })
+      .catch(failure.resolve);
+  });
+  await waitFor(() => {
+    expect(started).toHaveBeenCalledOnce();
+    expect(model.result.current.posts[0]).toMatchObject({ pending: true });
+  });
+  active = false;
+  await act(async () => {
+    preparation.resolve();
+    expect(await failure.promise).toMatchObject({ name: "AbortError" });
+  });
+  await waitFor(() => expect(model.result.current.posts).toEqual([]));
+  expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+});
+
+it("replaces a pending wall row with its receipt before the refreshed wall list returns", async () => {
+  const refresh = deferred<Response>();
+  const saved: EventWallPost = {
+    id: ids[1],
+    caption: "Saved without waiting for the list",
+    createdAt: message(1, "").createdAt,
+    author: { id: options.userId, username: "player", role: "admin" },
+    photos: [],
+    commentCount: 0,
+    reactions: { like: 0, love: 0, celebrate: 0, trophy: 0 },
+    viewerReaction: null,
+  };
+  let published = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        published = true;
+        return Response.json(saved, { status: 201 });
+      }
+      return published ? refresh.promise : Response.json({ items: [], nextCursor: null });
+    }),
+  );
+  const model = renderHook(() => useEventWall(options, eventId, true), { wrapper: wrapper() });
+  await waitFor(() => expect(model.result.current.list.isSuccess).toBe(true));
+  let pending!: Promise<EventWallPost>;
+  act(() => {
+    pending = model.result.current.publish.mutateAsync({
+      caption: saved.caption,
+      draftPhotos: [],
+    });
+  });
+  await waitFor(() => {
+    expect(model.result.current.list.isFetching).toBe(true);
+    expect(model.result.current.publish.isPending).toBe(true);
+    expect(model.result.current.posts).toEqual([saved]);
+  });
+  await act(async () => {
+    refresh.resolve(Response.json({ items: [saved], nextCursor: null }));
+    await pending;
+  });
+  expect(model.result.current.posts).toEqual([saved]);
+});
+
 it("uses fresh authentication for private photos and fails before sending an anonymous request", async () => {
   await expect(eventWallPhotoRequest(options, eventId, "photo-id")).resolves.toEqual({
     url: `https://api.test/api/events/${eventId}/social/photos/photo-id?size=thumbnail`,
