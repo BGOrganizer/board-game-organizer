@@ -34,8 +34,12 @@ export function EventWallPhoto({
     const controller = new AbortController();
     const reader = new FileReader();
     reader.onload = () => {
-      if (!controller.signal.aborted && typeof reader.result === "string")
-        setPhoto({ key, uri: reader.result });
+      if (controller.signal.aborted) return;
+      const uri =
+        typeof reader.result === "string" && reader.result.startsWith("data:image/")
+          ? reader.result
+          : undefined;
+      setPhoto({ key, uri });
     };
     reader.onerror = () => {
       if (!controller.signal.aborted) setPhoto({ key });
@@ -66,7 +70,7 @@ export function EventWallPhoto({
     };
   }, [apiUrl, enabled, eventId, getToken, key, photoId, protectionBypass, size, userId]);
 
-  if (photo?.key !== key) return <Skeleton style={style} />;
+  if (!userId || enabled === false || photo?.key !== key) return <Skeleton style={style} />;
   if (photo.uri) {
     const image = (
       <Image

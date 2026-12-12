@@ -55,7 +55,7 @@ export function EventChat({ options, eventId }: { options: CommunityApiOptions; 
   const last = chat.messages.at(-1)?.id;
   const onViewable = useRef(
     ({ viewableItems }: { viewableItems: ViewToken<EventChatMessage>[] }) => {
-      setVisible(viewableItems.flatMap((item) => (item.isViewable ? [item.item.id] : [])));
+      setVisible(viewableItems.map((item) => item.item.id));
     },
   ).current;
   const canView = canChat && !communityAccessDenied(chat.error);

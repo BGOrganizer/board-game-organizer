@@ -9,6 +9,7 @@ import type {
 } from "@board-game-organizer/schemas";
 import {
   eventRecordKeys,
+  eventSocialAccessQueryKey,
   notificationChangesQuery,
   recordTablesQuery,
 } from "@board-game-organizer/shared";
@@ -87,6 +88,7 @@ let participants: EventParticipantResponse[];
 let changes: NotificationChangeRow[];
 let tabCounts: { details: number; participants: number; tables: number; members: number };
 let eventCode: number;
+let socialCode: number;
 let tablesCode: number;
 let nextTablesCode: number;
 let tablesCursor: string | null;
@@ -159,7 +161,7 @@ beforeEach(async () => {
   };
   changes = [];
   tabCounts = { details: 0, participants: 0, tables: 0, members: 0 };
-  eventCode = tablesCode = nextTablesCode = 200;
+  eventCode = socialCode = tablesCode = nextTablesCode = 200;
   tablesCursor = null;
   nextTables = [];
   pendingEvent = pendingTables = undefined;
@@ -246,7 +248,8 @@ beforeEach(async () => {
           groupId: event.groupId,
           status: event.status,
         });
-      if (path === `/api/events/${event.id}/social`) return json(social);
+      if (path === `/api/events/${event.id}/social`)
+        return json(socialCode === 200 ? social : { error: "Access denied" }, socialCode);
       if (path === `/api/events/${event.id}/social/posts`)
         return json({ items: [], nextCursor: null });
       if (path === "/api/notifications/changes")
@@ -942,9 +945,12 @@ it.each([
   },
 );
 
-it("selects a newly requested canonical Event tab after local navigation without reading it", async () => {
+it("retaps Tables and follows newly requested canonical Event tabs without acknowledging them", async () => {
   const view = await render(<Fixture tab="tables" />);
   await ready();
+  const table = await screen.findByText("Table #1");
+  await select("Tables");
+  expect(screen.getByText("Table #1")).toBe(table);
   await select("Details");
   await view.rerender(<Fixture tab="details" />);
   await ready();
@@ -954,14 +960,16 @@ it("selects a newly requested canonical Event tab after local navigation without
   expect(writes).toHaveLength(0);
 });
 
-it("opens the planning chat without changing the Event tab and gives eligible confirmed Events a wall", async () => {
+it("keeps chat accessible across event phases and shows the wall only with current access", async () => {
   social = { ...social, canChat: true, unreadChat: true };
   await render(<Fixture />);
   await ready();
   await select("Participants");
   const chat = await screen.findByTestId("event-chat-button");
   expect(chat).toHaveAccessibleName("Event chat, unread messages");
+  expect(within(chat).getByLabelText("Unread updates")).toBeVisible();
   expect(screen.queryByTestId("top-tab-wall")).toBeNull();
+  expect(reads.some((url) => url.pathname.endsWith("/social/posts"))).toBe(false);
   await userEvent.setup().press(chat);
   expect(boundary.push).toHaveBeenLastCalledWith({
     pathname: "/event/chat",
@@ -970,12 +978,38 @@ it("opens the planning chat without changing the Event tab and gives eligible co
   expect(screen.getByTestId("top-tab-participants")).toBeSelected();
 
   confirmed();
-  social = { ...social, canReadWall: true, canPost: true, photoUploadsAvailable: true };
+  social = {
+    ...social,
+    canReadWall: true,
+    canPost: true,
+    unreadChat: false,
+    photoUploadsAvailable: true,
+  };
   await snapshot(event);
-  await act(() =>
-    client.invalidateQueries({ predicate: (query) => query.queryKey.includes("access") }),
-  );
+  const accessKey = eventSocialAccessQueryKey(options(), event.id);
+  await act(() => client.invalidateQueries({ queryKey: accessKey }));
   await userEvent.setup().press(await screen.findByTestId("top-tab-wall"));
   expect(await screen.findByTestId("event-wall-posts")).toBeVisible();
   expect(await screen.findByText("No posts yet")).toBeVisible();
+  const readChat = screen.getByTestId("event-chat-button");
+  expect(readChat).toHaveAccessibleName("Event chat");
+  expect(within(readChat).queryByLabelText("Unread updates")).toBeNull();
+
+  await snapshot({
+    ...event,
+    status: "TERMINATED",
+    version: event.version + 1,
+    canReplan: false,
+    canFinalize: false,
+  });
+  expect(screen.getByTestId("top-tab-wall")).toBeSelected();
+  expect(screen.getByText("No posts yet")).toBeVisible();
+  expect(screen.getByTestId("event-chat-button")).toHaveAccessibleName("Event chat");
+
+  socialCode = 403;
+  await act(() => client.invalidateQueries({ queryKey: accessKey }));
+  expect(screen.queryByTestId("top-tab-wall")).toBeNull();
+  expect(screen.queryByTestId("event-chat-button")).toBeNull();
+  expect(screen.getByRole("tab", { name: tabName("Details") })).toBeSelected();
+  expect(writes).toEqual([]);
 });

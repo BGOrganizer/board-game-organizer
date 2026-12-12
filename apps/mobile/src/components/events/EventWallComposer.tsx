@@ -119,12 +119,12 @@ export function EventWallComposer({
   return (
     <BottomSheet
       isOpen
-      onOpenChange={(open) => {
-        if (!open && !busy.current) onClose();
+      onOpenChange={() => {
+        if (!busy.current) onClose();
       }}
     >
       <BottomSheet.Portal unstable_accessibilityContainerViewIsModal>
-        <BottomSheet.Overlay isCloseOnPress={!pending} />
+        <BottomSheet.Overlay testID="event-wall-composer-overlay" isCloseOnPress={!pending} />
         <BottomSheet.Content
           enablePanDownToClose={!pending}
           keyboardBehavior="extend"

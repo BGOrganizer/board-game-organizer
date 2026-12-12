@@ -262,12 +262,7 @@ export function EventWall({
         />
       ) : null}
       {active && !denied && photo ? (
-        <Dialog
-          isOpen
-          onOpenChange={(open) => {
-            if (!open) setPhoto(undefined);
-          }}
-        >
+        <Dialog isOpen onOpenChange={() => setPhoto(undefined)}>
           <Dialog.Portal unstable_accessibilityContainerViewIsModal>
             <Dialog.Overlay />
             <Dialog.Content>

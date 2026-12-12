@@ -52,12 +52,7 @@ export function EventWallComments({
     if (list.hasNextPage && (!list.isFetching || list.cachedMore)) void list.fetchNextPage();
   };
   return (
-    <BottomSheet
-      isOpen
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
+    <BottomSheet isOpen onOpenChange={onClose}>
       <BottomSheet.Portal unstable_accessibilityContainerViewIsModal>
         <BottomSheet.Overlay />
         <BottomSheet.Content
@@ -84,6 +79,7 @@ export function EventWallComments({
               />
             </View>
             <InputFlatList
+              testID="event-wall-comments-list"
               data={comments}
               keyExtractor={(row) => row.id}
               contentContainerStyle={{ gap: 12, paddingVertical: 8 }}
