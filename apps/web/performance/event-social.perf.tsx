@@ -236,7 +236,7 @@ test(chatScenario, async () => {
         fireEvent.click(chat.getByRole("button", { name: "Send message" }));
       });
       await waitFor(() => expect(chat.getByText("I will bring the games")).toBeVisible());
-      expect(chat.getByText("You")).toBeVisible();
+      expect(await chat.findByText("@owner")).toBeVisible();
       expect(draft).toHaveValue("");
       expect(calls).toEqual([
         { method: "PATCH", path: "/chat/read", body: { throughId: message.id } },

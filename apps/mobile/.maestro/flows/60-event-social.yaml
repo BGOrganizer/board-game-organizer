@@ -28,6 +28,8 @@ tags: [manual, events]
 - tapOn:
     id: event-chat-send
 - assertVisible: ${SOCIAL_MESSAGE}
+- assertNotVisible:
+    text: "^(Administrator|Amministratore|Moderator|Moderatore|Demonstrator|Dimostratore|Participant|Partecipante)$"
 - hideKeyboard
 - assertVisible:
     id: event-chat-input
@@ -145,6 +147,14 @@ tags: [manual, events]
                   - tapOn:
                       id: event-wall-choose-photos
                   - tapOn: ${SOCIAL_WALL_GALLERY_IMAGE}
+                  # Some system pickers confirm the selection before opening the cropper.
+                  - runFlow:
+                      when:
+                        visible:
+                          text: "^(Fine|Done)$"
+                      commands:
+                        - tapOn:
+                            text: "^(Fine|Done)$"
                   - tapOn:
                       id: ".*:id/crop_image_menu_crop"
                   - assertVisible: ${SOCIAL_WALL_POST}

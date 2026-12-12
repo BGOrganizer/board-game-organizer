@@ -442,6 +442,8 @@ it("loads older chat pages, keeps a failed draft, and reconciles the successful 
   state.historyStatus = 503;
   await render(<Fixture mode="chat" />);
   expect(await screen.findByText(latest.text)).toBeOnTheScreen();
+  expect(screen.getByText("@host")).toBeOnTheScreen();
+  expect(screen.queryByText("Moderator")).toBeNull();
   await fireEvent.press(screen.getByTestId("event-chat-older"));
   const retryHistory = await screen.findByRole("button", { name: "Try again" }, { timeout: 4000 });
   expect(screen.getByText(latest.text)).toBeOnTheScreen();
@@ -457,6 +459,8 @@ it("loads older chat pages, keeps a failed draft, and reconciles the successful 
   state.sendStatus = 200;
   await fireEvent.press(screen.getByTestId("event-chat-send"));
   expect(await screen.findByText("See you tonight")).toBeOnTheScreen();
+  expect(await screen.findByText("@owner")).toBeOnTheScreen();
+  expect(screen.queryByText("Participant")).toBeNull();
   expect(requests.filter(({ method }) => method === "POST").map(({ body }) => body.text)).toEqual([
     "See you tonight",
     "See you tonight",
@@ -540,7 +544,8 @@ it("reads only the latest chat message when visible in the focused foreground ro
   navigation.focused = true;
   await view.rerender(<Fixture mode="chat" />);
   expect(await screen.findByText(latest.text)).toBeOnTheScreen();
-  expect(screen.getByText("Administrator")).toBeOnTheScreen();
+  expect(screen.getByText("@Organizer")).toBeOnTheScreen();
+  expect(screen.queryByText("Administrator")).toBeNull();
   const list = screen.getByTestId("event-chat-messages");
   const readRequests = () =>
     requests.filter(({ url, method }) => url.endsWith("/chat/read") && method === "PATCH");

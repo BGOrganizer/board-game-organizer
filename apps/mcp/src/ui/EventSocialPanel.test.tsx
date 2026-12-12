@@ -83,6 +83,8 @@ it("reads authorized event chat and sends a message through its write operation"
     send_event_chat_message: {},
   });
   expect(await screen.findByText("Welcome")).toBeVisible();
+  expect(screen.getByText("@owner")).toBeVisible();
+  expect(screen.queryByText("Admin")).toBeNull();
   fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), {
     target: { value: "Hello" },
   });

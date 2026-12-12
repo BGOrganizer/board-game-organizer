@@ -166,6 +166,8 @@ test("opens planning chat and enables reactions and comments after event confirm
   await page.getByRole("button", { name: "Event chat, unread messages" }).click();
   const chat = page.getByRole("dialog", { name: "Event chat" });
   await expect(chat.getByText("See you at the event!")).toBeVisible();
+  await expect(chat.getByText("@host", { exact: true })).toBeVisible();
+  await expect(chat.getByText("Moderator", { exact: true })).toHaveCount(0);
   await chat.getByRole("textbox", { name: "Write a message" }).fill("I can come at 7.");
   await chat.getByRole("button", { name: "Send message" }).click();
   await expect(chat.getByText("I can come at 7.")).toBeVisible();

@@ -879,6 +879,9 @@ and toggle one reaction per post. Comments from the same user on the same post a
 least two seconds. The send action becomes available again without closing the editor or waiting
 for the comments list to refresh. Managers can remove posts. Photo requests verify current
 membership and post visibility.
+Chat bubbles show the sender’s avatar and username, with the time below the message. Outgoing
+messages align right and incoming messages align left. Posts and comments show roles under the
+author name.
 The chat read marker advances only through a visible message and owns its unread dot independently
 of Event notices. On Android and iOS, the message field and send button sit above the open keyboard
 and return to the bottom of the chat when it closes. The mobile post and comment sheets are

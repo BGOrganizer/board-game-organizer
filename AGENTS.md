@@ -278,8 +278,9 @@ Report unavailable kernel limits separately from the application limits actually
   Web, Mobile and MCP writes use the same notification-producing domain operations.
   Authorize artwork at read time and preserve text delivery when image rendering is unavailable.
 - Event chat and wall access must use the current authorized Event audience. Keep chat history
-  paginated and account-scoped, and poll only when the conversation is active. Keep the mobile
-  chat composer above the keyboard using the measured native overlap and navigation header offset.
+  paginated and account-scoped, and poll only when the conversation is active. Show avatar and username
+  in chat bubbles across clients, and roles under names on the wall. Keep the mobile chat composer
+  above the keyboard using the measured native overlap and navigation header offset.
   Size wall sheets to the visible viewport and apply the bottom safe area inside the sheet.
   Preserve the open draft across the native photo picker and keep multiline post text above the keyboard.
   Keep the comment list scrollable above its composer and the cooldown independent of list refreshes.

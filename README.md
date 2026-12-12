@@ -24,8 +24,9 @@ the Web app and Android releases.
 - Invite friends or share a single-use Table link for a private Group Event. Managers of standalone
   and private Group Events can seat guests and enter their votes when needed.
 - Record whole-event results, see rating changes, and browse global or group OpenSkill rankings by game.
-- Chat with participants while planning an event and after confirmation. In confirmed and finished
-  events, managers can publish text and photos, and participants can add comments and reactions.
+- Chat with participants while planning an event and after confirmation. Message bubbles show the sender’s
+  avatar and username. In confirmed and finished events, managers can publish text and photos,
+  and participants can add comments and reactions.
   The wall shows changes immediately, including local photo previews during upload. On mobile,
   post controls stay above the keyboard and comments scroll separately from the reply field.
   The post field grows as you type. Cropping a camera or library photo returns to the same draft. Comments by the same player on a post must

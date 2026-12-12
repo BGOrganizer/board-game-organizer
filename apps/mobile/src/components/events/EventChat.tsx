@@ -2,11 +2,13 @@ import { EVENT_CHAT_TEXT_LIMIT } from "@board-game-organizer/schemas";
 import {
   type CommunityApiOptions,
   communityAccessDenied,
+  formatUsername,
   useEventChat,
   useEventSocialAccess,
 } from "@board-game-organizer/shared";
 import { useLingui } from "@lingui/react";
 import { useIsFocused } from "expo-router/react-navigation";
+import { Avatar } from "heroui-native/avatar";
 import { Button } from "heroui-native/button";
 import { useThemeColor } from "heroui-native/hooks";
 import { Skeleton } from "heroui-native/skeleton";
@@ -20,7 +22,6 @@ import { EmptyList } from "@/components/common/ui/EmptyList";
 import { Input } from "@/components/common/ui/Input";
 import { useT } from "@/lib/i18n";
 import { useOptionalHeaderHeight } from "@/lib/useOptionalHeaderHeight";
-import { EventSocialAuthor } from "./EventSocialAuthor";
 
 function subscribeToAppState(onChange: () => void) {
   const subscription = AppState.addEventListener("change", onChange);
@@ -136,19 +137,46 @@ export function EventChat({ options, eventId }: { options: CommunityApiOptions; 
         contentContainerStyle={{ padding: 16, gap: 12 }}
         renderItem={({ item }) => {
           const mine = item.author.id === options.userId;
+          const name = formatUsername(
+            item.author.username,
+            mine ? t("You") : t("Username unavailable"),
+          );
           return (
-            <View style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "90%", gap: 4 }}>
-              <EventSocialAuthor
-                author={item.author}
-                mine={mine}
-                time={clock.format(new Date(item.createdAt))}
-              />
+            <View
+              style={{
+                alignSelf: mine ? "flex-end" : "flex-start",
+                flexDirection: mine ? "row-reverse" : "row",
+                alignItems: "flex-start",
+                maxWidth: "90%",
+                gap: 6,
+              }}
+            >
+              <Avatar alt={name} size="sm">
+                {item.author.avatarUrl ? (
+                  <Avatar.Image source={{ uri: item.author.avatarUrl }} />
+                ) : null}
+                <Avatar.Fallback>{name.replace(/^@/, "").charAt(0)}</Avatar.Fallback>
+              </Avatar>
               <View
+                accessibilityState={{ busy: item.pending === true }}
                 className={mine ? "bg-accent-soft" : "bg-surface"}
-                style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14 }}
+                style={{
+                  flexShrink: 1,
+                  gap: 2,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 14,
+                  ...(mine ? { borderTopRightRadius: 3 } : { borderTopLeftRadius: 3 }),
+                }}
               >
-                <Typography className={mine ? "text-accent-soft-foreground" : "text-foreground"}>
+                <Typography className="text-sm font-semibold text-foreground">{name}</Typography>
+                <Typography
+                  className={mine ? "text-accent-soft-foreground" : "text-surface-foreground"}
+                >
                   {item.text}
+                </Typography>
+                <Typography className="text-xs text-muted" style={{ alignSelf: "flex-end" }}>
+                  {clock.format(new Date(item.createdAt))}
                 </Typography>
               </View>
             </View>
