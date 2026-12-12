@@ -1008,8 +1008,10 @@ it("keeps chat accessible across event phases and shows the wall only with curre
 
   socialCode = 403;
   await act(() => client.invalidateQueries({ queryKey: accessKey }));
-  expect(screen.queryByTestId("top-tab-wall")).toBeNull();
-  expect(screen.queryByTestId("event-chat-button")).toBeNull();
-  expect(screen.getByRole("tab", { name: tabName("Details") })).toBeSelected();
+  await waitFor(() => {
+    expect(screen.queryByTestId("top-tab-wall")).toBeNull();
+    expect(screen.queryByTestId("event-chat-button")).toBeNull();
+    expect(screen.getByRole("tab", { name: tabName("Details") })).toBeSelected();
+  });
   expect(writes).toEqual([]);
 });
