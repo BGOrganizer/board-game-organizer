@@ -137,6 +137,20 @@ tags: [manual, events]
                 id: event-wall-caption
             - assertVisible:
                 id: event-wall-cancel-post
+            # Supply the accessible name of a seeded disposable image in the Android photo picker.
+            - runFlow:
+                when:
+                  true: ${typeof SOCIAL_WALL_GALLERY_IMAGE === 'string' && SOCIAL_WALL_GALLERY_IMAGE.length > 0}
+                commands:
+                  - tapOn:
+                      id: event-wall-choose-photos
+                  - tapOn: ${SOCIAL_WALL_GALLERY_IMAGE}
+                  - tapOn:
+                      id: ".*:id/crop_image_menu_crop"
+                  - assertVisible: ${SOCIAL_WALL_POST}
+                  - assertVisible:
+                      id: event-wall-publish
+                      enabled: true
             - tapOn:
                 id: event-wall-publish
             - assertVisible: ${SOCIAL_WALL_POST}

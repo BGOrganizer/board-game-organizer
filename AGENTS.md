@@ -281,6 +281,7 @@ Report unavailable kernel limits separately from the application limits actually
   paginated and account-scoped, and poll only when the conversation is active. Keep the mobile
   chat composer above the keyboard using the measured native overlap and navigation header offset.
   Size wall sheets to the visible viewport and apply the bottom safe area inside the sheet.
+  Preserve the open draft across the native photo picker and keep multiline post text above the keyboard.
   Keep the comment list scrollable above its composer and the cooldown independent of list refreshes.
   Verify photo access per request and keep the original file and storage credentials outside
   client caches.

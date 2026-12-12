@@ -883,10 +883,12 @@ The chat read marker advances only through a visible message and owns its unread
 of Event notices. On Android and iOS, the message field and send button sit above the open keyboard
 and return to the bottom of the chat when it closes. The mobile post and comment sheets are
 anchored to the bottom of the visible screen. The post's text and actions stay accessible while
-its attachments scroll, and the comment list scrolls above the fixed reply field. Pending messages,
-posts, comments and reactions appear immediately. A pending post shows local photo previews during
-upload. Confirming a deletion hides the post immediately. Server responses reconcile each change,
-and a failure rolls back only that change.
+its text field grows with the draft and scrolls internally for long posts. Cropping or cancelling a
+photo from either source returns to the same draft. Attachments scroll independently. In the comment sheet, the list scrolls above the fixed
+reply field. Pending messages, posts, comments and reactions appear immediately. A pending post shows local photo previews during
+upload. Reaction selection and counts follow each tap, including a change while the previous
+reaction is still being saved. Confirming a deletion hides the post immediately. Server responses
+reconcile each change, and a failure rolls back only that change.
 
 ## Notification attention
 

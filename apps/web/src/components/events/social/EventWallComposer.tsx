@@ -245,6 +245,7 @@ export function EventWallComposer({
             <TextArea
               aria-label={t`Caption`}
               rows={2}
+              className="field-sizing-content max-h-36 overflow-y-auto"
               placeholder={t`Write a caption`}
               maxLength={EVENT_WALL_TEXT_LIMIT}
             />

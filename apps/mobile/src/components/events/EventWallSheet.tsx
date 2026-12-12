@@ -8,12 +8,10 @@ const snapPoints = ["80%"];
 export function EventWallSheet({
   children,
   onClose,
-  canClose = true,
   overlayTestID,
 }: {
   children: ReactNode;
   onClose: () => void;
-  canClose?: boolean;
   overlayTestID?: string;
 }) {
   const insets = useSafeAreaInsets();
@@ -21,7 +19,7 @@ export function EventWallSheet({
   return (
     <BottomSheet isOpen onOpenChange={onClose}>
       <BottomSheet.Portal disableFullWindowOverlay unstable_accessibilityContainerViewIsModal>
-        <BottomSheet.Overlay testID={overlayTestID} isCloseOnPress={canClose} />
+        <BottomSheet.Overlay testID={overlayTestID} isCloseOnPress />
         {/* Size the sheet's host to the unobstructed viewport. Its inputs use HeroUI directly
             so Gorhom doesn't apply a second keyboard displacement. */}
         <KeyboardAvoidingView
@@ -34,7 +32,7 @@ export function EventWallSheet({
             <BottomSheet.Content
               snapPoints={snapPoints}
               enableDynamicSizing={false}
-              enablePanDownToClose={canClose}
+              enablePanDownToClose
               enableOverDrag={false}
               overDragResistanceFactor={0}
               topInset={insets.top}

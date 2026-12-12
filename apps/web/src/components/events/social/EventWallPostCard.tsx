@@ -35,7 +35,6 @@ export function EventWallPostCard({
     { id: "celebrate", icon: "🎉", label: t`Celebrate` },
     { id: "trophy", icon: "🏆", label: t`Trophy` },
   ] satisfies { id: EventWallReaction; icon: string; label: string }[];
-  const reactionBusy = reactToPost.isPending && reactToPost.variables?.postId === post.id;
 
   return (
     <Card>
@@ -104,7 +103,7 @@ export function EventWallPostCard({
                 size="sm"
                 aria-label={label}
                 isSelected={post.viewerReaction === id}
-                isDisabled={reactionBusy || post.pending}
+                isDisabled={post.pending}
                 onChange={(selected) =>
                   reactToPost.mutate({ postId: post.id, emoji: selected ? id : null })
                 }

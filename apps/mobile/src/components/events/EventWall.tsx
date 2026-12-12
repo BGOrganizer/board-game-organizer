@@ -16,6 +16,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { Image, View } from "react-native";
 import { ConfirmDialog } from "@/components/common/ui/ConfirmDialog";
 import { EmptyList } from "@/components/common/ui/EmptyList";
+import { FormInteractionScope } from "@/components/common/ui/FormInteractionScope";
 import { InputFlatList } from "@/components/common/ui/InputFlatList";
 import { useT } from "@/lib/i18n";
 import { useFloatingActionLayout } from "@/lib/useFloatingActionLayout";
@@ -150,12 +151,12 @@ export function EventWall({
               return (
                 <Button
                   key={key}
-                  variant={selected ? "secondary" : "ghost"}
+                  variant={selected ? "primary" : "ghost"}
                   size="sm"
                   style={{ minWidth: 44, minHeight: 44 }}
                   accessibilityState={{ selected }}
                   accessibilityLabel={`${t(label)} (${count})`}
-                  isDisabled={post.pending || wall.reactToPost.isPending}
+                  isDisabled={post.pending}
                   testID={`event-wall-reaction-${key}`}
                   onPress={() =>
                     wall.reactToPost.mutate({ postId: post.id, emoji: selected ? null : key })
@@ -274,11 +275,13 @@ export function EventWall({
         }
       />
       {canWrite && compose ? (
-        <EventWallComposer
-          wall={wall}
-          photoUploadsAvailable={access.photoUploadsAvailable}
-          onClose={() => setCompose(false)}
-        />
+        <FormInteractionScope>
+          <EventWallComposer
+            wall={wall}
+            photoUploadsAvailable={access.photoUploadsAvailable}
+            onClose={() => setCompose(false)}
+          />
+        </FormInteractionScope>
       ) : null}
       {active && !denied && comments ? (
         <EventWallComments

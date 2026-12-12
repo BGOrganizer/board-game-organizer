@@ -40,6 +40,7 @@ test("opens planning chat and enables reactions and comments after event confirm
   const comments: EventWallComment[] = [];
   let canPost = false;
   let note: EventWallPost | undefined;
+  const reactionResponse = Promise.withResolvers<void>();
   const publishResponse = Promise.withResolvers<void>();
   const deleteResponse = Promise.withResolvers<void>();
   const messages: EventChatMessage[] = [firstMessage];
@@ -129,6 +130,7 @@ test("opens planning chat and enables reactions and comments after event confirm
       return route.fulfill({ status: 503, json: { error: "ACTION_FAILED" } });
     }
     if (path === `/social/posts/${postId}/reaction`) {
+      await reactionResponse.promise;
       viewerReaction = (request.postDataJSON() as { emoji: EventWallReaction | null }).emoji;
       return route.fulfill({ json: post() });
     }
@@ -181,6 +183,8 @@ test("opens planning chat and enables reactions and comments after event confirm
   await viewer.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Like" }).click();
   await expect(page.getByRole("button", { name: "Like" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Like" })).toBeEnabled();
+  reactionResponse.resolve();
   await page.getByRole("button", { name: "Comments (0)" }).click();
   await page.getByRole("textbox", { name: "Write a comment" }).fill("Great photo!");
   await page.getByRole("button", { name: "Send comment" }).click();
@@ -199,7 +203,11 @@ test("opens planning chat and enables reactions and comments after event confirm
   await page.getByRole("tab", { name: "Wall" }).click();
   await page.getByRole("button", { name: "New post" }).click();
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
-  await page.getByRole("textbox", { name: "Caption" }).fill("Bring some snacks");
+  const caption = page.getByRole("textbox", { name: "Caption" });
+  const initialHeight = await caption.evaluate((el) => el.clientHeight);
+  await caption.fill("One more line\n".repeat(12));
+  await expect.poll(() => caption.evaluate((el) => el.clientHeight)).toBeGreaterThan(initialHeight);
+  await caption.fill("Bring some snacks");
   const saved = page.waitForResponse(
     (response) =>
       response.url().includes("/social/posts") && response.request().method() === "POST",

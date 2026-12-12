@@ -122,6 +122,7 @@ let state: {
   publishStatus: number;
   deleteStatus: number;
   reactionStatus: number;
+  pendingReaction?: Promise<void>;
   commentStatus: number;
   listCommentsStatus: number;
   nextComments: EventWallComment[];
@@ -277,6 +278,7 @@ beforeEach(() => {
         return json({ items: state.posts, nextCursor: state.nextPosts.length ? postId : null });
       }
       if (url.pathname === `${path}/posts/${postId}/reaction`) {
+        await state.pendingReaction;
         if (state.reactionStatus !== 200)
           return json({ error: "Fixture reaction failed" }, state.reactionStatus);
         state.posts =
@@ -766,6 +768,20 @@ it.each([
     await fireEvent.changeText(field, "Keyboard draft");
     expect(screen.getByTestId(action, hidden)).toBeEnabled();
 
+    if (input === "event-wall-caption") {
+      for (const [content, expected] of [
+        [85, 85],
+        [240, 144],
+        [24, 44],
+      ]) {
+        await fireEvent(field, "contentSizeChange", {
+          nativeEvent: { contentSize: { width: 300, height: content } },
+        });
+        expect(field).toHaveStyle({ height: expected });
+        expect(viewport).toHaveStyle({ paddingBottom: height - keyboardTop });
+      }
+    }
+
     if (os === "android") {
       expect(await screen.findByText("See you next time", hidden)).toBeOnTheScreen();
       await scrollNativeListToEnd(screen.getByTestId("event-wall-comments-list", hidden));
@@ -829,6 +845,59 @@ it("keeps loaded comments while retrying the next page, preserves an edited draf
   await fireEvent.press(screen.getByRole("button", { name: "Close", ...hidden }));
   expect(screen.queryByTestId("event-wall-comment-input", hidden)).toBeNull();
   expect(requests.filter(({ method }) => method === "POST")).toHaveLength(2);
+});
+
+it.each([
+  ["event-wall-take-photo", picker.launchCameraAsync],
+  ["event-wall-choose-photos", picker.launchImageLibraryAsync],
+] as const)("returns to the same draft after cropping with %s", async (button, launch) => {
+  const hidden = { includeHiddenElements: true };
+  const selection = deferred<{ canceled: false; assets: { uri: string; base64: string }[] }>();
+  picker.getCameraPermissionsAsync.mockResolvedValue({ granted: true });
+  launch.mockReturnValueOnce(selection.promise);
+  await render(<Fixture mode="wall" />);
+  await fireEvent.press(await screen.findByTestId("event-wall-new-post"));
+  await fireEvent.changeText(screen.getByTestId("event-wall-caption", hidden), "Draft before crop");
+  await fireEvent.press(screen.getByTestId(button, hidden));
+  await waitFor(() => expect(launch).toHaveBeenCalled());
+  expect(screen.queryByTestId("event-wall-composer-overlay", hidden)).toBeNull();
+  await act(() => DeviceEventEmitter.emit("appStateDidChange", { app_state: "background" }));
+  await act(() => DeviceEventEmitter.emit("appStateDidChange", { app_state: "active" }));
+  await act(() =>
+    selection.resolve({
+      canceled: false,
+      assets: [{ uri: "file:///cropped.jpg", base64: "UklGRg==" }],
+    }),
+  );
+  expect(screen.getByTestId("event-wall-caption", hidden)).toHaveDisplayValue("Draft before crop");
+  expect(screen.getByLabelText("Selected photo", hidden)).toBeOnTheScreen();
+  expect(requests.some(({ method }) => method === "POST")).toBe(false);
+  await fireEvent.press(screen.getByTestId("event-wall-publish", hidden));
+  expect(await screen.findByText("Draft before crop")).toBeOnTheScreen();
+});
+
+it("shows reaction selection, removal and counts while the first write is still in flight", async () => {
+  const first = deferred<void>();
+  state.pendingReaction = first.promise;
+  await render(<Fixture mode="wall" />);
+  const button = () => screen.getByTestId("event-wall-reaction-love");
+  await screen.findByText(post.caption);
+  await fireEvent.press(button());
+  await waitFor(() => expect(button()).toHaveAccessibleName("Love (1)"));
+  expect(button()).toBeSelected();
+  expect(button()).toBeEnabled();
+  await fireEvent.press(button());
+  await waitFor(() => expect(button()).toHaveAccessibleName("Love (0)"));
+  expect(button()).not.toBeSelected();
+  expect(requests.filter(({ method }) => method === "PUT")).toHaveLength(1);
+  await act(() => first.resolve());
+  await waitFor(() =>
+    expect(requests.filter(({ method }) => method === "PUT").map(({ body }) => body.emoji)).toEqual(
+      ["love", null],
+    ),
+  );
+  await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+  expect(button()).not.toBeSelected();
 });
 
 it("crops camera and library photos, uploads both, and loads the protected full image", async () => {
@@ -1127,16 +1196,16 @@ it("allows one crop per gallery selection and stops adding photos at the post li
   await render(<Fixture mode="wall" />);
   const hidden = { includeHiddenElements: true };
   await fireEvent.press(await screen.findByTestId("event-wall-new-post"));
-  const choose = screen.getByTestId("event-wall-choose-photos", hidden);
+  const choose = () => screen.getByTestId("event-wall-choose-photos", hidden);
   for (let index = 0; index < 8; index++) {
-    await fireEvent.press(choose);
+    await fireEvent.press(choose());
     expect(screen.getAllByLabelText("Selected photo", hidden)).toHaveLength(index + 1);
   }
   expect(picker.launchImageLibraryAsync).toHaveBeenLastCalledWith(
     expect.objectContaining({ allowsEditing: true, allowsMultipleSelection: false }),
   );
   expect(screen.getAllByLabelText("Selected photo", hidden)).toHaveLength(8);
-  expect(choose).toBeDisabled();
+  expect(choose()).toBeDisabled();
 });
 
 it.each([

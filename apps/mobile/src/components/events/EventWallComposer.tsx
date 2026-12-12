@@ -16,7 +16,6 @@ import { TextField } from "heroui-native/text-field";
 import { Camera, Image as ImageIcon, Trash2 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Image, Keyboard, Linking, View } from "react-native";
-import { FormInteractionScope } from "@/components/common/ui/FormInteractionScope";
 import { useT } from "@/lib/i18n";
 import { EventWallSheet } from "./EventWallSheet";
 
@@ -36,7 +35,9 @@ export function EventWallComposer({
   const [caption, setCaption] = useState("");
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [pending, setPending] = useState(false);
-  const [publishing, setPublishing] = useState(false);
+  const [captionHeight, setCaptionHeight] = useState(44);
+  const sheetGeneration = useRef(0);
+  const generation = sheetGeneration.current;
   const [cameraSettings, setCameraSettings] = useState(false);
   const [error, setError] = useState("");
   const busy = useRef(false);
@@ -69,13 +70,14 @@ export function EventWallComposer({
     Boolean(caption.trim() || photos.length) && (photoUploadsAvailable || !photos.length);
 
   function close() {
-    if (busy.current) return;
+    if (busy.current || generation !== sheetGeneration.current) return;
     Keyboard.dismiss();
     onClose();
   }
 
   const pickPhoto = async (source: "camera" | "library") => {
     if (busy.current || !canAddPhoto) return;
+    sheetGeneration.current++;
     busy.current = true;
     setPending(true);
     setError("");
@@ -132,12 +134,12 @@ export function EventWallComposer({
 
   const publish = async () => {
     if (busy.current || !canPublish) return;
+    sheetGeneration.current++;
     busy.current = true;
     setPending(true);
     setError("");
     try {
       Keyboard.dismiss();
-      setPublishing(true);
       await wall.publish.mutateAsync({
         caption: caption.trim(),
         isActive: () => mounted.current,
@@ -158,136 +160,132 @@ export function EventWallComposer({
       });
       if (mounted.current) onClose();
     } catch {
-      if (mounted.current) {
-        setError(t("Could not publish event post"));
-        setPublishing(false);
-      }
+      if (mounted.current) setError(t("Could not publish event post"));
     } finally {
       busy.current = false;
       if (mounted.current) setPending(false);
     }
   };
 
-  if (publishing) return null;
+  // The system cropper owns the window until it returns. Keep the draft and reopen a fresh sheet.
+  if (pending) return null;
 
   return (
-    <EventWallSheet onClose={close} canClose={!pending} overlayTestID="event-wall-composer-overlay">
+    <EventWallSheet onClose={close} overlayTestID="event-wall-composer-overlay">
       <BottomSheet.Title>{t("New post")}</BottomSheet.Title>
-      <FormInteractionScope>
-        <TextField>
-          <Input
-            multiline
-            maxLength={EVENT_WALL_TEXT_LIMIT}
-            accessibilityLabel={t("Caption")}
-            testID="event-wall-caption"
-            placeholder={t("Write a caption")}
-            value={caption}
-            onChangeText={setCaption}
-            editable={!pending}
-            style={{ minHeight: 44, maxHeight: 96 }}
-          />
-        </TextField>
-        <BottomSheetScrollView
-          style={{ flex: 1, minHeight: 0 }}
-          contentContainerStyle={{ gap: 12, paddingVertical: 4 }}
-          keyboardShouldPersistTaps="handled"
-        >
-          {photos.length ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {photos.map((photo) => (
-                <View key={photo.uri} style={{ position: "relative" }}>
-                  <Image
-                    source={{ uri: photo.uri }}
-                    accessibilityLabel={t("Selected photo")}
-                    style={{ width: 72, height: 72, borderRadius: 8 }}
-                  />
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="danger"
-                    hitSlop={{ top: 0, right: 0, bottom: 12, left: 12 }}
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      right: 0,
-                      width: 32,
-                      height: 32,
-                    }}
-                    accessibilityLabel={t("Remove photo")}
-                    isDisabled={pending}
-                    onPress={() =>
-                      setPhotos((current) => current.filter((entry) => entry.uri !== photo.uri))
-                    }
-                  >
-                    <Trash2 size={14} color={dangerForeground} accessible={false} />
-                  </Button>
-                </View>
-              ))}
-            </View>
-          ) : null}
-          {error ? (
-            <Typography accessibilityRole="alert" className="text-danger">
-              {error}
-            </Typography>
-          ) : null}
-          {photoUploadsAvailable ? (
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <Button
-                variant="secondary"
-                style={{ flex: 1 }}
-                isDisabled={pending || !canAddPhoto}
-                onPress={() => void pickPhoto("camera")}
-                testID="event-wall-take-photo"
-              >
-                <Camera size={18} color={foreground} accessible={false} />
-                <Button.Label>{t("Camera")}</Button.Label>
-              </Button>
-              <Button
-                variant="secondary"
-                style={{ flex: 1 }}
-                isDisabled={pending || !canAddPhoto}
-                onPress={() => void pickPhoto("library")}
-                testID="event-wall-choose-photos"
-              >
-                <ImageIcon size={18} color={foreground} accessible={false} />
-                <Button.Label>{t("Photo library")}</Button.Label>
-              </Button>
-            </View>
-          ) : null}
-          {photoUploadsAvailable && cameraSettings ? (
+      <TextField style={{ flexShrink: 1, maxHeight: "40%" }}>
+        <Input
+          multiline
+          maxLength={EVENT_WALL_TEXT_LIMIT}
+          accessibilityLabel={t("Caption")}
+          testID="event-wall-caption"
+          placeholder={t("Write a caption")}
+          value={caption}
+          onChangeText={setCaption}
+          onContentSizeChange={({ nativeEvent }) =>
+            setCaptionHeight(Math.max(44, Math.min(144, Math.ceil(nativeEvent.contentSize.height))))
+          }
+          textAlignVertical="top"
+          style={{ height: captionHeight, minHeight: 44, flexShrink: 1 }}
+        />
+      </TextField>
+      <BottomSheetScrollView
+        style={{ flex: 1, minHeight: 0 }}
+        contentContainerStyle={{ gap: 12, paddingVertical: 4 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {photos.length ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {photos.map((photo) => (
+              <View key={photo.uri} style={{ position: "relative" }}>
+                <Image
+                  source={{ uri: photo.uri }}
+                  accessibilityLabel={t("Selected photo")}
+                  style={{ width: 72, height: 72, borderRadius: 8 }}
+                />
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="danger"
+                  hitSlop={{ top: 0, right: 0, bottom: 12, left: 12 }}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    right: 0,
+                    width: 32,
+                    height: 32,
+                  }}
+                  accessibilityLabel={t("Remove photo")}
+                  onPress={() =>
+                    setPhotos((current) => current.filter((entry) => entry.uri !== photo.uri))
+                  }
+                >
+                  <Trash2 size={14} color={dangerForeground} accessible={false} />
+                </Button>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {error ? (
+          <Typography accessibilityRole="alert" className="text-danger">
+            {error}
+          </Typography>
+        ) : null}
+        {photoUploadsAvailable ? (
+          <View style={{ flexDirection: "row", gap: 8 }}>
             <Button
-              variant="outline"
-              isDisabled={pending}
-              onPress={() =>
-                void Linking.openSettings().catch(() => {
-                  if (mounted.current) setError(t("Could not open settings"));
-                })
-              }
+              variant="secondary"
+              style={{ flex: 1 }}
+              isDisabled={!canAddPhoto}
+              onPress={() => void pickPhoto("camera")}
+              testID="event-wall-take-photo"
             >
-              <Button.Label>{t("Open settings")}</Button.Label>
+              <Camera size={18} color={foreground} accessible={false} />
+              <Button.Label>{t("Camera")}</Button.Label>
             </Button>
-          ) : null}
-        </BottomSheetScrollView>
-        <View style={{ flexDirection: "row", flexShrink: 0, gap: 8 }}>
+            <Button
+              variant="secondary"
+              style={{ flex: 1 }}
+              isDisabled={!canAddPhoto}
+              onPress={() => void pickPhoto("library")}
+              testID="event-wall-choose-photos"
+            >
+              <ImageIcon size={18} color={foreground} accessible={false} />
+              <Button.Label>{t("Photo library")}</Button.Label>
+            </Button>
+          </View>
+        ) : null}
+        {photoUploadsAvailable && cameraSettings ? (
           <Button
-            testID="event-wall-cancel-post"
             variant="outline"
-            style={{ flex: 1 }}
-            isDisabled={pending}
-            onPress={close}
+            onPress={() =>
+              void Linking.openSettings().catch(() => {
+                if (mounted.current) setError(t("Could not open settings"));
+              })
+            }
           >
-            <Button.Label>{t("Cancel")}</Button.Label>
+            <Button.Label>{t("Open settings")}</Button.Label>
           </Button>
-          <Button
-            testID="event-wall-publish"
-            style={{ flex: 1 }}
-            isDisabled={pending || !canPublish}
-            onPress={() => void publish()}
-          >
-            <Button.Label>{t("Publish post")}</Button.Label>
-          </Button>
-        </View>
-      </FormInteractionScope>
+        ) : null}
+      </BottomSheetScrollView>
+      <View style={{ flexDirection: "row", flexShrink: 0, gap: 8 }}>
+        <Button
+          testID="event-wall-cancel-post"
+          variant="outline"
+          style={{ flex: 1 }}
+          onPress={close}
+        >
+          <Button.Label>{t("Cancel")}</Button.Label>
+        </Button>
+        <Button
+          testID="event-wall-publish"
+          style={{ flex: 1 }}
+          isDisabled={!canPublish}
+          onPress={() => void publish()}
+        >
+          <Button.Label>{t("Publish post")}</Button.Label>
+        </Button>
+      </View>
     </EventWallSheet>
   );
 }

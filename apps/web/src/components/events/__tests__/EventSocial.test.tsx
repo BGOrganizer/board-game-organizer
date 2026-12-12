@@ -625,6 +625,7 @@ it("moves between photos and recovers failed loads and writes in a comment threa
   const commentWrite = Promise.withResolvers<Response>();
   let commentRequests = 0;
   let reactionOnline = false;
+  const reactionResponse = Promise.withResolvers<void>();
   let hasNewComment = false;
   let selected = false;
   const post = () => ({
@@ -660,8 +661,10 @@ it("moves between photos and recovers failed loads and writes in a comment threa
       if (path === `/photos/${additionalPhoto}`) return serviceUnavailable();
       if (path === `/posts/${postId}/reaction`) {
         if (!reactionOnline) return serviceUnavailable();
-        selected = !selected;
-        return Response.json(post());
+        return reactionResponse.promise.then(() => {
+          selected = !selected;
+          return Response.json(post());
+        });
       }
       if (path !== `/posts/${postId}/comments`) return;
       if (method === "POST") {
@@ -709,6 +712,10 @@ it("moves between photos and recovers failed loads and writes in a comment threa
   await waitFor(() => expect(react).toHaveAttribute("aria-pressed", "true"));
   fireEvent.click(react);
   await waitFor(() => expect(react).toHaveAttribute("aria-pressed", "false"));
+  expect(react).toBeEnabled();
+  reactionResponse.resolve();
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(react).toHaveAttribute("aria-pressed", "false");
 
   fireEvent.click(screen.getByRole("button", { name: "Comments (2)" }));
   const thread = within(screen.getByRole("region", { name: "Comments" }));

@@ -28,7 +28,7 @@ the Web app and Android releases.
   events, managers can publish text and photos, and participants can add comments and reactions.
   The wall shows changes immediately, including local photo previews during upload. On mobile,
   post controls stay above the keyboard and comments scroll separately from the reply field.
-  Photos can be cropped from the camera or library. Comments by the same player on a post must
+  The post field grows as you type. Cropping a camera or library photo returns to the same draft. Comments by the same player on a post must
   be at least two seconds apart.
 - Connect with friends, search users and discover permission-gated device contacts on mobile.
 - Link a BoardGameGeek account, sync owned games and browse a MongoDB-backed catalog with
