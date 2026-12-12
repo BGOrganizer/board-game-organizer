@@ -38,7 +38,10 @@ export async function prepareWallPhoto(base64: string) {
   try {
     const source = sharp(raw, { limitInputPixels: 32_000_000, failOn: "warning" });
     const metadata = await source.metadata();
-    if (!["jpeg", "png", "webp"].includes(metadata.format ?? "") || (metadata.pages ?? 1) !== 1)
+    if (
+      (metadata.format !== "jpeg" && metadata.format !== "png" && metadata.format !== "webp") ||
+      (metadata.pages ?? 1) !== 1
+    )
       throw new Error("Unsupported photo");
     // Encoding removes the original EXIF, including coordinates.
     const oriented = source.rotate();

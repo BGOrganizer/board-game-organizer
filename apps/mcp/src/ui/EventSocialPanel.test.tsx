@@ -198,7 +198,7 @@ it("marks only displayed chat messages read when the user requests it", async ()
   );
 });
 
-it("requires confirmation before a manager removes a post", async () => {
+it("requires confirmation before removing a wall post and allows an unsuccessful deletion to be retried", async () => {
   const prototype = HTMLDialogElement.prototype;
   const originalShow = prototype.showModal;
   const originalClose = prototype.close;
@@ -208,11 +208,16 @@ it("requires confirmation before a manager removes a post", async () => {
   prototype.close = function () {
     this.removeAttribute("open");
   };
-  const mock = fixture("wall", {
-    get_event_social_access: { ...access, photoUploadsAvailable: false },
-    list_event_wall_posts: { items: [{ ...post, photos: [] }], nextCursor: null },
-    delete_event_wall_post: { deleted: true },
-  });
+  const errors = ["delete_event_wall_post"];
+  const mock = fixture(
+    "wall",
+    {
+      get_event_social_access: { ...access, photoUploadsAvailable: false },
+      list_event_wall_posts: { items: [{ ...post, photos: [] }], nextCursor: null },
+      delete_event_wall_post: { deleted: true },
+    },
+    errors,
+  );
   try {
     fireEvent.click(await screen.findByRole("button", { name: "Delete post" }));
     const firstConfirm = await screen.findByRole("dialog", { name: "Delete post" });
@@ -221,6 +226,9 @@ it("requires confirmation before a manager removes a post", async () => {
     expect(mock.mock.calls.map(([call]) => call.name)).not.toContain("delete_event_wall_post");
     fireEvent.click(await screen.findByRole("button", { name: "Delete post" }));
     const confirm = await screen.findByRole("dialog", { name: "Delete post" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+    expect(await within(confirm).findByText("Could not delete post. Try again.")).toBeVisible();
+    errors.length = 0;
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() =>
       expect(mock).toHaveBeenCalledWith(
@@ -374,4 +382,23 @@ it("validates the photo selection and reuses a completed upload after publicatio
   const names = mock.mock.calls.map(([call]) => call.name);
   expect(names.filter((name) => name === "upload_event_wall_photo")).toHaveLength(1);
   expect(names.filter((name) => name === "publish_event_wall_post")).toHaveLength(2);
+});
+
+it("shows a failed wall comment read without hiding the post or its comment toggle", async () => {
+  const mock = fixture(
+    "wall",
+    {
+      get_event_social_access: { ...access, canPost: false },
+      list_event_wall_posts: { items: [{ ...post, photos: [] }], nextCursor: null },
+    },
+    ["list_event_wall_comments"],
+  );
+  expect(await screen.findByText(post.caption)).toBeVisible();
+  const comments = screen.getByRole("button", { name: "Comments 0" });
+  fireEvent.click(comments);
+  expect(await screen.findByText("Could not load comments.")).toBeVisible();
+  expect(screen.getByText(post.caption)).toBeVisible();
+  expect(mock.mock.calls.map(([call]) => call.name)).toContain("list_event_wall_comments");
+  fireEvent.click(comments);
+  expect(screen.queryByText("Could not load comments.")).toBeNull();
 });

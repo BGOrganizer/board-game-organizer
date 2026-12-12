@@ -74,17 +74,29 @@ it("isolates paths per deployment database, stages private files, promotes, read
 
 it("prepares bounded WebP output and rejects undecodable, oversized and unsupported input", async () => {
   const image = sharp({ create: { width: 400, height: 300, channels: 3, background: "blue" } });
-  const bytes = await image.clone().png().toBuffer();
-  const result = await prepareWallPhoto(bytes.toString("base64"));
-  expect(result).toMatchObject({ width: 400, height: 300 });
-  expect((await sharp(result.thumbnail).metadata()).width).toBe(360);
+  for (const format of ["png", "jpeg", "webp"] as const) {
+    const bytes = await image.clone().toFormat(format).toBuffer();
+    const result = await prepareWallPhoto(bytes.toString("base64"));
+    expect(result).toMatchObject({ width: 400, height: 300 });
+    expect((await sharp(result.thumbnail).metadata()).width).toBe(360);
+  }
   const gif = await image.gif().toBuffer();
   for (const bad of [Buffer.alloc(1_000), Buffer.alloc(2_000_001), gif]) {
     await expect(prepareWallPhoto(bad.toString("base64"))).rejects.toMatchObject({ status: 400 });
   }
 });
 
-it("rejects animated WebP and photos whose sanitized encoding exceeds the storage budget", async () => {
+function texturedImage(side: number) {
+  const pixels = Buffer.alloc(side * side * 3);
+  let seed = 121;
+  for (let index = 0; index < pixels.length; index++) {
+    seed = Math.imul(1664525, seed) + 1013904223;
+    pixels[index] = seed >>> 24;
+  }
+  return sharp(pixels, { raw: { width: side, height: side, channels: 3 } });
+}
+
+it("rejects animated WebP", async () => {
   const animated = await sharp(Buffer.concat([Buffer.alloc(12, 100), Buffer.alloc(12, 180)]), {
     raw: { width: 2, height: 4, channels: 3, pageHeight: 2 },
   })
@@ -94,17 +106,22 @@ it("rejects animated WebP and photos whose sanitized encoding exceeds the storag
   await expect(prepareWallPhoto(animated.toString("base64"))).rejects.toMatchObject({
     status: 400,
   });
+});
 
-  const side = 1320;
-  const pixels = Buffer.alloc(side * side * 3);
-  let seed = 121;
-  for (let index = 0; index < pixels.length; index++) {
-    seed = Math.imul(1664525, seed) + 1013904223;
-    pixels[index] = seed >>> 24;
-  }
-  const input = await sharp(pixels, { raw: { width: side, height: side, channels: 3 } })
-    .webp({ quality: 54 })
-    .toBuffer();
+it("rejects a photo whose full rendition exceeds the storage budget", async () => {
+  const input = await texturedImage(1320).webp({ quality: 54 }).toBuffer();
   expect(input.length).toBeLessThan(2_000_000);
   await expect(prepareWallPhoto(input.toString("base64"))).rejects.toMatchObject({ status: 400 });
+});
+
+it("rejects a photo whose thumbnail alone exceeds its storage budget", async () => {
+  const input = await texturedImage(360).png().toBuffer();
+  const full = await sharp(input).webp({ quality: 78 }).toBuffer();
+  const thumbnail = await sharp(input).webp({ quality: 72 }).toBuffer();
+  expect(full.length).toBeLessThan(450_000);
+  expect(thumbnail.length).toBeGreaterThan(70_000);
+  await expect(prepareWallPhoto(input.toString("base64"))).rejects.toMatchObject({
+    code: "INVALID_EVENT_PHOTO",
+    status: 400,
+  });
 });

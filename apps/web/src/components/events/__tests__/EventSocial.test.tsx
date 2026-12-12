@@ -294,9 +294,22 @@ it("lets a manager recover failed publication and deletion without duplicating p
     target: { files: [new File(["image"], "board.webp", { type: "image/webp" })] },
   });
   expect(screen.getByText("board.webp")).toBeVisible();
+  fireEvent.change(files, { target: { files: null } });
+  expect(screen.queryByText("board.webp")).toBeNull();
+  expect(screen.getByText("Publish").closest("button")).toBeDisabled();
+  fireEvent.change(files, {
+    target: { files: [new File(["image"], "board.webp", { type: "image/webp" })] },
+  });
   fireEvent.change(screen.getByLabelText("Caption"), {
     target: { value: "Friday photo" },
   });
+
+  // Preserve the draft when the host reports a file whose content is unavailable.
+  const readerResult = vi.spyOn(FileReader.prototype, "result", "get").mockReturnValueOnce(null);
+  fireEvent.submit(form);
+  expect(await screen.findByText("Could not publish the post. Try again.")).toBeVisible();
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  readerResult.mockRestore();
   fireEvent.submit(form);
   expect(await screen.findByText("Could not publish the post. Try again.")).toBeVisible();
   fireEvent.submit(form);

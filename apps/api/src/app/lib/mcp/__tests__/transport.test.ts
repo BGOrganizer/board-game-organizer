@@ -449,4 +449,20 @@ it("delivers an authorized photo to the widget and keeps bytes out of model-visi
     isError: true,
     structuredContent: { status: 502, error: "HTTP_502" },
   });
+
+  const photoOperation = operations.find(({ name }) => name === "read_event_wall_photo");
+  if (!photoOperation) throw new Error("Missing photo operation");
+  const invalidMedia = vi.spyOn(photoOperation, "run").mockResolvedValueOnce(
+    new Response("Unexpected upstream content", {
+      headers: { "Content-Type": "text/plain" },
+    }),
+  );
+  try {
+    const invalid = (await (await call()).json()).result;
+    expect(invalid).toMatchObject({ isError: true, structuredContent: { status: 502 } });
+    expect(invalid._meta?.widgetView).toBeUndefined();
+    expect(JSON.stringify(invalid)).not.toContain("Unexpected upstream content");
+  } finally {
+    invalidMedia.mockRestore();
+  }
 });
