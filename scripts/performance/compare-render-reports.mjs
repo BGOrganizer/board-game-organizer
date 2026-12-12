@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { confirmedResultRowReplay } from "./confirmed-result-row-replay.mjs";
 import { withinRenderCommitBudget } from "./render-commit-counts.mjs";
+import { webMainListsReplay } from "./web-main-lists-replay.mjs";
 
 const initialMain = "466220e26f672ad8de644e0a2c2ce223f02879df";
 // Same-runtime hosted comparisons saw sub-millisecond noise and up to 12.35% phase drift.
@@ -125,6 +126,21 @@ function provenanceFor(options) {
       proof.baseline.reportSha256 === hash(options.baseline),
       "Baseline report digest mismatch",
     );
+    const webReplay =
+      options.app === "web" && options["baseline-ref"] === webMainListsReplay.baseline;
+    const baselineFixture = proof.baseline.webMainListsFixtureSha256;
+    const currentFixture = proof.current.webMainListsFixtureSha256;
+    if (webReplay || baselineFixture !== undefined || currentFixture !== undefined) {
+      ensure(
+        webReplay &&
+          proof.baseline.originalWebMainListsSha256 === webMainListsReplay.originalSha256 &&
+          digest.test(baselineFixture ?? "") &&
+          baselineFixture === currentFixture &&
+          hash(resolve(dirname(options.provenance), webMainListsReplay.archive)) ===
+            baselineFixture,
+        "Missing matched Web main-list replay or its fixture provenance",
+      );
+    }
     ensure(
       proof.baseline.instrumentationSha256 === proof.current.instrumentationSha256 &&
         JSON.stringify([...proof.baseline.runner.flags].sort()) ===

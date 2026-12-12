@@ -175,7 +175,7 @@ Native UI acceptance uses the retained [Maestro flows](apps/mobile/.maestro). Mo
 logic and components. The merge gate requires at least 98% of lines, statements, functions and
 branches in each app and runtime package. The [render benchmarks](docs/render-performance.md)
 use Reassure and Testing Library to measure React commits on Web and Mobile. Branch, Preview and
-Main CI publish the paired baseline and candidate reports.
+Main CI publish paired baseline and candidate reports with provenance for shared benchmark fixtures.
 See [delivery details](docs/development.md#delivery) for CI policy and acceptance limits.
 The required `PR ready` check demands at least 98% line, branch, function and statement coverage
 in each application/runtime coverage suite.

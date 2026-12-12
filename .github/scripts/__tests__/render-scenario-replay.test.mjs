@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { compareRenderReports } from "../../../scripts/performance/compare-render-reports.mjs";
 import { confirmedResultRowReplay } from "../../../scripts/performance/confirmed-result-row-replay.mjs";
+import { webMainListsReplay } from "../../../scripts/performance/web-main-lists-replay.mjs";
 
 const replay = confirmedResultRowReplay;
 const currentRef = "a".repeat(40);
@@ -28,7 +29,13 @@ function sample(name, duration = 10) {
   };
 }
 
-function comparisonFixture(t, { baseline, changed, duration, changeFixture } = {}) {
+function comparisonFixture(t, { baseline, changed, duration, changeFixture, web = false } = {}) {
+  const app = web ? "web" : "mobile";
+  const scenario = web
+    ? "Main list owners: Groups Events History cached reentry and real authoritative refresh"
+    : replay.scenario;
+  const fixture = web ? webMainListsReplay : replay;
+  const fixtureField = web ? "webMainListsFixtureSha256" : "confirmedResultRowFixtureSha256";
   const dir = mkdtempSync(join(tmpdir(), "bgo-render-replay-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const files = {
@@ -36,24 +43,24 @@ function comparisonFixture(t, { baseline, changed, duration, changeFixture } = {
     current: join(dir, "current.perf"),
     output: join(dir, "comparison.json"),
     provenance: join(dir, "provenance.json"),
-    budgets: join(dir, "apps/mobile/performance/renderCommitBudgets.ts"),
+    budgets: join(dir, `apps/${app}/performance/renderCommitBudgets.ts`),
   };
   mkdirSync(dirname(files.budgets), { recursive: true });
   writeFileSync(
     files.budgets,
-    `export const renderCommitBudgets = ${JSON.stringify({ [replay.scenario]: 6 })}\n`,
+    `export const renderCommitBudgets = ${JSON.stringify({ [scenario]: web ? 95 : 6 })}\n`,
   );
-  const former = [sample(replay.previous), sample(replay.scenario)];
+  const former = web ? [sample(scenario)] : [sample(replay.previous), sample(scenario)];
   if (changed) former.push(sample(changed));
   writeFileSync(files.baseline, former.map((row) => JSON.stringify(row)).join("\n"));
-  writeFileSync(files.current, JSON.stringify(sample(replay.scenario, duration)));
-  const archive = join(dir, replay.archive);
+  writeFileSync(files.current, JSON.stringify(sample(scenario, duration)));
+  const archive = join(dir, fixture.archive);
   writeFileSync(archive, "fixture used by both phases");
   const shared = {
     budgetSha256: hash(files.budgets),
     instrumentationSha256: "b".repeat(64),
     lockfileSha256: "c".repeat(64),
-    confirmedResultRowFixtureSha256: hash(archive),
+    [fixtureField]: hash(archive),
     runner: {
       id: runnerId,
       hostname: hostname(),
@@ -71,17 +78,18 @@ function comparisonFixture(t, { baseline, changed, duration, changeFixture } = {
     finishedAt: "2026-11-30T00:00:00.000Z",
   };
   if (changeFixture) writeFileSync(archive, "different fixture");
-  const baselineRef = baseline ?? replay.baseline;
+  const baselineRef = baseline ?? fixture.baseline;
   writeFileSync(
     files.provenance,
     JSON.stringify({
       version: 1,
-      app: "mobile",
+      app,
       baseline: {
         ...shared,
         commitHash: baselineRef,
         reportSha256: hash(files.baseline),
         scenarios: former.map(({ name }) => name),
+        ...(web && { originalWebMainListsSha256: webMainListsReplay.originalSha256 }),
       },
       current: { ...shared, commitHash: currentRef, reportSha256: hash(files.current) },
     }),
@@ -89,7 +97,7 @@ function comparisonFixture(t, { baseline, changed, duration, changeFixture } = {
   return {
     args: [
       "--app",
-      "mobile",
+      app,
       "--baseline-ref",
       baselineRef,
       "--current-ref",
@@ -143,6 +151,29 @@ test("the replay requires the exact historical commit and identical fixture", as
     await assert.rejects(
       compareRenderReports(args),
       /Missing matched full-row replay or its fixture provenance/,
+    );
+  }
+});
+
+test("the Web replay compares the same scenario and still rejects a slowdown", (t) => {
+  const matched = compare(t, { web: true });
+  assert.equal(matched.result.status, 0, matched.result.stderr);
+  assert.deepEqual(matched.output().added, []);
+  assert.deepEqual(matched.output().removed, []);
+  const slow = compare(t, { web: true, duration: 13 });
+  assert.equal(slow.result.status, 1);
+  assert.match(
+    slow.output().gate.reasons.join(),
+    /Significant duration regression: Main list owners/,
+  );
+});
+
+test("the Web replay requires the approved baseline SHA and archived fixture bytes", async (t) => {
+  for (const options of [{ baseline: "d".repeat(40) }, { changeFixture: true }]) {
+    const { args } = comparisonFixture(t, { ...options, web: true });
+    await assert.rejects(
+      compareRenderReports(args),
+      /Missing matched Web main-list replay or its fixture provenance/,
     );
   }
 });

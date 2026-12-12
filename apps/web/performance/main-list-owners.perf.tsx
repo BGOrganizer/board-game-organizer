@@ -139,11 +139,21 @@ async function visit(owner: MainListOwner, name: string) {
 
 const mainScenario =
   "Main list owners: Groups Events History cached reentry and real authoritative refresh";
-test(mainScenario, async () => {
+test(mainScenario, async ({ onTestFinished }) => {
+  // Give rapid navigation an explicit browser frame boundary in jsdom.
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const settleTabIndicator = () =>
+    act(async () => {
+      vi.advanceTimersToNextFrame();
+    });
   const events = await EventsPage({ searchParams: Promise.resolve({}) });
   const result = await measureRenders(<MainOwnerJourney events={events} />, {
     scenario: async () => {
       const { client, fixture } = current();
+      await settleTabIndicator();
       expect(await screen.findByText("Cached private group")).toBeVisible();
       expect(screen.queryByText("Retained private group")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Load more" }));
@@ -155,6 +165,7 @@ test(mainScenario, async () => {
         fireEvent.click(screen.getByRole("tab", { name: "Private groups" }));
         expect(await screen.findByText("Cached private group")).toBeVisible();
       }
+      await settleTabIndicator();
       await visit("events", "Cached scheduled event");
       for (const [tab, name] of [
         ["Available", "Cached available event"],
@@ -164,6 +175,7 @@ test(mainScenario, async () => {
         fireEvent.click(screen.getByRole("tab", { name: tab }));
         expect(await screen.findByText(name)).toBeVisible();
       }
+      await settleTabIndicator();
       expect(client.getQueryData(fixture.keys.events)).toBe(fixture.snapshots.events);
       await visit("history", "Cached history table");
       expect(screen.queryByText("Retained history table")).toBeNull();
@@ -188,6 +200,7 @@ test(mainScenario, async () => {
         await visit("groups", "Updated private group");
         expect(screen.queryByText("Retained private group")).toBeNull();
       }
+      await settleTabIndicator();
       expect(fixture.reads).toEqual([
         "history:first",
         "history:retained",
