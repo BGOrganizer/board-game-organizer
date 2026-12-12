@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { compareRenderReports } from "../../../scripts/performance/compare-render-reports.mjs";
 import { confirmedResultRowReplay } from "../../../scripts/performance/confirmed-result-row-replay.mjs";
+import { mobileProfileOwnerReplay } from "../../../scripts/performance/mobile-profile-owner-replay.mjs";
 import { webMainListsReplay } from "../../../scripts/performance/web-main-lists-replay.mjs";
 
 const replay = confirmedResultRowReplay;
@@ -29,13 +30,19 @@ function sample(name, duration = 10) {
   };
 }
 
-function comparisonFixture(t, { baseline, changed, duration, changeFixture, web = false } = {}) {
+function comparisonFixture(
+  t,
+  { baseline, changed, duration, changeFixture, web = false, profile = false } = {},
+) {
   const app = web ? "web" : "mobile";
   const scenario = web
     ? "Main list owners: Groups Events History cached reentry and real authoritative refresh"
-    : replay.scenario;
-  const fixture = web ? webMainListsReplay : replay;
-  const fixtureField = web ? "webMainListsFixtureSha256" : "confirmedResultRowFixtureSha256";
+    : profile
+      ? "actual Profile: cached Activity Player Collection entry and reentry preserve independent drafts without HTTP"
+      : replay.scenario;
+  const replacement = web ? webMainListsReplay : profile ? mobileProfileOwnerReplay : undefined;
+  const fixture = replacement ?? replay;
+  const fixtureField = replacement?.fixtureDigest ?? "confirmedResultRowFixtureSha256";
   const dir = mkdtempSync(join(tmpdir(), "bgo-render-replay-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const files = {
@@ -48,9 +55,9 @@ function comparisonFixture(t, { baseline, changed, duration, changeFixture, web 
   mkdirSync(dirname(files.budgets), { recursive: true });
   writeFileSync(
     files.budgets,
-    `export const renderCommitBudgets = ${JSON.stringify({ [scenario]: web ? 95 : 6 })}\n`,
+    `export const renderCommitBudgets = ${JSON.stringify({ [scenario]: web ? 95 : profile ? 70 : 6 })}\n`,
   );
-  const former = web ? [sample(scenario)] : [sample(replay.previous), sample(scenario)];
+  const former = replacement ? [sample(scenario)] : [sample(replay.previous), sample(scenario)];
   if (changed) former.push(sample(changed));
   writeFileSync(files.baseline, former.map((row) => JSON.stringify(row)).join("\n"));
   writeFileSync(files.current, JSON.stringify(sample(scenario, duration)));
@@ -89,7 +96,7 @@ function comparisonFixture(t, { baseline, changed, duration, changeFixture, web 
         commitHash: baselineRef,
         reportSha256: hash(files.baseline),
         scenarios: former.map(({ name }) => name),
-        ...(web && { originalWebMainListsSha256: webMainListsReplay.originalSha256 }),
+        ...(replacement && { [replacement.originalDigest]: replacement.originalSha256 }),
       },
       current: { ...shared, commitHash: currentRef, reportSha256: hash(files.current) },
     }),
@@ -174,6 +181,29 @@ test("the Web replay requires the approved baseline SHA and archived fixture byt
     await assert.rejects(
       compareRenderReports(args),
       /Missing matched Web main-list replay or its fixture provenance/,
+    );
+  }
+});
+
+test("the Mobile Profile replay keeps the approved scenario and compares its timings", (t) => {
+  const matched = compare(t, { profile: true });
+  assert.equal(matched.result.status, 0, matched.result.stderr);
+  assert.deepEqual(matched.output().added, []);
+  assert.deepEqual(matched.output().removed, []);
+  const slow = compare(t, { profile: true, duration: 13 });
+  assert.equal(slow.result.status, 1);
+  assert.match(
+    slow.output().gate.reasons.join(),
+    /Significant duration regression: actual Profile/,
+  );
+});
+
+test("the Mobile Profile replay requires the historical commit and identical fixture", async (t) => {
+  for (const options of [{ baseline: "d".repeat(40) }, { changeFixture: true }]) {
+    const { args } = comparisonFixture(t, { ...options, profile: true });
+    await assert.rejects(
+      compareRenderReports(args),
+      /Missing matched Mobile Profile replay or its fixture provenance/,
     );
   }
 });

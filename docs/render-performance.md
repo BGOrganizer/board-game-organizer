@@ -150,6 +150,12 @@ baseline `ed066499`, both checkouts run the synchronized fixture with the 95-com
 The runner verifies the original fixture's digest, uses an untracked copy to run all five scenarios
 against the historical product code, and archives the shared fixture with both hashes in provenance.
 
+The Mobile Profile cache benchmark preserves the full native press sequence and advances the
+search debounce explicitly. It checks each seeded Query observer before the next gesture. The
+profiler uses its real clock and the cache scenario retains its 70-commit ceiling. Paired runs
+against `ed066499` use the same Profile fixture on both product revisions and verify both fixture
+digests without modifying the historical checkout.
+
 On Mobile, revision `39627b3d` measured the confirmed player's rating in an isolated popover.
 Its replacement measures the complete Results row, opening its rating and applying an update to
 the same cached player. For this exact baseline, the pair runs the same full-row fixture on both

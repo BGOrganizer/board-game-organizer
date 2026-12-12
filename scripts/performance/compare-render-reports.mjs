@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { confirmedResultRowReplay } from "./confirmed-result-row-replay.mjs";
+import { mobileProfileOwnerReplay } from "./mobile-profile-owner-replay.mjs";
 import { withinRenderCommitBudget } from "./render-commit-counts.mjs";
 import { webMainListsReplay } from "./web-main-lists-replay.mjs";
 
@@ -126,20 +127,20 @@ function provenanceFor(options) {
       proof.baseline.reportSha256 === hash(options.baseline),
       "Baseline report digest mismatch",
     );
-    const webReplay =
-      options.app === "web" && options["baseline-ref"] === webMainListsReplay.baseline;
-    const baselineFixture = proof.baseline.webMainListsFixtureSha256;
-    const currentFixture = proof.current.webMainListsFixtureSha256;
-    if (webReplay || baselineFixture !== undefined || currentFixture !== undefined) {
-      ensure(
-        webReplay &&
-          proof.baseline.originalWebMainListsSha256 === webMainListsReplay.originalSha256 &&
-          digest.test(baselineFixture ?? "") &&
-          baselineFixture === currentFixture &&
-          hash(resolve(dirname(options.provenance), webMainListsReplay.archive)) ===
-            baselineFixture,
-        "Missing matched Web main-list replay or its fixture provenance",
-      );
+    for (const replay of [webMainListsReplay, mobileProfileOwnerReplay]) {
+      const required = options.app === replay.app && options["baseline-ref"] === replay.baseline;
+      const baselineFixture = proof.baseline[replay.fixtureDigest];
+      const currentFixture = proof.current[replay.fixtureDigest];
+      if (required || baselineFixture !== undefined || currentFixture !== undefined) {
+        ensure(
+          required &&
+            proof.baseline[replay.originalDigest] === replay.originalSha256 &&
+            digest.test(baselineFixture ?? "") &&
+            baselineFixture === currentFixture &&
+            hash(resolve(dirname(options.provenance), replay.archive)) === baselineFixture,
+          `Missing matched ${replay.label} replay or its fixture provenance`,
+        );
+      }
     }
     ensure(
       proof.baseline.instrumentationSha256 === proof.current.instrumentationSha256 &&

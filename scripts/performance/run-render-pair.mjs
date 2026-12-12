@@ -18,6 +18,7 @@ import { hostname } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { confirmedResultRowReplay } from "./confirmed-result-row-replay.mjs";
+import { mobileProfileOwnerReplay } from "./mobile-profile-owner-replay.mjs";
 import { webMainListsReplay } from "./web-main-lists-replay.mjs";
 
 const initialMain = "466220e26f672ad8de644e0a2c2ce223f02879df";
@@ -316,14 +317,17 @@ export function runRenderPair(argv, execute = command) {
     prepared.baseline?.commitHash === confirmedResultRowReplay.baseline &&
     prepared.baseline.scenarioNames?.includes(confirmedResultRowReplay.previous) &&
     prepared.current?.scenarioNames?.includes(confirmedResultRowReplay.scenario);
-  const replayWeb =
-    options.app === "web" &&
-    prepared.baseline?.commitHash === webMainListsReplay.baseline &&
-    prepared.current?.hasHarness;
-  const replay = replayWeb ? webMainListsReplay : confirmedResultRowReplay;
-  const fixtureDigest = replayWeb ? "webMainListsFixtureSha256" : "confirmedResultRowFixtureSha256";
+  const replacement = options.app === "web" ? webMainListsReplay : mobileProfileOwnerReplay;
+  const replaceHistoricalFixture =
+    prepared.baseline?.commitHash === replacement.baseline && prepared.current?.hasHarness;
+  const replay = replaceHistoricalFixture ? replacement : confirmedResultRowReplay;
+  const fixtureDigest = replaceHistoricalFixture
+    ? replacement.fixtureDigest
+    : "confirmedResultRowFixtureSha256";
   const replayFixture =
-    replayMobile || replayWeb ? join(prepared.current.root, replay.fixture) : undefined;
+    replayMobile || replaceHistoricalFixture
+      ? join(prepared.current.root, replay.fixture)
+      : undefined;
   if (replayMobile) prepared.baseline.scenarioNames.push(confirmedResultRowReplay.scenario);
   for (const phase of ["baseline", "current"]) {
     const entry = prepared[phase];
@@ -359,11 +363,11 @@ export function runRenderPair(argv, execute = command) {
       phaseProof.sourceChecks.before = true;
       if (replayFixture && phase === "baseline") {
         const destination = join(entry.root, replay.baselineFixture ?? replay.fixture);
-        if (replayWeb) {
-          phaseProof.originalWebMainListsSha256 = fileHash(join(entry.root, replay.fixture));
+        if (replaceHistoricalFixture) {
+          phaseProof[replacement.originalDigest] = fileHash(join(entry.root, replay.fixture));
           ensure(
-            phaseProof.originalWebMainListsSha256 === replay.originalSha256,
-            "Historical main-list fixture does not match the approved source",
+            phaseProof[replacement.originalDigest] === replacement.originalSha256,
+            `Historical ${replacement.label} fixture does not match the approved source`,
           );
         }
         const archive = join(output, replay.archive);
@@ -394,7 +398,7 @@ export function runRenderPair(argv, execute = command) {
           ...(phase === "baseline"
             ? ["--testNamePattern", matchingScenarios(entry.scenarioNames)]
             : []),
-          ...(phase === "baseline" && replayWeb
+          ...(phase === "baseline" && replaceHistoricalFixture
             ? ["--exclude", relative(entry.appRoot, join(entry.root, replay.fixture))]
             : []),
         ],
