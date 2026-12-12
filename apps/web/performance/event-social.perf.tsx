@@ -308,7 +308,12 @@ test(wallScenario, async () => {
         await act(async () => {
           fireEvent.submit(upload.closest("form") as HTMLFormElement);
         });
-        expect(await wall.findByText("Our second game", { selector: "p" })).toBeVisible();
+        const caption = await wall.findByText("Our second game", { selector: "p" });
+        expect(caption).toBeVisible();
+        const post = caption.closest("li");
+        if (!post) throw new Error("Expected the published wall post");
+        const publishedPhoto = within(post).getByRole("button", { name: "Open photo 1" });
+        await waitFor(() => expect(publishedPhoto.querySelector("img")).toBeVisible());
         expect(wall.queryByLabelText("Photos")).toBeNull();
         expect(wall.getByText(initialPost.caption)).toBeVisible();
         expect(calls.filter(({ method }) => method !== "GET")).toEqual([
@@ -321,6 +326,11 @@ test(wallScenario, async () => {
             body: { caption: "Our second game", photoIds: [uploadedPhoto.id] },
           },
         ]);
+        expect(
+          calls.some(
+            ({ path, method }) => path === `/photos/${uploadedPhoto.id}` && method === "GET",
+          ),
+        ).toBe(true);
       },
     },
   );
