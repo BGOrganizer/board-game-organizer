@@ -413,14 +413,16 @@ it("shows chat and the Wall before the separate unread query resolves", async ()
     photoUploadsAvailable: false,
   };
   event = { ...event, socialAccess: approval };
-  const response = Promise.withResolvers<Response>();
-  pendingSocial = response.promise;
+  let finish: (value: Response) => void = () => {};
+  pendingSocial = new Promise((resolve) => {
+    finish = resolve;
+  });
   await render(<Fixture />);
   await screen.findByRole("header", { name: event.name });
   expect(screen.getByTestId("event-chat-button")).toHaveAccessibleName("Event chat");
   expect(screen.getByTestId("top-tab-wall")).toBeOnTheScreen();
   expect(reads.some((url) => url.pathname.endsWith("/social/posts"))).toBe(false);
-  await act(() => response.resolve(json({ ...approval, unreadChat: true })));
+  await act(() => finish(json({ ...approval, unreadChat: true })));
   await waitFor(() =>
     expect(screen.getByTestId("event-chat-button")).toHaveAccessibleName(
       "Event chat, unread messages",
