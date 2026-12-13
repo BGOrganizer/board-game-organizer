@@ -79,7 +79,11 @@ it.each([true, false] as const)(
         client.setQueryData(profile, { id: "owner", collection: { snapshot: "snapshot" } });
       },
     });
-    const published = { ...linked, active: { ...linked.active!, snapshot: "new-snapshot" } };
+    const counts = retry ? { withoutExpansions: 1, withExpansions: 2, wishlist: 3 } : undefined;
+    const published = {
+      ...linked,
+      active: { ...linked.active!, snapshot: "new-snapshot", counts },
+    };
     const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
       expect(new URL(url).searchParams.get("x-vercel-protection-bypass")).toBe("fixture-bypass");
       expect(new URL(url).searchParams.get("retry")).toBe(retry ? "true" : null);
@@ -96,7 +100,7 @@ it.each([true, false] as const)(
     expect(f.h.result.current.account.data).toEqual(published);
     expect(f.client.getQueryData(profile)).toEqual({
       id: "owner",
-      collection: { snapshot: "new-snapshot" },
+      collection: { snapshot: "new-snapshot", ...(counts ? { counts } : {}) },
     });
     expect(fetcher).toHaveBeenCalledOnce();
     expect(f.feedback.onOptimisticUpdate).toHaveBeenCalledExactlyOnceWith("sync_bgg");
@@ -169,6 +173,43 @@ it("keeps the existing collection cache fresh when BGG queues the refresh", asyn
   expect(f.h.result.current.account.data).toEqual(account);
   expect(f.client.getQueryData(key)).toBe(collection);
   expect(f.client.getQueryState(key)?.isInvalidated).toBe(false);
+});
+
+it("ignores a published snapshot if the session closes while cancelling its profile read", async () => {
+  const f = setup();
+  const profile = profileViewKeys.view(f.options, "owner");
+  f.client.setQueryData(profile, { id: "owner", collection: { snapshot: "snapshot" } });
+  const oldProfileRead = f.client
+    .fetchQuery({
+      queryKey: profile,
+      queryFn: ({ signal }) =>
+        new Promise<never>((_resolve, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              clearSessionQueryCache(f.client);
+              reject(signal.reason);
+            },
+            { once: true },
+          );
+        }),
+    })
+    .catch(() => undefined);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ...linked,
+        active: { ...linked.active!, snapshot: "new-snapshot" },
+      }),
+    ),
+  );
+  await act(async () => {
+    await f.h.result.current.sync.mutateAsync(false);
+    await oldProfileRead;
+  });
+  expect(f.client.getQueryData(f.key)).toBeUndefined();
+  expect(f.client.getQueryData(profile)).toBeUndefined();
 });
 
 it.each([false, { retry: true, silent: true }] as const)(

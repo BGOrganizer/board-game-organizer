@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { eventId, seat, tableId } from "@/test-fixtures/eventRecords";
+import { eventId, optionId, plannedTable, seat, tableId } from "@/test-fixtures/eventRecords";
 
 const options = {
   apiUrl: "https://guest-host.test",
@@ -163,19 +163,161 @@ it("projects guest preferences during the request and keeps the accepted server 
   act(() =>
     result.current.vote.mutate({
       registrationId,
-      votes: [{ kind: "game", tableId, gameId: 1, vote: "YES" }],
+      votes: [
+        { kind: "game", tableId, gameId: 1, vote: "YES" },
+        { kind: "date", optionId, vote: "IF_NEEDED" },
+        { kind: "location", optionId, vote: "NO" },
+      ],
     }),
   );
   await waitFor(() =>
     expect(client.getQueryData(queryKey)).toEqual({
       ...initial,
       gameVotes: { "1": "YES" },
+      dateVotes: { [optionId]: "IF_NEEDED" },
+      locationVotes: { [optionId]: "NO" },
     }),
   );
   const saved = { ...initial, gameVotes: { "1": "IF_NEEDED" } };
   await act(() => reply(Response.json(saved)));
   await waitFor(() => expect(result.current.vote.isSuccess).toBe(true));
   expect(client.getQueryData(queryKey)).toEqual(saved);
+});
+
+const managed = { ...plannedTable, canManage: true };
+const rosterKey = [...eventRecordKeys.root(options), "seats", eventId, tableId, false, ""];
+const guestRequestId = "00000000-0000-4000-8000-000000000001";
+const guestReceipt = { ...guest, id: guestRequestId, userId: `guest:${guestRequestId}` };
+const initialSeat = { ...seat("first"), seatIndex: 1 };
+const firstPage = { items: [initialSeat], nextCursor: null };
+const roster = { pages: [firstPage], pageParams: [undefined] };
+
+it.each([0, null])(
+  "hydrates a complete manager roster after a guest receipt with seat %s",
+  async (seatIndex) => {
+    const { client, result } = setup();
+    const tableKey = eventRecordKeys.table(options, eventId, tableId);
+    const filteredKey = [...rosterKey.slice(0, -1), "first"];
+    client.setQueryData(tableKey, managed);
+    client.setQueryData(rosterKey, roster);
+    client.setQueryData(filteredKey, roster);
+    const receipt = { ...guestReceipt, seatIndex };
+    transport(() => Response.json(receipt));
+
+    await act(async () => {
+      await result.current.add.mutateAsync({ ...details, requestId: guestRequestId });
+    });
+    expect(client.getQueryData(rosterKey)).toEqual({
+      ...roster,
+      pages: [
+        {
+          ...firstPage,
+          items: [
+            initialSeat,
+            expect.objectContaining({
+              id: receipt.id,
+              position: seatIndex === null ? "WAITING" : "SEATED",
+              seatIndex,
+              name: details.name,
+              username: null,
+              avatarUrl: null,
+            }),
+          ],
+        },
+      ],
+    });
+    expect(client.getQueryData(filteredKey)).toEqual(roster);
+  },
+);
+
+it.each([
+  ["missing table", undefined, roster],
+  ["lost manager access", { ...managed, canManage: false }, roster],
+  ["already confirmed table", { ...managed, eventStatus: "CONFIRMED" }, roster],
+  ["more recent table", { ...managed, eventVersion: 3 }, roster],
+  ["cold roster", managed, undefined],
+  [
+    "partially loaded roster",
+    managed,
+    { ...roster, pages: [{ ...firstPage, nextCursor: "more" }] },
+  ],
+  [
+    "multi-page roster",
+    managed,
+    { pages: [firstPage, firstPage], pageParams: [undefined, "more"] },
+  ],
+  [
+    "matching guest",
+    managed,
+    { ...roster, pages: [{ ...firstPage, items: [{ ...initialSeat, id: guestRequestId }] }] },
+  ],
+  [
+    "occupied seat",
+    managed,
+    { ...roster, pages: [{ ...firstPage, items: [{ ...initialSeat, seatIndex: 0 }] }] },
+  ],
+])("keeps the authoritative snapshot with %s", async (_label, table, cached) => {
+  const { client, result } = setup();
+  client.setQueryData(eventRecordKeys.table(options, eventId, tableId), table);
+  client.setQueryData(rosterKey, cached);
+  transport(() => Response.json(guestReceipt));
+  await act(async () => {
+    await result.current.add.mutateAsync({ ...details, requestId: guestRequestId });
+  });
+  expect(client.getQueryData(rosterKey)).toEqual(cached);
+});
+
+it.each([
+  { id: optionId },
+  { eventId: optionId },
+  { tableId: optionId },
+  { kind: "SELF" },
+  { status: "PENDING" },
+  { guestName: "Another guest" },
+  { seatIndex: undefined },
+])("rejects an invalid guest receipt without replacing the roster (%j)", async (invalid) => {
+  const { client, result } = setup();
+  client.setQueryData(eventRecordKeys.table(options, eventId, tableId), managed);
+  client.setQueryData(rosterKey, roster);
+  transport(() => Response.json({ ...guestReceipt, ...invalid }));
+  await act(async () => {
+    await expect(
+      result.current.add.mutateAsync({ ...details, requestId: guestRequestId }),
+    ).rejects.toThrow("MUTATION_READ_UNVERIFIED");
+  });
+  expect(client.getQueryData(rosterKey)).toEqual(roster);
+});
+
+it("rolls back a rejected guest ballot and preserves other guest preferences", async () => {
+  const { client, result } = setup();
+  const registrationId = "guest/one";
+  const { queryKey } = tableGuestVotesQuery(options, eventId, tableId, registrationId);
+  const otherKey = tableGuestVotesQuery(options, eventId, tableId, "guest/two").queryKey;
+  const initial = { guestName: details.name, dateVotes: {}, locationVotes: {}, gameVotes: {} };
+  const other = { ...initial, guestName: "Guest Bea" };
+  client.setQueryData(queryKey, initial);
+  client.setQueryData(otherKey, other);
+  let reply!: (response: Response) => void;
+  transport(
+    () =>
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+  );
+  act(() =>
+    result.current.vote.mutate({
+      registrationId,
+      votes: [{ kind: "game", tableId, gameId: 1, vote: "YES" }],
+    }),
+  );
+  await waitFor(() =>
+    expect(client.getQueryData(queryKey)).toEqual({ ...initial, gameVotes: { 1: "YES" } }),
+  );
+  expect(client.getQueryData(otherKey)).toEqual(other);
+  await act(() => reply(Response.json({ error: "INVALID_VOTE" }, { status: 400 })));
+  await waitFor(() => expect(result.current.vote.isError).toBe(true));
+  expect(client.getQueryData(queryKey)).toEqual(initial);
+  expect(client.getQueryData(otherKey)).toEqual(other);
 });
 
 it.each(["add", "vote"] as const)(

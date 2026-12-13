@@ -301,6 +301,18 @@ it("registers the people tool outputs and leaves unrelated operations to their o
   expect(open("list_events", {}).container).toBeEmptyDOMElement();
 });
 
+it("hides cached people when the host changes the viewer during paging", async () => {
+  services.callServerTool.mockResolvedValue({
+    ...result("list_friends", { rows: [], nextCursor: null }),
+    _meta: { viewerUserId: "other_viewer" },
+  });
+  open("list_friends", { rows: [{ profile: one }], nextCursor: handle });
+  expect(screen.getByText("Avery")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load users");
+  expect(screen.queryByText("Avery")).toBeNull();
+});
+
 it("renders real BGO contact rows and loads only the next page with the same search arguments", async () => {
   services.callServerTool.mockResolvedValue(
     result("search_users", {
@@ -414,6 +426,26 @@ it("locks only the edited contact and restores that row after a definite rejecti
   expect(screen.getByRole("button", { name: "Avery" })).toBeEnabled();
   fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[0]);
   expect(await screen.findByRole("menuitem", { name: "Follow" })).toBeVisible();
+});
+
+it("hides a contact immediately when blocking from the following list", async () => {
+  const write = Promise.withResolvers<unknown>();
+  services.callServerTool
+    .mockReturnValueOnce(write.promise)
+    .mockResolvedValueOnce(result("list_relationships", { rows: [], nextCursor: null }));
+  open(
+    "list_relationships",
+    { rows: [{ profile: { ...one, isFollowing: true } }], nextCursor: null },
+    { query: { type: "following" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Block" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
+  expect(await screen.findByText("No users found")).toBeVisible();
+  write.resolve(result("block_user", { success: true }));
+  await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(2));
+  expect(screen.queryByText("Avery")).toBeNull();
 });
 
 it("displays the profile identity and stats, including an unknown win percentage", () => {
@@ -591,11 +623,11 @@ it("leaves a follower notice unread on open and requires explicit read and delet
 
 it("dims and locks loaded notifications during a bulk read and restores them on rejection", async () => {
   const write = Promise.withResolvers<unknown>();
-  const other = { ...notification, id: second, title: "Another session" };
+  const other = { ...notification, id: second, title: "Another session", readAt: date };
   services.callServerTool.mockReturnValueOnce(write.promise);
   open("list_notifications", {
     notifications: [notification, other],
-    unreadCount: 2,
+    unreadCount: 1,
     nextCursor: null,
   });
   fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
@@ -611,7 +643,7 @@ it("dims and locks loaded notifications during a bulk read and restores them on 
   write.resolve({ isError: true, structuredContent: { status: 400 } });
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not complete the action");
   expect(screen.getByRole("button", { name: /Game night/ })).toBeEnabled();
-  expect(screen.getAllByRole("button", { name: "Mark as read" })).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: "Mark as read" })).toHaveLength(1);
 });
 
 it("preserves the original notification query and refuses to open a foreign target", async () => {
@@ -877,6 +909,27 @@ it("keeps the existing contact rows during a next-page failure, then retries the
   expect(services.callServerTool).toHaveBeenCalledTimes(2);
   expect(services.callServerTool.mock.calls[0][0]).toEqual(
     services.callServerTool.mock.calls[1][0],
+  );
+});
+
+it("loads the next contact page from a search already opened at a cursor", async () => {
+  services.callServerTool.mockResolvedValueOnce(
+    result("search_users", {
+      users: [{ ...one, id: "user_second", username: "ellie" }],
+      nextCursor: null,
+    }),
+  );
+  open(
+    "search_users",
+    { users: [one], nextCursor: second },
+    { query: { query: "test", cursor: first, limit: 3 } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  expect(await screen.findByText("@ellie")).toBeVisible();
+  expect(screen.getByText("@avery")).toBeVisible();
+  expect(services.callServerTool).toHaveBeenCalledExactlyOnceWith(
+    { name: "search_users", arguments: { query: { query: "test", cursor: second, limit: 3 } } },
+    { signal: expect.any(AbortSignal) },
   );
 });
 

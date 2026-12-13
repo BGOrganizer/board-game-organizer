@@ -36,8 +36,8 @@ export function useSocialMutation<T, R>(
   key: QueryKey,
   name: string,
   run: (input: T, signal: AbortSignal, clientId?: string) => Promise<R>,
-  receive?: (receipt: R, input: T) => Promise<void> | void,
-  affect?: { filters: QueryFilters; change?: (input: T) => OptimisticChange; correlate?: true },
+  receive: (receipt: R, input: T) => Promise<void> | void,
+  affect: { filters: QueryFilters; change?: (input: T) => OptimisticChange; correlate?: true },
 ) {
   const client = useQueryClient();
   const mutationKey = [...key, name] as const;
@@ -49,7 +49,7 @@ export function useSocialMutation<T, R>(
     scope: { id: identity },
     onMutate: async (input): Promise<SocialMutationContext<R>> => {
       if (owner.current !== identity) throw new Error("MUTATION_OWNER_CHANGED");
-      const previous = affect?.correlate
+      const previous = affect.correlate
         ? client
             .getMutationCache()
             .findAll({ mutationKey, exact: true })
@@ -62,7 +62,7 @@ export function useSocialMutation<T, R>(
         : undefined;
       const previousContext = previous?.state.context as SocialMutationContext<R> | undefined;
       // Reusing an ambiguous chat request protects a manual retry if the first response was lost.
-      const clientId = affect?.correlate
+      const clientId = affect.correlate
         ? previous?.state.status === "error" && outcomeUncertain(previous.state.error)
           ? previousContext?.clientId
           : withClientRequestId<{ clientRequestId?: string }>({}).clientRequestId
@@ -70,8 +70,8 @@ export function useSocialMutation<T, R>(
       const operation = await beginOptimisticOperation(
         client,
         mutationKey,
-        affect?.filters ?? { queryKey: key, predicate: () => false },
-        affect?.change?.(input),
+        affect.filters,
+        affect.change?.(input),
         [],
         undefined,
         identity,
@@ -81,7 +81,7 @@ export function useSocialMutation<T, R>(
     mutationFn: async (input: T, { mutationKey }) => {
       const signal = await optimisticMutationSignal(client, mutationKey, input);
       if (owner.current !== identity) throw new Error("MUTATION_OWNER_CHANGED");
-      const mutation = affect?.correlate
+      const mutation = affect.correlate
         ? client.getMutationCache().find({
             mutationKey,
             exact: true,
@@ -101,7 +101,7 @@ export function useSocialMutation<T, R>(
       context.receipt = receipt;
       operation.acknowledge();
       try {
-        await receive?.(receipt, input);
+        await receive(receipt, input);
       } finally {
         operation.commit((_, key) => optimisticBaseData(client, key));
       }
@@ -111,7 +111,7 @@ export function useSocialMutation<T, R>(
       if (!operation?.active) return;
       try {
         if (communityAccessDenied(error)) await client.invalidateQueries({ queryKey: key });
-        else if (affect && outcomeUncertain(error)) await client.invalidateQueries(affect.filters);
+        else if (outcomeUncertain(error)) await client.invalidateQueries(affect.filters);
       } finally {
         operation.rollback();
       }

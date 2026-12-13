@@ -55,6 +55,12 @@ describe("wall receipts", () => {
     });
     expect(posts.pages[1].items).toEqual([older]);
   });
+
+  it("leaves an unloaded wall unchanged when projecting a reaction or deletion", () => {
+    const applyLove = postChange(older.id, (value) => setViewerReaction(value, "love"));
+    expect(applyLove(undefined)).toBeUndefined();
+    expect(removeWallPost(undefined, older.id)).toBeUndefined();
+  });
 });
 
 describe("optimistic wall reactions", () => {

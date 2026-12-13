@@ -73,7 +73,8 @@ it("opens the native chooser and sends every exact chunk before making a complet
   fireEvent.change(input, { target: { files: [] } });
   expect(callServerTool).not.toHaveBeenCalled();
   fireEvent.change(input, { target: { files: [file] } });
-  expect(await screen.findByLabelText("Loading…")).toBeVisible();
+  expect(screen.getByText("club.png").closest('[aria-busy="true"]')).toHaveClass("opacity-55");
+  expect(screen.queryByLabelText("Loading…")).toBeNull();
   expect(screen.getByRole("button", { name: "Upload group logo" })).toBeDisabled();
   expect(input).toBeDisabled();
   fireEvent.change(input, { target: { files: [file] } });
@@ -81,7 +82,8 @@ it("opens the native chooser and sends every exact chunk before making a complet
   expect(changed).not.toHaveBeenCalled();
   expect(pending.mock.calls).toEqual([[true]]);
   gate.resolve(response("start_group_logo", { id: assetId }));
-  expect(await screen.findByText("club.png")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Remove logo" })).toBeEnabled();
+  expect(screen.getByText("club.png").closest('[aria-busy="true"]')).toBeNull();
   expect(changed).toHaveBeenCalledExactlyOnceWith(assetId);
   expect(pending.mock.calls).toEqual([[true], [false]]);
 

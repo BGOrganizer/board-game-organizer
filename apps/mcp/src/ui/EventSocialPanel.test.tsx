@@ -4,10 +4,11 @@ import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import type { App } from "@modelcontextprotocol/ext-apps";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { McpEventChat } from "./McpEventChat";
 import { McpEventWall } from "./McpEventWall";
+import { applySocialReceipt } from "./useMcpEventSocial";
 
 const i18n = setupI18n({ locale: "en", messages: { en: {} } });
 const eventId = "event";
@@ -155,6 +156,122 @@ it("reuses the chat request ID after a lost response and keeps the failed draft"
   expect(calls[0]).toEqual(calls[1]);
 });
 
+it("rejects a chat receipt that belongs to a different message", async () => {
+  fixture("chat", ({ name, arguments: args }) => {
+    if (name === "get_event_social_access") return access;
+    if (name === "list_event_chat_messages") return { items: [], nextCursor: null };
+    return {
+      id: "reply",
+      author: user,
+      text: "Other contents",
+      createdAt: post.createdAt,
+      clientId: args?.body?.clientId,
+    };
+  });
+  const input = await screen.findByRole("textbox", { name: "Write a message" });
+  fireEvent.change(input, { target: { value: "Hello" } });
+  fireEvent.submit(input.closest("form") as HTMLFormElement);
+  expect(await screen.findByText("Could not send. Try again.")).toBeVisible();
+  expect(input).toHaveValue("Hello");
+  expect(screen.queryByText("Other contents")).toBeNull();
+});
+
+it("keeps a single message when a refresh sees the receipt before the write responds", async () => {
+  const write = Promise.withResolvers<void>();
+  let refreshed = false;
+  let receipt: unknown;
+  fixture("chat", async ({ name, arguments: args }) => {
+    if (name === "get_event_social_access") return access;
+    if (name === "list_event_chat_messages")
+      return { items: refreshed ? [receipt] : [], nextCursor: null };
+    receipt = {
+      id: "reply",
+      author: user,
+      text: "Hello",
+      createdAt: post.createdAt,
+      clientId: args?.body?.clientId,
+    };
+    await write.promise;
+    return receipt;
+  });
+  const input = await screen.findByRole("textbox", { name: "Write a message" });
+  fireEvent.change(input, { target: { value: "Hello" } });
+  fireEvent.submit(input.closest("form") as HTMLFormElement);
+  expect((await screen.findByText("Hello", { selector: "li p" })).closest("li")).toHaveClass(
+    "opacity-55",
+  );
+  refreshed = true;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await waitFor(() => {
+    expect(screen.getByText("Hello", { selector: "li p" }).closest("li")).not.toHaveClass(
+      "opacity-55",
+    );
+  });
+  write.resolve();
+  await waitFor(() => expect(input).toHaveValue(""));
+  expect(screen.getAllByText("Hello", { selector: "li p" })).toHaveLength(1);
+});
+
+it("applies a social receipt after canceling a stale fetch without reviving purged cache entries", async () => {
+  const client = new QueryClient();
+  clients.push(client);
+  const queryKey = ["mcp-event-social", "owner", "event", "test"];
+  const old = { pages: [{ items: ["old"], nextCursor: null }], pageParams: [""] };
+  const saved = { pages: [{ items: ["confirmed"], nextCursor: null }], pageParams: [""] };
+  client.setQueryData(queryKey, old);
+  const delayed = Promise.withResolvers<typeof old>();
+  const fetch = client.fetchQuery({ queryKey, queryFn: () => delayed.promise });
+  const completed = fetch.catch(() => undefined);
+  await applySocialReceipt(client, queryKey, () => saved);
+  delayed.resolve(old);
+  await completed;
+  expect(client.getQueryData(queryKey)).toEqual(saved);
+  expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+
+  const racing = applySocialReceipt(client, queryKey, () => saved);
+  client.removeQueries({ queryKey });
+  await racing;
+  await applySocialReceipt(client, queryKey, () => saved);
+  expect(client.getQueryData(queryKey)).toBeUndefined();
+});
+
+it("adds a confirmed message without changing a loaded older page or the next draft", async () => {
+  const write = Promise.withResolvers<void>();
+  const older = { id: "older", author: user, text: "Earlier", createdAt: "2029-01-01T10:00:00Z" };
+  fixture("chat", async ({ name, arguments: args }) => {
+    if (name === "get_event_social_access") return access;
+    if (name === "list_event_chat_messages")
+      return args?.query?.before
+        ? { items: [older], nextCursor: null }
+        : { items: [], nextCursor: "earlier" };
+    await write.promise;
+    return {
+      id: "reply",
+      author: user,
+      text: "Hello",
+      createdAt: post.createdAt,
+      clientId: args?.body?.clientId,
+    };
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Earlier messages" }));
+  expect(await screen.findByText("Earlier")).toBeVisible();
+  const input = screen.getByRole("textbox", { name: "Write a message" });
+  fireEvent.change(input, { target: { value: "Hello" } });
+  fireEvent.submit(input.closest("form") as HTMLFormElement);
+  expect((await screen.findByText("Hello", { selector: "li p" })).closest("li")).toHaveClass(
+    "opacity-55",
+  );
+  fireEvent.change(input, { target: { value: "The next draft" } });
+  write.resolve();
+  await waitFor(() => {
+    expect(screen.getByText("Hello", { selector: "li p" }).closest("li")).not.toHaveClass(
+      "opacity-55",
+    );
+  });
+  expect(screen.getByText("Earlier")).toBeVisible();
+  expect(input).toHaveValue("The next draft");
+});
+
 it("fails closed when the caller can see the event but is not eligible for chat", async () => {
   const mock = fixture("chat", { get_event_social_access: { ...access, canChat: false } });
   expect(await screen.findByText("Event chat is unavailable.")).toBeVisible();
@@ -244,6 +361,38 @@ it("uploads selected bytes through an app-only tool and publishes with the verif
   expect(screen.queryByText("Our table", { selector: "p" })).toBeNull();
 });
 
+it("shows a dimmed photo-only post until publishing returns the confirmed post", async () => {
+  const upload = Promise.withResolvers<{ id: string; width: number; height: number }>();
+  const mock = fixture("wall", {
+    get_event_social_access: access,
+    list_event_wall_posts: { items: [], nextCursor: null },
+    upload_event_wall_photo: upload.promise,
+    publish_event_wall_post: { ...post, caption: "" },
+  });
+  expect(await screen.findByText("No posts yet")).toBeVisible();
+  const file = new File(["photo"], "sample.webp", { type: "image/webp" });
+  Object.defineProperty(file, "arrayBuffer", {
+    value: async () => new Uint8Array([1, 2, 3]).buffer,
+  });
+  fireEvent.change(screen.getByLabelText("Photos"), { target: { files: [file] } });
+  const button = screen.getByRole("button", { name: "Publish post" });
+  fireEvent.submit(button.closest("form") as HTMLFormElement);
+  expect(
+    (await screen.findByRole("img", { name: "From the event wall" })).closest('[aria-busy="true"]'),
+  ).toHaveClass("opacity-55");
+  expect(button).toBeDisabled();
+  upload.resolve({ id: "asset", width: 30, height: 30 });
+  await waitFor(() =>
+    expect(mock).toHaveBeenCalledWith(
+      {
+        name: "publish_event_wall_post",
+        arguments: { params: { eventId }, body: { caption: "", photoIds: ["asset"] } },
+      },
+      { signal: undefined },
+    ),
+  );
+});
+
 it("updates the selected reaction and counts immediately, then rolls back only the rejected change", async () => {
   const saved = {
     ...post,
@@ -252,15 +401,21 @@ it("updates the selected reaction and counts immediately, then rolls back only t
     reactions: { ...post.reactions, like: 2 },
   };
   let write = Promise.withResolvers<unknown>();
-  fixture("wall", ({ name }) => {
+  const calls = fixture("wall", ({ name }) => {
     if (name === "get_event_social_access") return { ...access, canPost: false };
     if (name === "list_event_wall_posts") return { items: [saved], nextCursor: null };
     if (name === "set_event_wall_reaction") return write.promise;
   });
   const like = await screen.findByRole("button", { name: "Like" });
   const love = screen.getByRole("button", { name: "Love" });
-  fireEvent.click(love);
+  act(() => {
+    fireEvent.click(love);
+    fireEvent.click(screen.getByRole("button", { name: "Trophy" }));
+  });
   await waitFor(() => expect(love).toHaveAttribute("aria-pressed", "true"));
+  expect(calls.mock.calls.filter(([call]) => call.name === "set_event_wall_reaction")).toHaveLength(
+    1,
+  );
   expect(like).toHaveTextContent("1");
   expect(love).toHaveTextContent("1");
   write.reject(new Error("Rejected by host"));
@@ -331,6 +486,35 @@ it("projects a pending comment and count and keeps the failed draft for retry", 
   });
 });
 
+it("appends a saved comment after an already paged thread", async () => {
+  fixture("wall", ({ name, arguments: args }) => {
+    if (name === "get_event_social_access") return { ...access, canPost: false };
+    if (name === "list_event_wall_posts")
+      return { items: [{ ...post, photos: [], commentCount: 2 }], nextCursor: null };
+    if (name === "list_event_wall_comments")
+      return args?.query?.cursor
+        ? {
+            items: [{ ...comment, id: "second", text: "Another earlier comment" }],
+            nextCursor: null,
+          }
+        : {
+            items: [{ ...comment, id: "first", text: "An earlier comment" }],
+            nextCursor: "second",
+          };
+    if (name === "add_event_wall_comment") return comment;
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Comments 2" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  expect(await screen.findByText("Another earlier comment")).toBeVisible();
+  const input = screen.getByRole("textbox", { name: "Write a comment" });
+  fireEvent.change(input, { target: { value: comment.text } });
+  fireEvent.submit(input.closest("form") as HTMLFormElement);
+  await waitFor(() => expect(input).toHaveValue(""));
+  expect(screen.getByText("An earlier comment")).toBeVisible();
+  expect(screen.getByText("Another earlier comment")).toBeVisible();
+  expect(screen.getAllByText(comment.text, { selector: "p" })).toHaveLength(1);
+});
+
 it("publishes a caption without uploading a photo when storage is unavailable", async () => {
   const mock = fixture("wall", {
     get_event_social_access: { ...access, photoUploadsAvailable: false },
@@ -360,6 +544,7 @@ it("publishes a caption without uploading a photo when storage is unavailable", 
 });
 
 it("marks only displayed chat messages read when the user requests it", async () => {
+  const mark = Promise.withResolvers<{ throughId: string; unreadChat: boolean }>();
   const mock = fixture("chat", {
     get_event_social_access: { ...access, unreadChat: true },
     list_event_chat_messages: {
@@ -369,7 +554,7 @@ it("marks only displayed chat messages read when the user requests it", async ()
       ],
       nextCursor: null,
     },
-    mark_event_chat_read: { throughId: "latest", unreadChat: false },
+    mark_event_chat_read: mark.promise,
   });
   const button = await screen.findByRole("button", { name: "Mark as read" });
   expect(mock.mock.calls.map(([call]) => call.name)).not.toContain("mark_event_chat_read");
@@ -382,6 +567,28 @@ it("marks only displayed chat messages read when the user requests it", async ()
       },
       { signal: undefined },
     ),
+  );
+  expect(button).toBeDisabled();
+  expect(button).toHaveClass("opacity-55");
+  await act(async () => mark.resolve({ throughId: "latest", unreadChat: false }));
+});
+
+it("refreshes the unread indicator when a chat read receipt omits the badge state", async () => {
+  let unreadChat = true;
+  const mock = fixture("chat", ({ name }) => {
+    if (name === "get_event_social_access") return { ...access, unreadChat };
+    if (name === "list_event_chat_messages")
+      return {
+        items: [{ id: "latest", author: user, text: "Latest", createdAt: post.createdAt }],
+        nextCursor: null,
+      };
+    unreadChat = false;
+    return { throughId: "latest" };
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Mark as read" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull());
+  expect(mock.mock.calls.filter(([call]) => call.name === "get_event_social_access")).toHaveLength(
+    2,
   );
 });
 
@@ -402,11 +609,14 @@ it("requires confirmation before removing a wall post and allows an unsuccessful
     {
       get_event_social_access: { ...access, photoUploadsAvailable: false },
       list_event_wall_posts: { items: [{ ...post, photos: [] }], nextCursor: null },
+      list_event_wall_comments: { items: [], nextCursor: null },
       delete_event_wall_post: deletion.promise,
     },
     errors,
   );
   try {
+    fireEvent.click(await screen.findByRole("button", { name: "Comments 0" }));
+    expect(await screen.findByRole("textbox", { name: "Write a comment" })).toBeVisible();
     fireEvent.click(await screen.findByRole("button", { name: "Delete post" }));
     const firstConfirm = await screen.findByRole("dialog", { name: "Delete post" });
     expect(screen.getByText(post.caption)).toBeVisible();

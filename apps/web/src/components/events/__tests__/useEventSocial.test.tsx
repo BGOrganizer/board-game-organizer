@@ -4,8 +4,10 @@ import type {
   EventWallPost,
 } from "@board-game-organizer/schemas";
 import {
+  clearSessionQueryCache,
   eventSocialAccessQueryKey,
   eventWallPhotoRequest,
+  profileQueryOptions,
   useEventChat,
   useEventSocialAccess,
   useEventWall,
@@ -123,7 +125,12 @@ it("keeps independent chat drafts visible and deduplicates a polled receipt ahea
     });
   });
   vi.stubGlobal("fetch", fetcher);
-  const model = renderHook(() => useEventChat(options, eventId, true), { wrapper: wrapper() });
+  const hookWrapper = wrapper();
+  clients.at(-1)?.setQueryData(profileQueryOptions(options).queryKey, {
+    id: options.userId,
+    username: "cached-player",
+  });
+  const model = renderHook(() => useEventChat(options, eventId, true), { wrapper: hookWrapper });
   await waitFor(() => expect(model.result.current.lastConfirmedMessageId).toBe(ids[0]));
 
   const rejected = deferred<unknown>();
@@ -135,7 +142,7 @@ it("keeps independent chat drafts visible and deduplicates a polled receipt ahea
   const pending = () => model.result.current.messages.filter((row) => row.pending);
   await waitFor(() => expect(pending()).toHaveLength(2));
   expect(new Set(pending().map((row) => row.id)).size).toBe(2);
-  expect(pending()[0].author).toMatchObject({ id: options.userId, username: "" });
+  expect(pending()[0].author).toMatchObject({ id: options.userId, username: "cached-player" });
   expect(model.result.current.lastConfirmedMessageId).toBe(ids[0]);
   expect(idsByRequest).toHaveLength(1);
 
@@ -225,6 +232,124 @@ it("clears chat attention while reading the fetched boundary and preserves unrea
   await act(() => receipt.resolve(Response.json({ throughId: ids[0], unreadChat: true })));
   await waitFor(() => expect(client.getQueryData(key)).toMatchObject({ unreadChat: true }));
   await act(() => refresh.resolve(Response.json(access)));
+});
+
+it("keeps newer chat unread when marking an earlier message and respects access lost during the write", async () => {
+  const receipt = deferred<Response>();
+  const access = {
+    canChat: true,
+    canReadWall: true,
+    canPost: true,
+    unreadChat: true,
+    photoUploadsAvailable: true,
+  };
+  const revoked = {
+    canChat: false,
+    canReadWall: false,
+    canPost: false,
+    unreadChat: false,
+    photoUploadsAvailable: false,
+  };
+  let allowed = true;
+  const fetcher = vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") return receipt.promise;
+    if (new URL(input).pathname.endsWith("/social/chat"))
+      return Response.json({
+        items: [message(0, "Earlier"), message(1, "Newest")],
+        nextCursor: null,
+      });
+    return Response.json(allowed ? access : revoked);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const model = renderHook(
+    () => ({
+      chat: useEventChat(options, eventId, true),
+      access: useEventSocialAccess(options, eventId),
+    }),
+    { wrapper: wrapper() },
+  );
+  await waitFor(() => {
+    expect(model.result.current.chat.lastConfirmedMessageId).toBe(ids[1]);
+    expect(model.result.current.access.data?.unreadChat).toBe(true);
+  });
+  act(() => model.result.current.chat.markRead.mutate(ids[0]));
+  await waitFor(() =>
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true),
+  );
+  expect(model.result.current.access.data?.unreadChat).toBe(true);
+  allowed = false;
+  await act(async () => {
+    await model.result.current.access.refetch();
+  });
+  await act(() => receipt.resolve(Response.json({ throughId: ids[0], unreadChat: true })));
+  await waitFor(() => expect(model.result.current.chat.markRead.isSuccess).toBe(true));
+  expect(model.result.current.access.data).toEqual(revoked);
+});
+
+it("abandons a failed chat write if the viewer signs out before its response", async () => {
+  const reply = deferred<Response>();
+  const fetcher = vi.fn(async (_input: string, init?: RequestInit) =>
+    init?.method === "POST"
+      ? reply.promise
+      : Response.json({ items: [message(0, "Previously loaded")], nextCursor: null }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  const hookWrapper = wrapper();
+  const client = clients.at(-1);
+  if (!client) throw new Error("Missing test query client");
+  const model = renderHook(({ active }) => useEventChat(options, eventId, active), {
+    wrapper: hookWrapper,
+    initialProps: { active: true },
+  });
+  await waitFor(() => expect(model.result.current.lastConfirmedMessageId).toBe(ids[0]));
+  const failed = deferred<unknown>();
+  act(() => {
+    void model.result.current.send.mutateAsync("Draft before sign-out").catch(failed.resolve);
+  });
+  await waitFor(() =>
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true),
+  );
+  model.rerender({ active: false });
+  act(() => clearSessionQueryCache(client));
+  const requestCount = fetcher.mock.calls.length;
+  await act(async () => {
+    reply.resolve(Response.json({ error: "SESSION_ENDED" }, { status: 503 }));
+    expect(await failed.promise).toMatchObject({ status: 503 });
+  });
+  expect(fetcher).toHaveBeenCalledTimes(requestCount);
+  expect(
+    client.getQueryData(["event-social", options.apiUrl, options.userId, eventId, "chat"]),
+  ).toBeUndefined();
+});
+
+it("does not dispatch a queued message if the mounted chat changes event before sending", async () => {
+  const preparation = deferred<void>();
+  const fetcher = vi.fn(async (_input: string, _init?: RequestInit) =>
+    Response.json({ items: [message(0, "Previous")], nextCursor: null }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  const hookWrapper = wrapper();
+  const client = clients.at(-1);
+  if (!client) throw new Error("Missing test query client");
+  const cancelReads = vi
+    .spyOn(client, "cancelQueries")
+    .mockImplementationOnce(() => preparation.promise);
+  const model = renderHook(({ event }) => useEventChat(options, event, true), {
+    wrapper: hookWrapper,
+    initialProps: { event: eventId },
+  });
+  await waitFor(() => expect(model.result.current.lastConfirmedMessageId).toBe(ids[0]));
+  const failure = deferred<unknown>();
+  act(() => {
+    void model.result.current.send.mutateAsync("Draft before event change").catch(failure.resolve);
+  });
+  await waitFor(() => expect(cancelReads).toHaveBeenCalled());
+  model.rerender({ event: "event-two" });
+  await act(async () => {
+    preparation.resolve();
+    expect(await failure.promise).toMatchObject({ message: "MUTATION_OWNER_CHANGED" });
+  });
+  expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
 });
 
 it("shows pending wall posts and comments and rolls back only the rejected reaction", async () => {
@@ -321,6 +446,49 @@ it("shows pending wall posts and comments and rolls back only the rejected react
   });
   expect(model.result.current.wall.posts).toEqual(posts);
   expect(model.result.current.comments.comments).toEqual(comments);
+});
+
+it("uses the authoritative reaction receipt and unlocks the post while the refresh is pending", async () => {
+  const write = deferred<Response>();
+  const refresh = deferred<Response>();
+  const original: EventWallPost = {
+    id: ids[0],
+    author: message(0, "").author,
+    createdAt: message(0, "").createdAt,
+    caption: "Saved post",
+    photos: [],
+    commentCount: 0,
+    reactions: { like: 0, love: 0, celebrate: 0, trophy: 0 },
+    viewerReaction: null,
+  };
+  const saved: EventWallPost = {
+    ...original,
+    viewerReaction: "love",
+    reactions: { ...original.reactions, love: 2 },
+  };
+  let written = false;
+  vi.stubGlobal("fetch", async (_input: string, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      const receipt = await write.promise;
+      written = true;
+      return receipt;
+    }
+    return written ? refresh.promise : Response.json({ items: [original], nextCursor: null });
+  });
+  const model = renderHook(() => useEventWall(options, eventId, true), { wrapper: wrapper() });
+  await waitFor(() => expect(model.result.current.posts).toEqual([original]));
+  act(() => model.result.current.reactToPost.mutate({ postId: original.id, emoji: "love" }));
+  await waitFor(() => {
+    expect(model.result.current.posts[0].reactions.love).toBe(1);
+    expect(model.result.current.lockedPostIds.has(original.id)).toBe(true);
+  });
+  await act(() => write.resolve(Response.json(saved)));
+  await waitFor(() => {
+    expect(model.result.current.list.isFetching).toBe(true);
+    expect(model.result.current.posts).toEqual([saved]);
+    expect(model.result.current.lockedPostIds.has(original.id)).toBe(false);
+  });
+  await act(() => refresh.resolve(Response.json({ items: [saved], nextCursor: null })));
 });
 
 it("keeps upload and deletion optimistic from dispatch and rolls back only the failing write", async () => {

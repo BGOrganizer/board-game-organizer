@@ -157,7 +157,7 @@ export function useBggAccount({
       if (!operation?.active) return;
       const previous = optimisticBaseData(client, key) as BggAccountResponse | undefined;
       const published = data.active?.snapshot !== previous?.active?.snapshot ? data.active : null;
-      const profileKey = profileViewKeys.view(options, userId ?? "");
+      const profileKey = profileViewKeys.view(options, String(operation.resource[2]));
       if (published) {
         await client.cancelQueries({ queryKey: profileKey, exact: true });
         if (!operation.active) return;

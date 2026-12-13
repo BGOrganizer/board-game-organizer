@@ -13,6 +13,7 @@ import {
   eventRecordKeys,
   groupPeopleQuery,
   groupRecordKeys,
+  groupRecordsPageQuery,
   notificationAttentionQuery,
   useGroupCreationDraft,
   useGroupPeople,
@@ -135,6 +136,44 @@ it.each(["moderation", "mine"] as const)(
     expect(client.getQueryData(key)).toBe(scope === "moderation" ? privateReview : undefined);
   },
 );
+
+it("keys group discovery defaults and owned sort criteria independently", async () => {
+  const { client, options } = setup();
+  const fetch = vi.fn(async (_input: RequestInfo | URL) =>
+    Response.json({ items: [], nextCursor: null }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const discovery = { friends: true, position: { latitude: 41.9, longitude: 12.5 } };
+  const near = groupRecordsPageQuery(
+    options,
+    "public",
+    "Roma",
+    undefined,
+    undefined,
+    undefined,
+    discovery,
+  );
+  const narrow = groupRecordsPageQuery(options, "public", "Roma", undefined, undefined, undefined, {
+    ...discovery,
+    radiusKm: 5,
+  });
+  const sorted = groupRecordsPageQuery(options, "mine", "", undefined, undefined, {
+    sort: "date",
+    direction: "asc",
+  });
+  expect(near.queryKey).not.toEqual(narrow.queryKey);
+  expect(sorted.queryKey).not.toEqual(groupRecordsPageQuery(options).queryKey);
+  for (const query of [near, narrow, sorted]) await client.fetchInfiniteQuery(query);
+  const parameters = fetch.mock.calls.map(([url]) => request(url).searchParams);
+  expect(parameters[0].get("friends")).toBe("true");
+  expect(parameters[0].get("nearLat")).toBe("41.9");
+  expect(parameters[0].get("nearLng")).toBe("12.5");
+  expect(Number(parameters[0].get("radiusKm"))).toBeGreaterThan(5);
+  expect(parameters[1].get("radiusKm")).toBe("5");
+  expect(parameters[2].get("sort")).toBe("date");
+  expect(parameters[2].get("direction")).toBe("asc");
+  expect(parameters[2].has("radiusKm")).toBe(false);
+});
 
 it("exposes only the current actor's rejected creation draft and keeps its CID stable without automatic resubmission", async () => {
   const { client, options, wrapper } = setup();

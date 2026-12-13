@@ -82,7 +82,8 @@ it("deletion cancels held/queued children and their provisional rows, without lo
     () => ({
       events: useEventRecordActions(options, ""),
       groups: useGroupRecordActions(options, groupRecord.id),
-      list: useEventRecords(options, { section: "mine" }),
+      list: useEventRecords(options),
+      groupList: useEventRecords(options, { groupId: groupRecord.id }),
     }),
     { wrapper },
   );
@@ -93,6 +94,10 @@ it("deletion cancels held/queued children and their provisional rows, without lo
   });
   await waitFor(() => expect(release).toBeDefined());
   expect(hook.result.current.list.items).toHaveLength(3);
+  expect(hook.result.current.groupList.items.map((row) => row.name).sort()).toEqual([
+    "Held first",
+    "Queued deleted child",
+  ]);
   act(() =>
     hook.result.current.groups.remove.mutate({
       id: groupRecord.id,

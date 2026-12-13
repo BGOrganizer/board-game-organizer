@@ -165,6 +165,60 @@ it("reuses cached Event projections across parent renders and equivalent filter 
   client.clear();
 });
 
+it("marks only the event with an active write and restores interaction after a rollback", async () => {
+  const { client, options, wrapper } = setup();
+  const affected = { queryKey: eventRecordKeys.root(options) };
+  const rows = [plannedEvent, { ...plannedEvent, id: "another-event" }];
+  client.setQueryData(eventRecordsQuery(options).queryKey, {
+    pages: [{ items: rows, nextCursor: null }],
+    pageParams: [""],
+  });
+  const hook = renderHook(() => useEventRecords({ ...options, enabled: false }), { wrapper });
+  let operation!: Awaited<ReturnType<typeof beginOptimisticOperation>>;
+  await act(async () => {
+    operation = await beginOptimisticOperation(
+      client,
+      [...affected.queryKey, eventId, "write"],
+      affected,
+    );
+  });
+  expect(hook.result.current.items).toEqual([{ ...plannedEvent, pending: true }, rows[1]]);
+  act(() => operation.rollback());
+  expect(hook.result.current.items).toEqual(rows);
+  hook.unmount();
+  client.clear();
+});
+
+it("does not give a cached personal list an authenticated owner", () => {
+  const { client, options, wrapper } = setup();
+  const anonymous = { ...options, userId: undefined, enabled: false };
+  const known = { ...plannedEvent, canManage: false };
+  const history = {
+    ...plannedTable,
+    eventStatus: "TERMINATED" as const,
+    confirmed: { gameId: 1, playerIds: ["owner"], startsAt: "2030-06-03T18:00:00Z" },
+  };
+  const personal = { section: "mine" as const };
+  const page = <T,>(row: T) => ({ pages: [{ items: [row], nextCursor: null }], pageParams: [""] });
+  client.setQueryData(eventRecordsQuery(anonymous).queryKey, page(known));
+  client.setQueryData(recordTablesQuery(anonymous, null).queryKey, page(history));
+  client.setQueryData(recordTablesQuery(anonymous, null, personal).queryKey, page(history));
+  const hook = renderHook(
+    () => ({
+      events: useEventRecords(anonymous),
+      history: useRecordTables(anonymous, null),
+      scheduled: useRecordTables(anonymous, null, personal),
+    }),
+    { wrapper },
+  );
+  expect(hook.result.current.events.items).toEqual([]);
+  expect(hook.result.current.history.items).toEqual([]);
+  expect(hook.result.current.scheduled.items).toEqual([]);
+  expect(options.getToken).not.toHaveBeenCalled();
+  hook.unmount();
+  client.clear();
+});
+
 it("reuses History projections when the same status filter is recreated", () => {
   const { client, options, wrapper } = setup();
   const row = {
