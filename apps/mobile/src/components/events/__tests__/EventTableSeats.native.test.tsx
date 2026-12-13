@@ -300,6 +300,7 @@ it("shows a single at-sign for a seated guest in the roster and reorder editor",
   snapshot.registrations.push(guest);
   await render(<Fixture />);
   expect(await screen.findByText("@Guest Alice")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Guest" })).toBeVisible();
   await startOrder();
   expect(screen.getByText("@Guest Alice")).toBeVisible();
 });

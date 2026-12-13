@@ -10,8 +10,11 @@ import { useCommunityApi } from "@/lib/useCommunityApi";
 
 export function TableInviteLinkRow({ tableId, disabled }: { tableId: string; disabled: boolean }) {
   const { t } = useLingui();
-  const create = useInvites({ ...useCommunityApi(), token: null, tableId });
-  const data = create.data;
+  const options = useCommunityApi();
+  const create = useInvites({ ...options, token: null, tableId });
+  const signedIn = options.enabled !== false && Boolean(options.userId);
+  const unavailable = disabled || !signedIn || create.isPending;
+  const data = signedIn ? create.data : undefined;
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -37,7 +40,7 @@ export function TableInviteLinkRow({ tableId, disabled }: { tableId: string; dis
         size="sm"
         variant="primary"
         aria-label={t`Generate invite`}
-        isDisabled={disabled || create.isPending}
+        isDisabled={unavailable}
         onPress={() => {
           setCopied(false);
           create.mutate();
@@ -54,7 +57,7 @@ export function TableInviteLinkRow({ tableId, disabled }: { tableId: string; dis
             isIconOnly
             size="sm"
             variant="outline"
-            isDisabled={create.isPending}
+            isDisabled={unavailable}
             aria-label={copied ? t`Copied!` : t`Copy`}
             onPress={() => void copy(data.link)}
           >

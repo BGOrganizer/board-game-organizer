@@ -92,12 +92,17 @@ function project(client: QueryClient, journal: Journal, entry: Entry, baseChange
     const before = entry.query.state.data;
     publishLocalData(client, entry.query, data);
     // An ACK can change the persisted base while the projected UI value stays identical.
+    const cache = client.getQueryCache();
     if (
       before === entry.query.state.data &&
       baseChanged &&
-      client.getQueryCache().get(entry.query.queryHash) === entry.query
+      cache.get(entry.query.queryHash) === entry.query
     )
-      entry.query.setState({});
+      cache.notify({
+        type: "updated",
+        query: entry.query,
+        action: { type: "setState", state: {} },
+      });
   } finally {
     journal.writing = false;
   }

@@ -1,7 +1,7 @@
 import type { TableInviteClaimReceipt } from "@board-game-organizer/schemas";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
 import { apiHeaders, withProtectionBypass } from "../../common/api";
-import { useScopedMutations } from "../../common/hooks/useScopedMutations";
 import type { MutationFeedback } from "../../common/mutationFeedback";
 import {
   beginOptimisticOperation,
@@ -148,9 +148,25 @@ export function useInvites({
       feedback?.onError?.(error, "create_invite");
     },
   });
-  const successful = useScopedMutations({ mutationKey, exact: true, status: "success" });
-  // Invitation links stay in the session's mutation cache and never enter disk persistence.
-  const latest = successful.at(-1)?.state.data as InviteRow | undefined;
-  const previous = latest && Date.parse(latest.expiresAt) > Date.now() ? latest : undefined;
-  return { ...create, data: create.data ?? previous };
+  // Read only successful receipts still owned by this session's in-memory mutation cache.
+  const cache = client.getMutationCache();
+  const subscribe = useCallback(
+    (changed: () => void) =>
+      cache.subscribe((event) => {
+        // TanStack emits removal events before bulk clear finishes mutating its cache.
+        if (event.type === "removed") queueMicrotask(changed);
+        if (event.type === "updated" && event.action.type === "success") changed();
+      }),
+    [cache],
+  );
+  const receipt = useSyncExternalStore(
+    subscribe,
+    () => {
+      const latest = cache.findAll({ mutationKey, exact: true, status: "success" }).at(-1)?.state
+        .data as InviteRow | undefined;
+      return latest && Date.parse(latest.expiresAt) > Date.now() ? latest : undefined;
+    },
+    () => undefined,
+  );
+  return { ...create, data: receipt };
 }

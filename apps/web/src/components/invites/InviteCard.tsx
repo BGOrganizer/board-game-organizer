@@ -2,7 +2,6 @@
 
 import { useInvites } from "@board-game-organizer/shared";
 import { useAuth } from "@clerk/nextjs";
-import { useEffect, useState } from "react";
 import { useMutationFeedback } from "@/lib/useMutationFeedback";
 import { InviteCardView } from "./InviteCardView";
 
@@ -21,26 +20,10 @@ export function InviteCard({
 }) {
   const { getToken, userId, isLoaded, isSignedIn } = useAuth();
   const mutationFeedback = useMutationFeedback();
-  const [token, setToken] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!isLoaded || !isSignedIn) {
-      setToken(null);
-      return;
-    }
-    let active = true;
-    getToken()
-      .then((tok) => active && setToken(tok ?? null))
-      .catch(() => active && setToken(null));
-    return () => {
-      active = false;
-    };
-  }, [isLoaded, isSignedIn, getToken]);
-
   const create = useInvites({
     apiUrl,
     userId,
-    token,
+    token: null,
     getToken,
     protectionBypass,
     feedback: mutationFeedback,

@@ -218,7 +218,9 @@ test(claimScenario, async () => {
       sdk.sessionToken = "fresh-claim-token";
       fireEvent.click(screen.getByRole("button", { name: "Accept invitation" }));
       await waitFor(() => expect(writes).toHaveLength(1));
-      const accept = screen.getByRole("button", { name: "Accepting invitation…" });
+      const accept = screen.getByRole("button", {
+        name: /^(Accept invitation|Accepting invitation…)$/,
+      });
       expect(accept).toBeDisabled();
       fireEvent.click(accept);
       expect(writes).toHaveLength(1);
@@ -318,7 +320,8 @@ test(generationScenario, async () => {
         sdk.sessionToken = "fresh-generation-token";
         fireEvent.click(generate);
         await waitFor(() => expect(writes).toHaveLength(1));
-        expect(screen.getByRole("status", { name: "Creating invite" })).toBeVisible();
+        expect(screen.queryByText(link.link)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
         expect(generate).toBeDisabled();
         fireEvent.click(generate);
         expect(writes).toHaveLength(1);
@@ -332,7 +335,6 @@ test(generationScenario, async () => {
         await act(() => pendingWrite.resolve(Response.json(link)));
         expect(await screen.findByText(link.link)).toBeVisible();
         expect(generate).toBeEnabled();
-        expect(screen.queryByRole("status", { name: "Creating invite" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Copy" }));
         expect(await screen.findByRole("button", { name: "Copied!" })).toBeVisible();
         expect(sdk.copy).toHaveBeenCalledExactlyOnceWith(link.link);

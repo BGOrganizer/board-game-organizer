@@ -10,6 +10,7 @@ import {
   contactsFixture,
   contactsReady,
   contactTab,
+  expectPendingContactRows,
   fixtureJson,
   fixtureUser,
   relationship,
@@ -201,12 +202,15 @@ it("disables all actions for the same user while the actual optimistic write is 
   await contactPress("Actions: Target Player");
   await contactPress("Follow");
   await waitFor(() => expect(socialWrites()).toHaveLength(1));
-  await contactPress("Actions: Target Player");
-  expect(screen.getByRole("button", { name: "Unfollow" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Block" })).toBeDisabled();
-  await contactPress("Unfollow");
+  expectPendingContactRows("Target Player");
+  expect(screen.queryByRole("button", { name: "Actions: Target Player" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Unfollow" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Block" })).toBeNull();
   expect(socialWrites()).toHaveLength(1);
   await act(() => finish(fixtureJson({ success: true })));
+  expect(
+    (await screen.findAllByRole("button", { name: "Actions: Target Player" }))[0],
+  ).toBeEnabled();
 });
 
 it("rolls back rejected relationship changes and leaves their action retryable", async () => {

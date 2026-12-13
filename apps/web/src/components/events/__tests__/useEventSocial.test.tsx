@@ -193,7 +193,10 @@ it("reuses the chat request identity on an explicit retry after a lost response"
   expect(model.result.current.messages.at(-1)).toMatchObject({ id: ids[1], text: "See you" });
 });
 
-it("clears chat attention while reading the fetched boundary and preserves unread messages on receipt", async () => {
+it.each([
+  ["uses the unread receipt immediately", { unreadChat: true }, true],
+  ["keeps the dot cleared through a legacy receipt and its verification read", {}, false],
+] as const)("clears chat attention and %s", async (_, receiptFields, unreadBeforeRefresh) => {
   const receipt = deferred<Response>();
   const refresh = deferred<Response>();
   const access = {
@@ -229,9 +232,11 @@ it("clears chat attention while reading the fetched boundary and preserves unrea
   });
   act(() => model.result.current.chat.markRead.mutate(ids[0]));
   await waitFor(() => expect(client.getQueryData(key)).toMatchObject({ unreadChat: false }));
-  await act(() => receipt.resolve(Response.json({ throughId: ids[0], unreadChat: true })));
-  await waitFor(() => expect(client.getQueryData(key)).toMatchObject({ unreadChat: true }));
+  await act(() => receipt.resolve(Response.json({ throughId: ids[0], ...receiptFields })));
+  await waitFor(() => expect(client.getQueryState(key)?.fetchStatus).toBe("fetching"));
+  expect(client.getQueryData(key)).toMatchObject({ unreadChat: unreadBeforeRefresh });
   await act(() => refresh.resolve(Response.json(access)));
+  await waitFor(() => expect(client.getQueryData(key)).toMatchObject({ unreadChat: true }));
 });
 
 it("keeps newer chat unread when marking an earlier message and respects access lost during the write", async () => {
@@ -433,8 +438,8 @@ it("shows pending wall posts and comments and rolls back only the rejected react
     reacting.resolve(Response.json({ error: "FAILED" }, { status: 409 }));
     expect(await rejected.promise).toMatchObject({ status: 409 });
   });
+  await waitFor(() => expect(model.result.current.wall.posts[1]).toEqual(initial));
   expect(model.result.current.wall.posts[0].pending).toBe(true);
-  expect(model.result.current.wall.posts[1]).toEqual(initial);
   expect(model.result.current.comments.comments[0].pending).toBe(true);
 
   posts = [published, { ...initial, commentCount: 1 }];
@@ -444,8 +449,10 @@ it("shows pending wall posts and comments and rolls back only the rejected react
     commenting.resolve(Response.json(comment));
     await Promise.all([posted, replied]);
   });
-  expect(model.result.current.wall.posts).toEqual(posts);
-  expect(model.result.current.comments.comments).toEqual(comments);
+  await waitFor(() => {
+    expect(model.result.current.wall.posts).toEqual(posts);
+    expect(model.result.current.comments.comments).toEqual(comments);
+  });
 });
 
 it("uses the authoritative reaction receipt and unlocks the post while the refresh is pending", async () => {

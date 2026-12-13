@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { type EffectCallback, useEffect } from "react";
 import { AppState, type AppStateStatus } from "react-native";
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 import ContactsScreen from "@/app/(tabs)/contacts";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
 
@@ -400,6 +400,15 @@ export async function contactTab(tab: string) {
 }
 export async function contactPress(name: string) {
   await userEvent.setup().press(screen.getByRole("button", { name }));
+}
+export function expectPendingContactRows(name: string) {
+  for (const label of screen.getAllByText(name)) {
+    let row = label.parent;
+    while (row && row.props.pointerEvents !== "none") row = row.parent;
+    expect(row).toHaveStyle({ opacity: 0.55 });
+    expect(row).toBeDisabled();
+    expect(label).toBeVisible();
+  }
 }
 export async function changeContactsAppState(state: AppStateStatus) {
   await act(async () => {

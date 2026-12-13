@@ -21,7 +21,8 @@ export function TableInviteLinkRow({
   const t = useT(),
     options = useCommunityApi(),
     [foreground, muted] = useThemeColor(["foreground", "muted"]);
-  const scope = JSON.stringify([options.apiUrl, options.userId, tableId]);
+  const signedIn = options.enabled !== false && Boolean(options.userId);
+  const scope = JSON.stringify([options.apiUrl, options.userId, tableId, signedIn, disabled]);
   const currentScope = useRef(scope),
     mounted = useRef(false),
     generating = useRef(false);
@@ -52,7 +53,7 @@ export function TableInviteLinkRow({
       if (current()) setShareError(true);
     }
   };
-  const unavailable = disabled || options.enabled === false || !options.userId || invite.isPending;
+  const unavailable = disabled || !signedIn || invite.isPending;
   const generate = () => {
     if (unavailable || generating.current) return;
     generating.current = true;
@@ -66,7 +67,7 @@ export function TableInviteLinkRow({
       },
     });
   };
-  const link = invite.data?.link;
+  const link = signedIn ? invite.data?.link : undefined;
   return (
     <View
       style={{ gap: 8, opacity: invite.isPending ? 0.55 : 1 }}
@@ -95,7 +96,7 @@ export function TableInviteLinkRow({
                 className="text-sm text-muted"
                 accessibilityLabel={t("Invite link")}
                 numberOfLines={2}
-                selectable={!invite.isPending}
+                selectable={!unavailable}
               >
                 {link}
               </Typography>

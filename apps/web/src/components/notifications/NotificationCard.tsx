@@ -14,6 +14,7 @@ export function NotificationCard({
   onRead,
   onDelete,
   renderDestination,
+  keepDestinationMounted = false,
 }: {
   notification: Pick<
     NotificationDto,
@@ -23,6 +24,7 @@ export function NotificationCard({
   onRead?: () => void;
   onDelete?: () => void;
   renderDestination: (content: ReactNode, className: string) => ReactNode;
+  keepDestinationMounted?: boolean;
 }) {
   const { i18n, t } = useLingui();
   const content = (
@@ -63,7 +65,7 @@ export function NotificationCard({
         busy ? "opacity-55" : "hover:bg-default"
       } ${notification.readAt ? "border-border" : "border-accent/50"}`}
     >
-      {busy ? (
+      {busy && !keepDestinationMounted ? (
         <div className={destinationClass}>{content}</div>
       ) : (
         renderDestination(content, destinationClass)

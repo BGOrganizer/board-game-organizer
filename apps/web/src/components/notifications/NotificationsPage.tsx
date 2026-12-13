@@ -145,31 +145,37 @@ export function NotificationsPage() {
       <div
         className={`flex flex-col gap-3 ${notifications.notifications.length ? "min-h-36" : ""}`}
       >
-        {notifications.notifications.map((notification) => (
-          <NotificationCard
-            key={notification.id}
-            notification={notification}
-            busy={notifications.isBusy(notification.id)}
-            onRead={() => notifications.markRead.mutate(notification.id)}
-            onDelete={() => setDeletion({ owner, id: notification.id })}
-            renderDestination={(content, className) => (
-              <Link
-                href={notificationWebHref(notification)}
-                onClick={() => {
-                  if (
-                    shouldReadOnNotificationOpen(notification) &&
-                    !notifications.isBusy(notification.id)
-                  ) {
-                    notifications.markRead.mutate(notification.id);
-                  }
-                }}
-                className={className}
-              >
-                {content}
-              </Link>
-            )}
-          />
-        ))}
+        {notifications.notifications.map((notification) => {
+          const busy = notifications.isBusy(notification.id);
+          return (
+            <NotificationCard
+              key={notification.id}
+              notification={notification}
+              busy={busy}
+              keepDestinationMounted
+              onRead={() => notifications.markRead.mutate(notification.id)}
+              onDelete={() => setDeletion({ owner, id: notification.id })}
+              renderDestination={(content, className) => (
+                <Link
+                  href={notificationWebHref(notification)}
+                  aria-disabled={busy || undefined}
+                  tabIndex={busy ? -1 : undefined}
+                  onClick={(event) => {
+                    if (notifications.isBusy(notification.id)) {
+                      event.preventDefault();
+                      return;
+                    }
+                    if (shouldReadOnNotificationOpen(notification))
+                      notifications.markRead.mutate(notification.id);
+                  }}
+                  className={busy ? `${className} pointer-events-none` : className}
+                >
+                  {content}
+                </Link>
+              )}
+            />
+          );
+        })}
       </div>
 
       {notifications.hasMore && (

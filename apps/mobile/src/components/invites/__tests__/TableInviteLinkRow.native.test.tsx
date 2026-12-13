@@ -1,8 +1,12 @@
-import { developmentInviteAppLink, eventRecordKeys } from "@board-game-organizer/shared";
+import {
+  clearSessionQueryCache,
+  developmentInviteAppLink,
+  eventRecordKeys,
+} from "@board-game-organizer/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ComponentProps } from "react";
-import { Share, StyleSheet } from "react-native";
+import { Share } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EventInvitationPicker } from "@/components/events/EventInvitationPicker";
 import { NativeTestProviders } from "@/test/NativeTestProviders";
@@ -180,12 +184,11 @@ it("keeps the first generation pending and coalesces duplicate presses until its
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(screen.getByRole("button", { name: "Generate invite" })).toBeDisabled();
   expect(screen.queryByTestId("table-invite-link-value")).toBeNull();
-  const placeholder = screen.container.queryAll((node) => {
-    const style = StyleSheet.flatten(node.props.style);
-    return style?.width === "80%" && style?.height === 14;
-  })[0];
-  if (!placeholder) throw new Error("Expected the actual bounded invite-link Skeleton host");
-  expect(placeholder).toHaveStyle({ width: "80%", height: 14 });
+  const row = screen.getByTestId("table-invite-link-row");
+  expect(row).toHaveStyle({ opacity: 0.55 });
+  expect(row).toBeBusy();
+  expect(screen.queryByRole("button", { name: "Share invite link" })).toBeNull();
+  expect(Share.share).not.toHaveBeenCalled();
   await generate();
   expect(writes).toHaveLength(1);
   pending = undefined;
@@ -255,7 +258,7 @@ it("never shares a late receipt after the native invite item was unmounted", asy
   expect(Share.share).not.toHaveBeenCalled();
 });
 
-it.each(["actor", "api", "table"] as const)(
+it.each(["actor", "api", "table", "session"] as const)(
   "rejects a late generation receipt when only its original %s scope changes",
   async (changed) => {
     let finish: (value: Response) => void = () => {};
@@ -270,6 +273,7 @@ it.each(["actor", "api", "table"] as const)(
       authorization: "Bearer fixture-current-token",
     });
     if (changed === "actor") boundary.userId = "another-owner";
+    if (changed === "session") boundary.enabled = false;
     if (changed === "api") boundary.apiUrl = "https://another-table-link-fixtures.test";
     await view.rerender(
       <Fixture tableId={changed === "table" ? "88888888-8888-4888-8888-888888888888" : TABLE} />,
@@ -278,7 +282,9 @@ it.each(["actor", "api", "table"] as const)(
     await act(() => finish(json(created)));
     expect(Share.share).not.toHaveBeenCalled();
     expect(screen.queryByTestId("table-invite-link-value")).toBeNull();
-    expect(screen.getByRole("button", { name: "Generate invite" })).toBeEnabled();
+    const button = screen.getByRole("button", { name: "Generate invite" });
+    if (changed === "session") expect(button).toBeDisabled();
+    else expect(button).toBeEnabled();
     expect(writes).toHaveLength(1);
   },
 );
@@ -347,17 +353,15 @@ it("guards existing-link sharing during disabled and suspended sessions and remo
     await userEvent.setup().press(action);
   }
   expect(screen.getByTestId("table-invite-link-value")).toHaveTextContent(created.link);
+  expect(screen.getByTestId("table-invite-link-value")).toHaveProp("selectable", false);
   expect(Share.share).toHaveBeenCalledTimes(1);
   expect(writes).toHaveLength(1);
   await view.rerender(<Fixture />);
   boundary.enabled = false;
   await view.rerender(<Fixture />);
-  for (const name of ["Generate invite", "Share invite link"]) {
-    const action = screen.getByRole("button", { name });
-    expect(action).toBeDisabled();
-    await userEvent.setup().press(action);
-  }
-  expect(screen.getByTestId("table-invite-link-value")).toHaveTextContent(created.link);
+  expect(screen.getByRole("button", { name: "Generate invite" })).toBeDisabled();
+  expect(screen.queryByTestId("table-invite-link-value")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Share invite link" })).toBeNull();
   expect(Share.share).toHaveBeenCalledTimes(1);
   expect(writes).toHaveLength(1);
   boundary.enabled = true;
@@ -369,6 +373,8 @@ it("guards existing-link sharing during disabled and suspended sessions and remo
   await generate();
   expect(Share.share).toHaveBeenCalledTimes(1);
   expect(writes).toHaveLength(1);
+  // The actual session provider purges in-memory receipts on definitive sign-out.
+  await act(async () => clearSessionQueryCache(client));
   boundary.userId = "owner";
   await view.rerender(<Fixture />);
   expect(screen.getByRole("button", { name: "Generate invite" })).toBeEnabled();

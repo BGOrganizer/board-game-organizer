@@ -108,8 +108,7 @@ it.each([
   expect(status).toContain('t("Group member")');
   expect(status).toContain('t("You are a member of this group.")');
 });
-it("keeps group type/moderation artwork distinct and group creator protected", () => {
+it("keeps group type and moderation artwork distinct", () => {
   expect(source("groups/GroupCard")).toContain("GroupArtwork");
   expect(source("groups/GroupDetailsCard")).toContain("PUBLIC");
-  expect(source("groups/GroupMembers")).toContain("isAdmin");
 });

@@ -143,14 +143,19 @@ describe("NotificationsPage", () => {
   );
 
   it("dims the notification and disables its destination while a write is pending", () => {
+    const view = renderWithI18n(<NotificationsPage />);
+    const destination = screen.getByRole("link", { name: /New match invitation/ });
     setState({
       busy: true,
       isBusy: () => true,
       deleteNotification: { mutate: mocks.deleteNotification, isPending: true },
     });
-    renderWithI18n(<NotificationsPage />);
+    view.rerender(<NotificationsPage />);
     const title = screen.getByText("New match invitation");
-    expect(title.closest("a")).toBeNull();
+    expect(title.closest("a")).toBe(destination);
+    expect(destination).toHaveAttribute("aria-disabled", "true");
+    expect(destination).toHaveAttribute("tabindex", "-1");
+    expect(fireEvent.click(destination)).toBe(false);
     expect(title.closest("article")).toHaveClass("opacity-55");
     expect(
       (screen.getByRole("button", { name: "Delete notification" }) as HTMLButtonElement).disabled,

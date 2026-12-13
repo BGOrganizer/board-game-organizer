@@ -2,19 +2,20 @@
 
 import {
   hashKey,
+  notifyManager,
   type QueryFilters,
   type QueryKey,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { withClientRequestId } from "../../common/clientMutation";
-import { useScopedMutations } from "../../common/hooks/useScopedMutations";
 import {
   beginOptimisticOperation,
   type OptimisticChange,
   optimisticBaseData,
   optimisticMutationSignal,
+  optimisticOperationState,
 } from "../../common/optimisticOperation";
 import { CommunityApiError, communityAccessDenied } from "../../community/communityApi";
 
@@ -120,25 +121,49 @@ export function useSocialMutation<T, R>(
 }
 
 export function usePendingSocialRows<T>(key: QueryKey, name: string, active: boolean) {
-  const mutations = useScopedMutations({
-    mutationKey: [...key, name],
-    exact: true,
-    status: "pending",
-  });
-  if (!active) return [];
-  return mutations.flatMap(({ mutationId, state }) => {
+  const client = useQueryClient();
+  const cache = client.getMutationCache();
+  const journal = useMemo(() => optimisticOperationState(client, []), [client]);
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const onChange = notifyManager.batchCalls(changed);
+      const unsubscribe = cache.subscribe(onChange);
+      const unsubscribeJournal = journal.subscribe(onChange);
+      return () => {
+        unsubscribe();
+        unsubscribeJournal();
+      };
+    },
+    [cache, journal],
+  );
+  const visible = () =>
+    active
+      ? cache
+          .findAll({ mutationKey: [...key, name], exact: true, status: "pending" })
+          .filter(({ state }) => {
+            const context = state.context as SocialMutationContext<{ id?: string }> | undefined;
+            return (
+              state.variables !== undefined &&
+              context?.operation.active !== false &&
+              !context?.operation.signal.aborted
+            );
+          })
+      : [];
+  // Journal changes also report read and unrelated writes. Only a changed set of drafts
+  // repaints the list. Receipt deduplication re-renders from the canonical Query write.
+  const snapshot = () =>
+    visible()
+      .map(({ mutationId }) => mutationId)
+      .join(",");
+  useSyncExternalStore(subscribe, snapshot, snapshot);
+  return visible().map(({ mutationId, state }) => {
     const context = state.context as SocialMutationContext<{ id?: string }> | undefined;
-    const operation = context?.operation;
-    if (state.variables === undefined || operation?.active === false || operation?.signal.aborted)
-      return [];
-    return [
-      {
-        id: `pending-${mutationId}`,
-        createdAt: new Date(state.submittedAt).toISOString(),
-        input: state.variables as T,
-        confirmedId: context?.receipt?.id,
-        clientId: context?.clientId,
-      },
-    ];
+    return {
+      id: `pending-${mutationId}`,
+      createdAt: new Date(state.submittedAt).toISOString(),
+      input: state.variables as T,
+      confirmedId: context?.receipt?.id,
+      clientId: context?.clientId,
+    };
   });
 }

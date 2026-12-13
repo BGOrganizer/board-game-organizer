@@ -97,6 +97,45 @@ describe("useInvites", () => {
   });
 });
 
+it("shares a confirmed invitation only within its owner/API/table scope and drops it on purge", async () => {
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const scope = { apiUrl: "https://api.example.com", userId: "owner", tableId: "table" };
+  const row = {
+    token: "token",
+    link: "https://api.example.com/invite/token",
+    email: null,
+    expiresAt: "2099-01-08T00:00:00Z",
+  };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(row)));
+  const generate = renderHook(() => useInvites({ ...scope, token: "token" }), { wrapper });
+  const reader = renderHook((options) => useInvites({ ...options, token: "token" }), {
+    wrapper,
+    initialProps: scope,
+  });
+  expect(reader.result.current.data).toBeUndefined();
+  await act(async () => {
+    await generate.result.current.mutateAsync();
+  });
+  expect(generate.result.current.data).toEqual(row);
+  expect(reader.result.current.data).toEqual(row);
+  for (const otherScope of [
+    { ...scope, userId: "other" },
+    { ...scope, apiUrl: "https://other.example.com" },
+    { ...scope, tableId: "other" },
+  ]) {
+    reader.rerender(otherScope);
+    expect(reader.result.current.data).toBeUndefined();
+  }
+  reader.rerender(scope);
+  expect(reader.result.current.data).toEqual(row);
+  await act(async () => clearSessionQueryCache(client));
+  expect(generate.result.current.data).toBeUndefined();
+  expect(reader.result.current.data).toBeUndefined();
+});
+
 it("uses the stable owner/table key, fresh token and contextual body with cancellation", async () => {
   const getToken = vi.fn().mockResolvedValue("fresh");
   const fetcher = vi.fn().mockResolvedValue(

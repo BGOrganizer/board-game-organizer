@@ -45,6 +45,7 @@ it("creates an authorized link, copies it with temporary feedback and generates 
     <InviteCard apiUrl="https://api.test.invalid" protectionBypass="invite-preview-bypass" />,
   );
   expect(requests).toHaveLength(0);
+  expect(auth.getToken).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
   await screen.findByText(invite(1).link);
   expect(requests).toHaveLength(1);
@@ -74,6 +75,7 @@ it("creates an authorized link, copies it with temporary feedback and generates 
   expect(await screen.findByText(invite(2).link)).toBeTruthy();
   expect(screen.queryByText(invite(1).link)).toBeNull();
   expect(requests).toHaveLength(2);
+  expect(auth.getToken).toHaveBeenCalledTimes(2);
 });
 
 it("leaves the generated link usable when browser clipboard access is denied", async () => {
@@ -144,23 +146,4 @@ it("lets a read-only host copy an invitation and cancels feedback when the card 
     clearTimer.mockRestore();
     timers.mockRestore();
   }
-});
-
-it("ignores an invite authentication token that arrives after the panel closes", async () => {
-  let finish: (token: string) => void = () => {
-    throw new Error("Expected pending invite credential");
-  };
-  auth.getToken.mockReturnValueOnce(
-    new Promise((resolve) => {
-      finish = resolve;
-    }),
-  );
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  const view = renderWithI18n(<InviteCard apiUrl="https://api.test.invalid" />);
-  expect(auth.getToken).toHaveBeenCalledOnce();
-  view.unmount();
-  await act(() => finish("old-session-token"));
-  expect(fetch).not.toHaveBeenCalled();
-  expect(screen.queryByRole("button", { name: "Create invite" })).toBeNull();
 });

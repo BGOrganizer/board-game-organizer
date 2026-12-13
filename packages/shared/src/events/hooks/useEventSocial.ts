@@ -189,6 +189,7 @@ export function useEventChat(
     { filters: { queryKey, exact: true }, correlate: true },
   );
   const accessKey = eventSocialAccessQueryKey(options, eventId);
+  const refreshAccess = () => client.invalidateQueries({ queryKey: accessKey, exact: true });
   const markRead = useSocialMutation(
     key,
     "read-chat",
@@ -202,15 +203,15 @@ export function useEventChat(
       ),
     (receipt, throughId) => {
       const { unreadChat } = receipt;
-      if (receipt.throughId === throughId && typeof unreadChat === "boolean")
-        updateOptimisticBase(client, accessKey, (data) => {
-          const current = data as EventSocialAccess | undefined;
-          return current?.canChat ? { ...current, unreadChat } : current;
-        });
-      void client.invalidateQueries({
-        queryKey: accessKey,
-        exact: true,
+      // Older API builds only acknowledge the write. Keep the dot projection until
+      // their follow-up read establishes the authoritative unread state.
+      if (receipt.throughId !== throughId || typeof unreadChat !== "boolean")
+        return refreshAccess();
+      updateOptimisticBase(client, accessKey, (data) => {
+        const current = data as EventSocialAccess | undefined;
+        return current?.canChat ? { ...current, unreadChat } : current;
       });
+      void refreshAccess();
     },
     {
       filters: { queryKey: accessKey, exact: true },

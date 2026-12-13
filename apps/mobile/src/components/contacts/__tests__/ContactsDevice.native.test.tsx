@@ -11,6 +11,7 @@ import {
   contactsFixture,
   contactsReady,
   contactTab,
+  expectPendingContactRows,
   fixtureJson,
   fixtureUser,
   inviteLink,
@@ -186,8 +187,8 @@ it("disables duplicate invite generation while pending and keeps a failed invite
   await screen.findByText("Unregistered Friend");
   await contactPress("Send invite: Unregistered Friend");
   await waitFor(() => expect(invites()).toHaveLength(1));
-  expect(screen.getByRole("button", { name: "Send invite: Unregistered Friend" })).toBeDisabled();
-  await contactPress("Send invite: Unregistered Friend");
+  expectPendingContactRows("Unregistered Friend");
+  expect(screen.queryByRole("button", { name: "Send invite: Unregistered Friend" })).toBeNull();
   expect(invites()).toHaveLength(1);
   await act(() => finish(fixtureJson({ error: "Fixture invite rejected" }, 400)));
   expect(await screen.findByText("Could not create the invite. Try again.")).toBeVisible();
@@ -195,6 +196,7 @@ it("disables duplicate invite generation while pending and keeps a failed invite
   contactsFixture.pendingInvite = undefined;
   await contactPress("Send invite: Unregistered Friend");
   await waitFor(() => expect(share).toHaveBeenCalledOnce());
+  expect(invites()).toHaveLength(2);
 });
 
 it("does not turn a cancelled/failed native share sheet into a failed invite or duplicate backend write", async () => {
