@@ -1,4 +1,4 @@
-import type { EventSocialDisplayAuthor } from "@board-game-organizer/shared";
+import { type EventSocialDisplayAuthor, formatUsername } from "@board-game-organizer/shared";
 import { Avatar } from "heroui-native/avatar";
 import { Chip } from "heroui-native/chip";
 import { Typography } from "heroui-native/text";
@@ -15,7 +15,7 @@ export function EventSocialAuthor({
   time: string;
 }) {
   const t = useT();
-  const username = `@${author.username.replace(/^@/, "")}`;
+  const username = formatUsername(author.username, t("Username unavailable"));
   const role =
     author.role === "admin"
       ? t("Administrator")

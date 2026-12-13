@@ -601,6 +601,34 @@ it("keeps a second draft written while the first chat message is being sent", as
   expect(requests.filter(({ method }) => method === "POST")).toHaveLength(1);
 });
 
+it("shows a manager’s identity on a wall post and a fallback for an unavailable commenter", async () => {
+  state.posts = [
+    {
+      ...post,
+      author: {
+        ...author,
+        username: "organizer",
+        role: "admin",
+        avatarUrl: "https://cdn.test/host.png",
+      },
+    },
+  ];
+  state.comments = [
+    {
+      ...state.comments[0],
+      author: { ...author, username: "", avatarUrl: null, role: "participant" },
+    },
+  ];
+  await render(<Fixture mode="wall" />);
+  expect(await screen.findByText("@organizer")).toBeOnTheScreen();
+  expect(screen.getByText("Administrator")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId("event-wall-open-comments"));
+  const hidden = { includeHiddenElements: true };
+  expect(await screen.findByText("Username unavailable", hidden)).toBeOnTheScreen();
+  expect(screen.getByText("Participant", hidden)).toBeOnTheScreen();
+  expect(screen.queryByText("@", hidden)).toBeNull();
+});
+
 it("allows a participant to react and comment while withholding the composer", async () => {
   state.comments = [
     { ...state.comments[0], author: { ...author, username: "player", role: "participant" } },
@@ -1077,6 +1105,27 @@ it("keeps the camera unavailable during Settings recovery and reports system fai
     expect(screen.queryByRole("button", { name: "Open settings", ...hidden })).toBeNull();
     expect(screen.getByText("Could not open settings", hidden)).toBeOnTheScreen();
     expect(picker.launchCameraAsync).not.toHaveBeenCalled();
+  } finally {
+    openSettings.mockRestore();
+  }
+});
+
+it("ignores an Android settings failure after the user has left the composer", async () => {
+  picker.getCameraPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: false });
+  const result = deferred<void>();
+  const openSettings = vi.spyOn(Linking, "openSettings").mockReturnValue(result.promise);
+  const hidden = { includeHiddenElements: true };
+  try {
+    await render(<Fixture mode="wall" />);
+    await fireEvent.press(await screen.findByTestId("event-wall-new-post"));
+    await fireEvent.press(screen.getByTestId("event-wall-take-photo", hidden));
+    await fireEvent.press(screen.getByRole("button", { name: "Open settings", ...hidden }));
+    expect(openSettings).toHaveBeenCalledOnce();
+    await fireEvent.press(screen.getByTestId("event-wall-cancel-post", hidden));
+    await act(() => result.reject(new Error("Settings failed after dismissal")));
+    expect(screen.queryByTestId("event-wall-caption", hidden)).toBeNull();
+    expect(screen.queryByText("Could not open settings", hidden)).toBeNull();
+    expect(screen.getByTestId("event-wall-new-post")).toBeEnabled();
   } finally {
     openSettings.mockRestore();
   }
