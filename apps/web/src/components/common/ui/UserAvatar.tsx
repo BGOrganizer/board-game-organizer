@@ -17,14 +17,14 @@ export function UserAvatar({
   name: string;
   avatarUrl?: string | null;
   avatarContent?: ReactNode;
-  size?: "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
   online?: boolean;
   badge?: ReactNode;
   topBadge?: ReactNode;
   style?: CSSProperties;
 }) {
   const { t } = useLingui();
-  const pixels = { sm: 32, md: 40, lg: 48 }[size];
+  const pixels = { xs: 24, sm: 32, md: 40, lg: 48 }[size];
   const dual = Boolean(badge && topBadge);
   const offset = dual ? -(44 - pixels / 2) : -20;
   return (
@@ -39,8 +39,8 @@ export function UserAvatar({
     >
       <Avatar
         key={avatarContent != null || avatarUrl ? "artwork" : "initials"}
-        size={size}
-        className="z-0"
+        size={size === "xs" ? "sm" : size}
+        className={size === "xs" ? "z-0 size-6" : "z-0"}
       >
         {avatarContent ?? (avatarUrl ? <Avatar.Image src={avatarUrl} alt="" /> : null)}
         <Avatar.Fallback>{name.replace(/^@/, "").slice(0, 2) || "?"}</Avatar.Fallback>

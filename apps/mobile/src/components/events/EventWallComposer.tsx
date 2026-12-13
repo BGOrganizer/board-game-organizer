@@ -207,20 +207,20 @@ export function EventWallComposer({
                   isIconOnly
                   size="sm"
                   variant="danger"
-                  hitSlop={{ top: 0, right: 0, bottom: 12, left: 12 }}
+                  hitSlop={{ top: 4, right: 4, bottom: 16, left: 16 }}
                   style={{
                     position: "absolute",
-                    top: 0,
-                    right: 0,
-                    width: 32,
-                    height: 32,
+                    top: 4,
+                    right: 4,
+                    width: 24,
+                    height: 24,
                   }}
                   accessibilityLabel={t("Remove photo")}
                   onPress={() =>
                     setPhotos((current) => current.filter((entry) => entry.uri !== photo.uri))
                   }
                 >
-                  <Trash2 size={14} color={dangerForeground} accessible={false} />
+                  <Trash2 size={12} color={dangerForeground} accessible={false} />
                 </Button>
               </View>
             ))}

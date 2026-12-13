@@ -443,6 +443,7 @@ it("loads older chat pages, keeps a failed draft, and reconciles the successful 
   await render(<Fixture mode="chat" />);
   expect(await screen.findByText(latest.text)).toBeOnTheScreen();
   expect(screen.getByText("@host")).toBeOnTheScreen();
+  expect(screen.getByLabelText("@host")).toBeOnTheScreen();
   expect(screen.queryByText("Moderator")).toBeNull();
   await fireEvent.press(screen.getByTestId("event-chat-older"));
   const retryHistory = await screen.findByRole("button", { name: "Try again" }, { timeout: 4000 });
@@ -460,6 +461,7 @@ it("loads older chat pages, keeps a failed draft, and reconciles the successful 
   await fireEvent.press(screen.getByTestId("event-chat-send"));
   expect(await screen.findByText("See you tonight")).toBeOnTheScreen();
   expect(await screen.findByText("@owner")).toBeOnTheScreen();
+  expect(screen.queryByLabelText("@owner")).toBeNull();
   expect(screen.queryByText("Participant")).toBeNull();
   expect(requests.filter(({ method }) => method === "POST").map(({ body }) => body.text)).toEqual([
     "See you tonight",
@@ -1194,7 +1196,9 @@ it("ignores canceled picking, rejects unavailable and oversized assets, then rem
   await choosePhotos();
   expect(screen.getAllByLabelText("Selected photo", hidden)).toHaveLength(1);
   expect(publish()).toBeEnabled();
-  await fireEvent.press(screen.getByRole("button", { name: "Remove photo", ...hidden }));
+  const remove = screen.getByRole("button", { name: "Remove photo", ...hidden });
+  expect(remove).toHaveStyle({ top: 4, right: 4, width: 24, height: 24 });
+  await fireEvent.press(remove);
   expect(screen.queryByLabelText("Selected photo", hidden)).toBeNull();
   expect(publish()).toBeDisabled();
   expect(requests.some(({ method }) => method === "POST")).toBe(false);

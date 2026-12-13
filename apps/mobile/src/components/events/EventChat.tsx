@@ -134,7 +134,7 @@ export function EventChat({ options, eventId }: { options: CommunityApiOptions; 
         onViewableItemsChanged={onViewable}
         viewabilityConfig={messageVisibility}
         maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 64 }}
-        contentContainerStyle={{ padding: 16, gap: 12 }}
+        contentContainerStyle={{ padding: 16, gap: 8 }}
         renderItem={({ item }) => {
           const mine = item.author.id === options.userId;
           const name = formatUsername(
@@ -144,27 +144,30 @@ export function EventChat({ options, eventId }: { options: CommunityApiOptions; 
           return (
             <View
               style={{
-                alignSelf: mine ? "flex-end" : "flex-start",
-                flexDirection: mine ? "row-reverse" : "row",
+                width: "100%",
+                flexDirection: "row",
+                justifyContent: mine ? "flex-end" : "flex-start",
                 alignItems: "flex-start",
-                maxWidth: "90%",
                 gap: 6,
               }}
             >
-              <Avatar alt={name} size="sm">
-                {item.author.avatarUrl ? (
-                  <Avatar.Image source={{ uri: item.author.avatarUrl }} />
-                ) : null}
-                <Avatar.Fallback>{name.replace(/^@/, "").charAt(0)}</Avatar.Fallback>
-              </Avatar>
+              {!mine && (
+                <Avatar alt={name} size="sm" style={{ width: 24, height: 24 }}>
+                  {item.author.avatarUrl ? (
+                    <Avatar.Image source={{ uri: item.author.avatarUrl }} />
+                  ) : null}
+                  <Avatar.Fallback>{name.replace(/^@/, "").charAt(0)}</Avatar.Fallback>
+                </Avatar>
+              )}
               <View
                 accessibilityState={{ busy: item.pending === true }}
                 className={mine ? "bg-accent-soft" : "bg-surface"}
                 style={{
                   flexShrink: 1,
-                  gap: 2,
+                  maxWidth: "85%",
+                  gap: 1,
                   paddingHorizontal: 12,
-                  paddingVertical: 6,
+                  paddingVertical: 4,
                   borderRadius: 14,
                   ...(mine ? { borderTopRightRadius: 3 } : { borderTopLeftRadius: 3 }),
                 }}

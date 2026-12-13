@@ -170,7 +170,17 @@ test("opens planning chat and enables reactions and comments after event confirm
   await expect(chat.getByText("Moderator", { exact: true })).toHaveCount(0);
   await chat.getByRole("textbox", { name: "Write a message" }).fill("I can come at 7.");
   await chat.getByRole("button", { name: "Send message" }).click();
-  await expect(chat.getByText("I can come at 7.")).toBeVisible();
+  const received = chat.getByRole("listitem").filter({ hasText: "See you at the event!" });
+  const sent = chat.getByRole("listitem").filter({ hasText: "I can come at 7." });
+  await expect(sent).toBeVisible();
+  await expect(received.locator(".avatar")).toHaveCSS("width", "24px");
+  await expect(sent.locator(".avatar")).toHaveCount(0);
+  const incomingX = await received
+    .locator("p")
+    .evaluate((body) => body.getBoundingClientRect().left);
+  await expect
+    .poll(() => sent.locator("p").evaluate((body) => body.getBoundingClientRect().left))
+    .toBeGreaterThan(incomingX);
   await chat.getByRole("button", { name: "Back to event" }).click();
   await expect(page.getByRole("tab", { name: "Tables" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "Wall" })).toHaveCount(0);

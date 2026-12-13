@@ -211,6 +211,7 @@ it("opens from the event header, acknowledges visible chat and retains the selec
   const chat = await screen.findByRole("dialog", { name: "Event chat" });
   expect(await within(chat).findByText("See you at the event!")).toBeVisible();
   expect(within(chat).getByText("@friend")).toBeVisible();
+  expect(within(chat).getByText("fr")).toBeVisible();
   expect(within(chat).queryByText("Moderator")).toBeNull();
   expect(marks).toEqual([]);
   act(() => intersections.intersect());
@@ -223,6 +224,7 @@ it("opens from the event header, acknowledges visible chat and retains the selec
   fireEvent.click(within(chat).getByRole("button", { name: "Send message" }));
   await waitFor(() => expect(within(chat).getByText("I can play")).toBeVisible());
   expect(await within(chat).findByText("@owner")).toBeVisible();
+  expect(within(chat).queryByText("ow")).toBeNull();
   expect(within(chat).queryByText("Admin")).toBeNull();
   await waitFor(() =>
     expect(

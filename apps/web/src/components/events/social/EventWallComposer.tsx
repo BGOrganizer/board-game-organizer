@@ -45,14 +45,14 @@ function SelectedPhoto({
       )}
       <Button
         aria-label={t`Remove photo`}
-        className="absolute right-1 top-1"
+        className="absolute right-1 top-1 size-6 min-w-0 p-0 after:absolute after:-bottom-4 after:-left-4 after:-right-1 after:-top-1"
         isDisabled={busy}
         isIconOnly
         onPress={onRemove}
         size="sm"
         variant="danger"
       >
-        <Trash2 className="size-3.5" aria-hidden />
+        <Trash2 className="size-3!" aria-hidden />
       </Button>
     </li>
   );

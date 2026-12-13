@@ -879,15 +879,16 @@ and toggle one reaction per post. Comments from the same user on the same post a
 least two seconds. The send action becomes available again without closing the editor or waiting
 for the comments list to refresh. Managers can remove posts. Photo requests verify current
 membership and post visibility.
-Chat bubbles show the sender’s avatar and username, with the time below the message. Outgoing
-messages align right and incoming messages align left. Posts and comments show roles under the
+Compact chat bubbles show the username and time. Incoming messages align left beside a 24 px
+avatar. Outgoing messages align right without an avatar. Posts and comments show roles under the
 author name.
 The chat read marker advances only through a visible message and owns its unread dot independently
 of Event notices. On Android and iOS, the message field and send button sit above the open keyboard
 and return to the bottom of the chat when it closes. The mobile post and comment sheets are
 anchored to the bottom of the visible screen. The post's text and actions stay accessible while
 its text field grows with the draft and scrolls internally for long posts. Cropping or cancelling a
-photo from either source returns to the same draft. Attachments scroll independently. In the comment sheet, the list scrolls above the fixed
+photo from either source returns to the same draft. Draft photo removal controls sit slightly inside the
+top-right corner of each thumbnail. Attachments scroll independently. In the comment sheet, the list scrolls above the fixed
 reply field. Pending messages, posts, comments and reactions appear immediately. A pending post shows local photo previews during
 upload. Reaction selection and counts follow each tap, including a change while the previous
 reaction is still being saved. Confirming a deletion hides the post immediately. Server responses
