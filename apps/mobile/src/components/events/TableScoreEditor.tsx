@@ -118,7 +118,7 @@ export function TableScoreEditor({
     setEditing({ ...editing, orderedUserIds: values });
   };
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, opacity: busy ? 0.55 : undefined }} accessibilityState={{ busy }}>
       <FlatList
         data={ordered}
         keyExtractor={(id) => id}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useInvites } from "@board-game-organizer/shared";
-import { Button, Skeleton } from "@heroui/react";
+import { Button } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Copy, UserPlus, UserRoundPlus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -27,7 +27,7 @@ export function TableInviteLinkRow({ tableId, disabled }: { tableId: string; dis
     }
   };
   return (
-    <GroupedRow className="flex-wrap">
+    <GroupedRow className={create.isPending ? "flex-wrap opacity-55" : "flex-wrap"}>
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-default">
         <UserRoundPlus className="size-5 text-muted" aria-hidden />
       </span>
@@ -54,15 +54,12 @@ export function TableInviteLinkRow({ tableId, disabled }: { tableId: string; dis
             isIconOnly
             size="sm"
             variant="outline"
+            isDisabled={create.isPending}
             aria-label={copied ? t`Copied!` : t`Copy`}
             onPress={() => void copy(data.link)}
           >
             <Copy className="size-4" aria-hidden />
           </Button>
-        </div>
-      ) : create.isPending ? (
-        <div className="w-full pl-12" role="status" aria-label={t`Creating invite`}>
-          <Skeleton className="h-8 w-full rounded-lg" />
         </div>
       ) : null}
       {create.isError ? (

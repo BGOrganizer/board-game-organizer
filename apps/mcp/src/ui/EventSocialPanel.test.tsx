@@ -40,7 +40,7 @@ afterEach(() => {
 
 type ToolCall = {
   name: string;
-  arguments?: { query?: { before?: string; cursor?: string } };
+  arguments?: { query?: { before?: string; cursor?: string }; body?: { clientId?: string } };
 };
 function fixture(
   kind: "chat" | "wall",
@@ -73,31 +73,86 @@ function fixture(
   return mock;
 }
 
-it("reads authorized event chat and sends a message through its write operation", async () => {
-  const mock = fixture("chat", {
-    get_event_social_access: access,
-    list_event_chat_messages: {
-      items: [{ id: "message", author: user, text: "Welcome", createdAt: post.createdAt }],
-      nextCursor: null,
-    },
-    send_event_chat_message: {},
+it("projects an attenuated chat message until its authorized receipt is cached", async () => {
+  const write = Promise.withResolvers<void>();
+  const mock = fixture("chat", async ({ name, arguments: args }) => {
+    if (name === "get_event_social_access") return access;
+    if (name === "list_event_chat_messages")
+      return {
+        items: [{ id: "message", author: user, text: "Welcome", createdAt: post.createdAt }],
+        nextCursor: null,
+      };
+    await write.promise;
+    return {
+      id: "reply",
+      author: user,
+      text: "Hello",
+      createdAt: post.createdAt,
+      clientId: args?.body?.clientId,
+    };
   });
   expect(await screen.findByText("Welcome")).toBeVisible();
   expect(screen.getByText("@owner")).toBeVisible();
   expect(screen.queryByText("Admin")).toBeNull();
-  fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), {
-    target: { value: "Hello" },
-  });
-  fireEvent.submit(screen.getByRole("button", { name: "Send" }).closest("form") as HTMLFormElement);
+  const input = screen.getByRole("textbox", { name: "Write a message" });
+  const button = screen.getByRole("button", { name: "Send" });
+  fireEvent.change(input, { target: { value: "Hello" } });
+  fireEvent.submit(button.closest("form") as HTMLFormElement);
+  expect((await screen.findByText("Hello", { selector: "li p" })).closest("li")).toHaveClass(
+    "opacity-55",
+  );
+  expect(button).toBeDisabled();
+  expect(mock).toHaveBeenCalledWith(
+    {
+      name: "send_event_chat_message",
+      arguments: { params: { eventId }, body: { text: "Hello", clientId: expect.any(String) } },
+    },
+    { signal: undefined },
+  );
+  write.resolve();
   await waitFor(() =>
-    expect(mock).toHaveBeenCalledWith(
-      {
-        name: "send_event_chat_message",
-        arguments: { params: { eventId }, body: { text: "Hello", clientId: expect.any(String) } },
-      },
-      { signal: undefined },
+    expect(screen.getByText("Hello", { selector: "li p" }).closest("li")).not.toHaveClass(
+      "opacity-55",
     ),
   );
+  expect(input).toHaveValue("");
+  expect(mock.mock.calls.filter(([call]) => call.name === "list_event_chat_messages")).toHaveLength(
+    1,
+  );
+});
+
+it("reuses the chat request ID after a lost response and keeps the failed draft", async () => {
+  let attempts = 0;
+  const mock = fixture("chat", ({ name, arguments: args }) => {
+    if (name === "get_event_social_access") return access;
+    if (name === "list_event_chat_messages") return { items: [], nextCursor: null };
+    attempts++;
+    if (attempts === 1) throw Error("Host disconnected");
+    return {
+      id: "reply",
+      author: user,
+      text: "Hello",
+      createdAt: post.createdAt,
+      clientId: args?.body?.clientId,
+    };
+  });
+  const input = await screen.findByRole("textbox", { name: "Write a message" });
+  const button = screen.getByRole("button", { name: "Send" });
+  const form = button.closest("form") as HTMLFormElement;
+  fireEvent.change(input, { target: { value: "Hello" } });
+  fireEvent.submit(form);
+  expect(await screen.findByText("Could not send. Try again.")).toBeVisible();
+  expect(input).toHaveValue("Hello");
+  expect(screen.queryByText("Hello", { selector: "li p" })).toBeNull();
+
+  fireEvent.submit(form);
+  await waitFor(() => expect(input).toHaveValue(""));
+  expect(screen.getByText("Hello")).toBeVisible();
+  const calls = mock.mock.calls
+    .map(([call]) => call)
+    .filter(({ name }) => name === "send_event_chat_message");
+  expect(calls).toHaveLength(2);
+  expect(calls[0]).toEqual(calls[1]);
 });
 
 it("fails closed when the caller can see the event but is not eligible for chat", async () => {
@@ -165,8 +220,9 @@ it("uploads selected bytes through an app-only tool and publishes with the verif
   fireEvent.submit(
     screen.getByRole("button", { name: "Publish post" }).closest("form") as HTMLFormElement,
   );
-  expect(await screen.findByText("Publishing…")).toBeVisible();
-  expect(screen.getByText("Our table", { selector: "p" })).toBeVisible();
+  const preview = await screen.findByText("Our table", { selector: "p" });
+  expect(preview.closest('[aria-busy="true"]')).toHaveClass("opacity-55");
+  expect(screen.queryByText("Publishing…")).toBeNull();
   expect(await screen.findByRole("img", { name: "From the event wall" })).toHaveAttribute(
     "src",
     "data:image/webp;base64,cGhvdG8=",
@@ -185,7 +241,7 @@ it("uploads selected bytes through an app-only tool and publishes with the verif
     ),
   );
   expect(await screen.findByText(post.caption)).toBeVisible();
-  await waitFor(() => expect(screen.queryByText("Publishing…")).toBeNull());
+  expect(screen.queryByText("Our table", { selector: "p" })).toBeNull();
 });
 
 it("updates the selected reaction and counts immediately, then rolls back only the rejected change", async () => {
@@ -243,9 +299,10 @@ it("projects a pending comment and count and keeps the failed draft for retry", 
   const form = screen.getByRole("button", { name: "Send" }).closest("form") as HTMLFormElement;
   fireEvent.change(input, { target: { value: comment.text } });
   fireEvent.submit(form);
-  expect(await screen.findByText("Pending")).toBeVisible();
-  expect(screen.getByText(comment.text, { selector: "p" })).toBeVisible();
+  const displayed = await screen.findByText(comment.text, { selector: "p" });
+  expect(displayed.parentElement).toHaveClass("opacity-55");
   expect(screen.getByRole("button", { name: "Comments 1" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   write.reject(new Error("Rejected by host"));
   expect(await screen.findByText("Could not send. Try again.")).toBeVisible();
   expect(screen.queryByText(comment.text, { selector: "p" })).toBeNull();
@@ -254,14 +311,19 @@ it("projects a pending comment and count and keeps the failed draft for retry", 
 
   write = Promise.withResolvers();
   fireEvent.submit(form);
-  expect(await screen.findByText("Pending")).toBeVisible();
+  expect((await screen.findByText(comment.text, { selector: "p" })).parentElement).toHaveClass(
+    "opacity-55",
+  );
   confirmed = true;
   write.resolve(comment);
-  await waitFor(() => expect(screen.queryByText("Pending")).toBeNull());
-  expect(screen.getByText(comment.text, { selector: "p" })).toBeVisible();
+  await waitFor(() =>
+    expect(screen.getByText(comment.text, { selector: "p" }).parentElement).not.toHaveClass(
+      "opacity-55",
+    ),
+  );
   expect(screen.getByRole("button", { name: "Comments 1" })).toBeVisible();
   expect(input).toHaveValue("");
-  expect(screen.getByRole("status")).toHaveTextContent("Wait a moment before commenting again.");
+  expect(screen.queryByText("Wait a moment before commenting again.")).toBeNull();
   fireEvent.change(input, { target: { value: "A second comment" } });
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled(), {
@@ -307,7 +369,7 @@ it("marks only displayed chat messages read when the user requests it", async ()
       ],
       nextCursor: null,
     },
-    mark_event_chat_read: { unreadChat: false },
+    mark_event_chat_read: { throughId: "latest", unreadChat: false },
   });
   const button = await screen.findByRole("button", { name: "Mark as read" });
   expect(mock.mock.calls.map(([call]) => call.name)).not.toContain("mark_event_chat_read");

@@ -345,13 +345,14 @@ it.each([
     expect(services.callServerTool).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: label }));
     expect(await screen.findByText("No users found")).toBeVisible();
+    await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(2));
     expect(services.callServerTool).toHaveBeenNthCalledWith(
       1,
       {
         name: "respond_to_friend_request",
         arguments: { params: { targetUserId: handle }, body: { decision } },
       },
-      { signal: undefined },
+      { signal: expect.any(AbortSignal) },
     );
   },
 );
@@ -383,9 +384,36 @@ it("opens the selected profile through the host and follows through the same men
   await waitFor(() =>
     expect(services.callServerTool).toHaveBeenCalledWith(
       { name: "follow_user", arguments: { params: { targetUserId: handle } } },
-      { signal: undefined },
+      { signal: expect.any(AbortSignal) },
     ),
   );
+});
+
+it("locks only the edited contact and restores that row after a definite rejection", async () => {
+  const write = Promise.withResolvers<unknown>();
+  services.callServerTool.mockReturnValueOnce(write.promise);
+  open(
+    "list_relationships",
+    {
+      rows: [
+        { profile: one },
+        { profile: { ...one, id: "other", name: "Blake", username: "blake" } },
+      ],
+      nextCursor: null,
+    },
+    { query: { type: "followers" } },
+  );
+  fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[0]);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Follow" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Avery" })).toBeNull());
+  expect(screen.getByText("Avery").closest('[aria-disabled="true"]')).toHaveClass("opacity-55");
+  expect(screen.getByRole("button", { name: "Blake" })).toBeEnabled();
+
+  write.resolve({ isError: true, structuredContent: { status: 400 } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not complete the action");
+  expect(screen.getByRole("button", { name: "Avery" })).toBeEnabled();
+  fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[0]);
+  expect(await screen.findByRole("menuitem", { name: "Follow" })).toBeVisible();
 });
 
 it("displays the profile identity and stats, including an unknown win percentage", () => {
@@ -546,16 +574,44 @@ it("leaves a follower notice unread on open and requires explicit read and delet
   expect(services.callServerTool).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull());
-  fireEvent.click(screen.getByRole("button", { name: "Delete notification" }));
+  const remove = screen.getByRole("button", { name: "Delete notification" });
+  await waitFor(() => expect(remove).toBeEnabled());
+  fireEvent.click(remove);
   const dialog = await screen.findByRole("dialog", { name: "Delete notification?" });
   expect(services.callServerTool).toHaveBeenCalledTimes(2);
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete notification" }));
   expect(await screen.findByText("No notifications yet")).toBeVisible();
+  await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(4));
   expect(services.callServerTool).toHaveBeenNthCalledWith(
     3,
     { name: "delete_notification", arguments: { params: { notificationId: first } } },
-    { signal: undefined },
+    { signal: expect.any(AbortSignal) },
   );
+});
+
+it("dims and locks loaded notifications during a bulk read and restores them on rejection", async () => {
+  const write = Promise.withResolvers<unknown>();
+  const other = { ...notification, id: second, title: "Another session" };
+  services.callServerTool.mockReturnValueOnce(write.promise);
+  open("list_notifications", {
+    notifications: [notification, other],
+    unreadCount: 2,
+    nextCursor: null,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Game night/ })).toBeNull());
+  expect(screen.queryByRole("button", { name: /Another session/ })).toBeNull();
+  expect(screen.getByText("Game night").closest("article")).toHaveClass("opacity-55");
+  expect(screen.getByText("Another session").closest("article")).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  expect(screen.queryAllByRole("button", { name: "Mark as read" })).toHaveLength(0);
+
+  write.resolve({ isError: true, structuredContent: { status: 400 } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not complete the action");
+  expect(screen.getByRole("button", { name: /Game night/ })).toBeEnabled();
+  expect(screen.getAllByRole("button", { name: "Mark as read" })).toHaveLength(2);
 });
 
 it("preserves the original notification query and refuses to open a foreign target", async () => {
@@ -738,6 +794,7 @@ it("marks all inbox notices from the toolbar and requires confirmation before de
     expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull(),
   );
   const trigger = screen.getByRole("button", { name: "Delete all notifications" });
+  await waitFor(() => expect(trigger).toBeEnabled());
   fireEvent.click(trigger);
   let dialog = await screen.findByRole("dialog", { name: "Delete all notifications?" });
   expect(dialog).toHaveTextContent("All notifications will be permanently deleted.");
@@ -748,15 +805,16 @@ it("marks all inbox notices from the toolbar and requires confirmation before de
   dialog = await screen.findByRole("dialog", { name: "Delete all notifications?" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete all notifications" }));
   expect(await screen.findByText("No notifications yet")).toBeVisible();
+  await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(4));
   expect(services.callServerTool).toHaveBeenNthCalledWith(
     1,
     { name: "mark_all_notifications_read", arguments: {} },
-    { signal: undefined },
+    { signal: expect.any(AbortSignal) },
   );
   expect(services.callServerTool).toHaveBeenNthCalledWith(
     3,
     { name: "delete_all_notifications", arguments: {} },
-    { signal: undefined },
+    { signal: expect.any(AbortSignal) },
   );
 });
 
@@ -782,7 +840,7 @@ it("leaves a notice unread after the host refuses its link, while retaining its 
   expect(services.callServerTool).toHaveBeenNthCalledWith(
     1,
     { name: "mark_notification_read", arguments: { params: { notificationId: first } } },
-    { signal: undefined },
+    { signal: expect.any(AbortSignal) },
   );
 });
 

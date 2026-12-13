@@ -13,15 +13,24 @@ import { useScopedMutations } from "../../common/hooks/useScopedMutations";
 import {
   beginOptimisticOperation,
   type OptimisticChange,
+  optimisticBaseData,
   optimisticMutationSignal,
 } from "../../common/optimisticOperation";
-import { communityAccessDenied } from "../../community/communityApi";
+import { CommunityApiError, communityAccessDenied } from "../../community/communityApi";
 
 type SocialMutationContext<R> = {
   operation: Awaited<ReturnType<typeof beginOptimisticOperation>>;
   receipt?: R;
   clientId?: string;
 };
+
+function outcomeUncertain(error: unknown) {
+  return (
+    error instanceof Error &&
+    error.name !== "AbortError" &&
+    (!(error instanceof CommunityApiError) || error.status === 408 || error.status >= 500)
+  );
+}
 
 export function useSocialMutation<T, R>(
   key: QueryKey,
@@ -40,8 +49,23 @@ export function useSocialMutation<T, R>(
     scope: { id: identity },
     onMutate: async (input): Promise<SocialMutationContext<R>> => {
       if (owner.current !== identity) throw new Error("MUTATION_OWNER_CHANGED");
+      const previous = affect?.correlate
+        ? client
+            .getMutationCache()
+            .findAll({ mutationKey, exact: true })
+            .reverse()
+            .find(
+              ({ state }) =>
+                state.variables === input &&
+                Boolean((state.context as SocialMutationContext<R> | undefined)?.clientId),
+            )
+        : undefined;
+      const previousContext = previous?.state.context as SocialMutationContext<R> | undefined;
+      // Reusing an ambiguous chat request protects a manual retry if the first response was lost.
       const clientId = affect?.correlate
-        ? withClientRequestId<{ clientRequestId?: string }>({}).clientRequestId
+        ? previous?.state.status === "error" && outcomeUncertain(previous.state.error)
+          ? previousContext?.clientId
+          : withClientRequestId<{ clientRequestId?: string }>({}).clientRequestId
         : undefined;
       const operation = await beginOptimisticOperation(
         client,
@@ -79,14 +103,18 @@ export function useSocialMutation<T, R>(
       try {
         await receive?.(receipt, input);
       } finally {
-        operation.commit();
+        operation.commit((_, key) => optimisticBaseData(client, key));
       }
     },
-    onError: (error, _input, context) => {
+    onError: async (error, _input, context) => {
       const operation = context?.operation;
-      if (operation?.active && communityAccessDenied(error))
-        void client.invalidateQueries({ queryKey: key });
-      operation?.rollback();
+      if (!operation?.active) return;
+      try {
+        if (communityAccessDenied(error)) await client.invalidateQueries({ queryKey: key });
+        else if (affect && outcomeUncertain(error)) await client.invalidateQueries(affect.filters);
+      } finally {
+        operation.rollback();
+      }
     },
   });
 }

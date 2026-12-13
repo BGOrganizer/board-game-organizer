@@ -188,16 +188,42 @@ export function useEventChat(
     },
     { filters: { queryKey, exact: true }, correlate: true },
   );
+  const accessKey = eventSocialAccessQueryKey(options, eventId);
   const markRead = useSocialMutation(
     key,
     "read-chat",
     (throughId: string, signal) =>
-      communityRequest<unknown>(options, `${chat}/read`, "PATCH", { throughId }, signal),
-    () => {
+      communityRequest<{ throughId?: string; unreadChat?: boolean }>(
+        options,
+        `${chat}/read`,
+        "PATCH",
+        { throughId },
+        signal,
+      ),
+    (receipt, throughId) => {
+      const { unreadChat } = receipt;
+      if (receipt.throughId === throughId && typeof unreadChat === "boolean")
+        updateOptimisticBase(client, accessKey, (data) => {
+          const current = data as EventSocialAccess | undefined;
+          return current?.canChat ? { ...current, unreadChat } : current;
+        });
       void client.invalidateQueries({
-        queryKey: eventSocialAccessQueryKey(options, eventId),
+        queryKey: accessKey,
         exact: true,
       });
+    },
+    {
+      filters: { queryKey: accessKey, exact: true },
+      change: (throughId) => (data) => {
+        const access = data as EventSocialAccess | undefined;
+        const snapshot = client.getQueryData<ChatSnapshot>(queryKey);
+        return access?.unreadChat &&
+          access.canChat &&
+          snapshot?.latestFetchedId === throughId &&
+          !snapshot.moreRecent
+          ? { ...access, unreadChat: false }
+          : data;
+      },
     },
   );
   const denied = communityAccessDenied(q.error) || communityAccessDenied(older.error);
@@ -302,6 +328,7 @@ type PublishWallPost = {
 type EventWallDisplayPost = EventSocialDisplayRow<EventWallPost> & {
   localPhotos?: WallPhotoPreview[];
 };
+type WallReactionChange = { postId: string; emoji: EventWallReaction | null };
 
 export function useEventWall(
   options: CommunityApiOptions,
@@ -351,14 +378,14 @@ export function useEventWall(
     },
     (receipt) => {
       updateOptimisticBase(client, postsKey, (data) => insertWallReceipt(data, receipt));
-      return invalidate();
+      void invalidate();
     },
     { filters },
   );
   const reactToPost = useSocialMutation(
     key,
     "react-to-post",
-    ({ postId, emoji }: { postId: string; emoji: EventWallReaction | null }, signal) =>
+    ({ postId, emoji }: WallReactionChange, signal) =>
       communityRequest<EventWallPost>(
         options,
         `${path}/${encodeURIComponent(postId)}/reaction`,
@@ -372,7 +399,7 @@ export function useEventWall(
         postsKey,
         postChange(input.postId, () => receipt),
       );
-      return invalidate();
+      void invalidate();
     },
     {
       filters,
@@ -392,7 +419,7 @@ export function useEventWall(
       ),
     (_receipt, postId) => {
       updateOptimisticBase(client, postsKey, (data) => removeWallPost(data, postId));
-      return invalidate();
+      void invalidate();
     },
     { filters, change: (postId) => (data) => removeWallPost(data, postId) },
   );
@@ -424,7 +451,13 @@ export function useEventWall(
         ...items,
       ]
     : items;
-  return { posts, list, publish, reactToPost, deletePost };
+  const pendingReactions = usePendingSocialRows<WallReactionChange>(
+    key,
+    "react-to-post",
+    canLoad && !communityAccessDenied(list.error),
+  );
+  const lockedPostIds = new Set(pendingReactions.map(({ input }) => input.postId));
+  return { posts, list, publish, reactToPost, deletePost, lockedPostIds };
 }
 
 export function useEventWallComments(

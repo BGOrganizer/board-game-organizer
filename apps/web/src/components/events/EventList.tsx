@@ -172,16 +172,7 @@ export function EventList({
               void list.fetchNextPage();
           }}
           renderItem={(event) => (
-            <EventCard
-              event={event}
-              context={groupId ? "group" : "personal"}
-              checking={event.optimistic?.phase === "verifying" && list.isFetching}
-              onVerify={
-                event.optimistic?.phase === "verifying"
-                  ? () => void list.refetch({ cancelRefetch: false })
-                  : undefined
-              }
-            />
+            <EventCard event={event} context={groupId ? "group" : "personal"} />
           )}
         />
         {list.isPending ? (

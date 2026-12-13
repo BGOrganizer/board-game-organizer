@@ -273,6 +273,7 @@ export function EventDetail({
               event={event}
               namedVotes={namedVotes}
               busy={a.blocking || q.isPlaceholderData}
+              isVoting={a.isVoting}
               onVote={(kind, optionId, vote) => a.vote.mutate({ kind, optionId, vote })}
               dateProposals={
                 <EventProposalSection event={event} kind="date" disabled={q.isPlaceholderData} />

@@ -530,7 +530,9 @@ it("uploads a bounded logo and chooses a verified provider venue before creating
   if (!file) throw new Error("Missing logo file input");
   fireEvent.change(file, { target: { files: [upload] } });
   expect(await screen.findByText("group.png")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+  const create = screen.getByRole("button", { name: "Create group" });
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
   expect(await screen.findByText("Pending")).toBeTruthy();
   expect(host.callServerTool).toHaveBeenNthCalledWith(
     3,

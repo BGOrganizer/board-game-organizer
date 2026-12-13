@@ -85,6 +85,7 @@ export function EventWall({
               eventId={eventId}
               post={post}
               reactToPost={wall.reactToPost}
+              locked={wall.lockedPostIds.has(post.id)}
               onDelete={
                 access.canPost && !wall.deletePost.isPending
                   ? () => {

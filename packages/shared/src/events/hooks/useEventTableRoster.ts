@@ -1,5 +1,5 @@
 "use client";
-import type { PlannedTableResponse } from "@board-game-organizer/schemas";
+import type { AddTableGuestInput, PlannedTableResponse } from "@board-game-organizer/schemas";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useScopedMutations } from "../../common/hooks/useScopedMutations";
 import type { CommunityApiOptions } from "../../community/communityApi";
@@ -7,6 +7,7 @@ import { useProfileQuery } from "../../profile/hooks/useProfile";
 import { canManageEvent } from "../eventRecordPolicy";
 import {
   type PendingTableInvitation,
+  type PendingTablePlace,
   pendingInvitationPlaces,
   pendingParticipationPlaces,
 } from "../eventTablePending";
@@ -84,6 +85,36 @@ export function useEventTableRoster(o: CommunityApiOptions, table: PlannedTableR
     accepted.items.some((row) => row.userId === o.userId && row.status === "ACCEPTED") ||
     (table.myRegistration?.userId === o.userId && table.myRegistration?.status === "ACCEPTED");
   const participation = useEventParticipationIntent(o, table.eventId, table.id, canonicalAccepted);
+  const guestWrites = useScopedMutations({
+    mutationKey: [...eventRecordKeys.mutation(o, table.eventId), table.id],
+    status: "pending",
+  });
+  const guestPreviews: PendingTablePlace[] = [];
+  const voted = new Set<string>();
+  if (ownerPending && table.groupType !== "PUBLIC") {
+    for (const mutation of guestWrites) {
+      switch (mutation.options.mutationKey?.at(-1)) {
+        case "add-guest": {
+          const { requestId, name } = mutation.state.variables as AddTableGuestInput;
+          if (!accepted.items.some((row) => row.id === requestId))
+            guestPreviews.push({
+              key: `adding:${requestId}`,
+              kind: "pending",
+              guest: true,
+              userId: requestId,
+              name,
+              avatarUrl: null,
+            });
+          break;
+        }
+        case "vote-guest": {
+          const { registrationId } = mutation.state.variables as { registrationId: string };
+          voted.add(registrationId);
+          break;
+        }
+      }
+    }
+  }
   const combined = pendingParticipationPlaces(
     pendingInvitationPlaces(
       view.rows,
@@ -95,10 +126,16 @@ export function useEventTableRoster(o: CommunityApiOptions, table: PlannedTableR
     canonicalAccepted,
     selfProfile,
   );
-  const grouped = eventTableSections(combined, view.queueOpen);
+  const display = [
+    ...guestPreviews,
+    ...combined.map((row) =>
+      row.kind === "player" && voted.has(row.user.id) ? { ...row, pending: true as const } : row,
+    ),
+  ];
+  const grouped = eventTableSections(display, view.queueOpen);
   const rows = [...grouped.seats, ...grouped.waiting].slice(0, limit);
   const sections = eventTableSections(rows, view.queueOpen);
-  const total = view.total + Math.max(0, combined.length - view.rows.length);
+  const total = view.total + Math.max(0, display.length - view.rows.length);
   const fetching = pages.some((page) => page.isFetchingNextPage);
   const failedPage = pages.some((page) => page.isFetchNextPageError);
   return {

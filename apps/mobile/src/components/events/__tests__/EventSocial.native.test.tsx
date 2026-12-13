@@ -869,9 +869,7 @@ it("keeps loaded comments while retrying the next page, preserves an edited draf
   await fireEvent.changeText(input, "Still working on a new thought");
   await act(() => comment.resolve());
   expect(await screen.findByText("First comment", hidden)).toBeOnTheScreen();
-  expect(
-    await screen.findByText("Wait a moment before commenting again.", hidden),
-  ).toBeOnTheScreen();
+  expect(screen.queryByText("Wait a moment before commenting again.", hidden)).toBeNull();
   expect(input.props.value).toBe("Still working on a new thought");
   expect(send).toBeDisabled();
   await waitFor(() => expect(send).toBeEnabled(), { timeout: 3500 });
@@ -911,7 +909,7 @@ it.each([
   expect(await screen.findByText("Draft before crop")).toBeOnTheScreen();
 });
 
-it("shows reaction selection, removal and counts while the first write is still in flight", async () => {
+it("disables the post actions while projecting the reaction and enables them after confirmation", async () => {
   const first = deferred<void>();
   state.pendingReaction = first.promise;
   await render(<Fixture mode="wall" />);
@@ -920,12 +918,15 @@ it("shows reaction selection, removal and counts while the first write is still 
   await fireEvent.press(button());
   await waitFor(() => expect(button()).toHaveAccessibleName("Love (1)"));
   expect(button()).toBeSelected();
-  expect(button()).toBeEnabled();
+  expect(button()).toBeDisabled();
+  expect(screen.getByTestId("event-wall-open-comments")).toBeDisabled();
+  expect(screen.getByTestId("event-wall-open-photo")).toBeDisabled();
   await fireEvent.press(button());
-  await waitFor(() => expect(button()).toHaveAccessibleName("Love (0)"));
-  expect(button()).not.toBeSelected();
   expect(requests.filter(({ method }) => method === "PUT")).toHaveLength(1);
+  expect(button()).toBeSelected();
   await act(() => first.resolve());
+  await waitFor(() => expect(button()).toBeEnabled());
+  await fireEvent.press(button());
   await waitFor(() =>
     expect(requests.filter(({ method }) => method === "PUT").map(({ body }) => body.emoji)).toEqual(
       ["love", null],

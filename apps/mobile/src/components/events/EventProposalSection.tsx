@@ -98,7 +98,12 @@ export function EventProposalSection({
                 intent.context?.operation?.uncertain,
               );
         return (
-          <View key={intent.draftId} style={{ gap: 6 }}>
+          <View
+            key={intent.draftId}
+            testID="proposal-draft-preview"
+            accessibilityState={phase === "failed" ? undefined : { disabled: true }}
+            style={{ gap: 6, opacity: phase === "failed" ? undefined : 0.55 }}
+          >
             <Typography className="text-foreground">
               {eventProposalLabel(
                 intent.variables.payload,
@@ -106,25 +111,20 @@ export function EventProposalSection({
                 i18n.locale,
               )}
             </Typography>
-            <Typography
-              accessibilityLiveRegion="polite"
-              className={phase === "failed" ? "text-danger" : "text-muted"}
-            >
-              {phase === "failed"
-                ? t("Could not send proposal")
-                : phase === "verifying"
-                  ? t("Checking saved changes")
-                  : t("Sending proposal")}
-            </Typography>
             {phase === "failed" ? (
-              <Button
-                size="sm"
-                style={{ minHeight: 44, minWidth: 44 }}
-                variant="outline"
-                onPress={() => openEditor(intent.draftId)}
-              >
-                <Button.Label>{t("Review unsent proposal")}</Button.Label>
-              </Button>
+              <>
+                <Typography accessibilityRole="alert" className="text-danger">
+                  {t("Could not send proposal")}
+                </Typography>
+                <Button
+                  size="sm"
+                  style={{ minHeight: 44, minWidth: 44 }}
+                  variant="outline"
+                  onPress={() => openEditor(intent.draftId)}
+                >
+                  <Button.Label>{t("Review unsent proposal")}</Button.Label>
+                </Button>
+              </>
             ) : null}
           </View>
         );
@@ -166,6 +166,7 @@ export function EventProposalSection({
               <EventProposalItem
                 key={row.id}
                 row={row}
+                pending={Boolean(row.clientAction)}
                 actions={
                   s.manager ? (
                     <View
@@ -198,15 +199,9 @@ export function EventProposalSection({
                   ) : null
                 }
               >
-                {row.clientAction || row.status !== "PENDING" ? (
-                  <Typography accessibilityLiveRegion="polite" className="text-sm text-muted">
-                    {row.clientAction
-                      ? row.clientAction === "accept"
-                        ? t("Accepting proposal")
-                        : t("Rejecting proposal")
-                      : row.status === "ACCEPTED"
-                        ? t("Accepted")
-                        : t("Rejected")}
+                {row.status !== "PENDING" ? (
+                  <Typography className="text-sm text-muted">
+                    {row.status === "ACCEPTED" ? t("Accepted") : t("Rejected")}
                   </Typography>
                 ) : null}
               </EventProposalItem>

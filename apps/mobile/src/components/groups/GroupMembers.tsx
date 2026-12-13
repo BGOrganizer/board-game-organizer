@@ -10,7 +10,6 @@ import {
   groupPersonContact,
   groupUserRoles,
   isGroupManagerRole,
-  isGroupModerator,
   RECORD_USER_ROLES,
   useGroupMemberManagement,
 } from "@board-game-organizer/shared";
@@ -24,13 +23,10 @@ import {
   Ban,
   Check,
   ClipboardCheck,
-  Clock3,
-  Crown,
   EllipsisVertical,
   RotateCcw,
   ShieldCheck,
   UserRoundMinus,
-  UserRoundPlus,
   UsersRound,
   X,
 } from "lucide-react-native";
@@ -72,7 +68,6 @@ export function GroupMembers({
   const workflow = useGroupMemberManagement(options, group),
     { list, busy } = workflow;
   const [menu, setMenu] = useState<string | null>(null);
-  const [staffMenu, setStaffMenu] = useState<string | null>(null);
   const denied = communityAccessDenied(list.error),
     managed = denied ? null : workflow.managed;
   const selected =
@@ -146,28 +141,11 @@ export function GroupMembers({
           const allowed = groupPersonActions(group, person);
           const roles = groupUserRoles(person);
           const primary = roles[0];
-          const badge = person.optimisticInvited
-            ? { icon: Clock3, label: t("Sending invitation"), color: "warning" as const }
-            : person.isAdmin
-              ? { icon: Crown, label: t("Group admin"), color: "warning" as const }
-              : person.ban
-                ? { icon: Ban, label: t("Excluded from group"), color: "danger" as const }
-                : person.membership?.status === "PENDING"
-                  ? {
-                      icon: person.membership.kind === "REQUEST" ? UserRoundPlus : Clock3,
-                      label:
-                        person.membership.kind === "REQUEST"
-                          ? t("Membership requested")
-                          : t("Invited"),
-                      color: "warning" as const,
-                    }
-                  : isGroupModerator(person.membership)
-                    ? { icon: ShieldCheck, label: t("Group moderator"), color: "accent" as const }
-                    : undefined;
           return (
             <UserListRow
               name={name(person)}
               avatarUrl={person.avatarUrl}
+              pending={person.optimisticInvited || workflow.isBusy(person.userId)}
               titleAccessory={
                 person.membership?.status === "ACCEPTED" ||
                 (person.membership?.status === "PENDING" &&
@@ -178,22 +156,20 @@ export function GroupMembers({
                 ) : undefined
               }
               secondary={
-                person.optimisticInvited
-                  ? t("Sending invitation")
-                  : person.ban
-                    ? person.ban.until
-                      ? `${t("Exclusion ends")}: ${new Date(person.ban.until).toLocaleString(i18n.locale)}`
-                      : t("Permanent exclusion")
-                    : primary
-                      ? t(RECORD_USER_ROLES[primary].message)
-                      : undefined
+                person.ban
+                  ? person.ban.until
+                    ? `${t("Exclusion ends")}: ${new Date(person.ban.until).toLocaleString(i18n.locale)}`
+                    : t("Permanent exclusion")
+                  : primary
+                    ? t(RECORD_USER_ROLES[primary].message)
+                    : undefined
               }
-              badge={person.optimisticInvited || person.ban ? badge : undefined}
-              badgeContent={
-                !person.optimisticInvited && !person.ban ? (
-                  <UserRoleBadge roles={roles} />
-                ) : undefined
+              badge={
+                person.ban
+                  ? { icon: Ban, label: t("Excluded from group"), color: "danger" }
+                  : undefined
               }
+              badgeContent={person.ban ? undefined : <UserRoleBadge roles={roles} />}
               actions={
                 <>
                   {allowed.includes("approve") ? (
@@ -213,7 +189,6 @@ export function GroupMembers({
                     group={group}
                     person={person}
                     busy={workflow.isBusy(person.userId)}
-                    onOpenChange={(open) => setStaffMenu(open ? person.userId : null)}
                     onAction={(action) => workflow.open(person, action)}
                   />
                   {allowed.includes("revoke") ? (

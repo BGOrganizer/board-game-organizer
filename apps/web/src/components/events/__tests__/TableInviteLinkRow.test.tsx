@@ -70,7 +70,7 @@ it.each(["pending", "disabled"])("does not generate while %s", (mode) => {
   fireEvent.click(button);
   expect(state.mutate).not.toHaveBeenCalled();
   if (mode === "pending")
-    expect(screen.getByRole("status", { name: "Creating invite" })).toBeTruthy();
+    expect(screen.queryByRole("status", { name: "Creating invite" })).toBeNull();
 });
 it("retains the row and retry action after a creation failure", () => {
   state.isError = true;
@@ -86,6 +86,7 @@ it("keeps the existing link visible during regeneration", () => {
   state.isPending = true;
   mount();
   expect(screen.getByText(link)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy" })).toBeDisabled();
   expect(screen.queryByRole("status", { name: "Creating invite" })).toBeNull();
 });
 it("copies the complete link and resets copied feedback", async () => {

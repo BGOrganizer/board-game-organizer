@@ -157,6 +157,7 @@ export const NotificationBell = memo(function NotificationBell() {
   }, [isSignedIn, registerPush, queryClient, registrationKey]);
 
   const openNotification = (notification: NotificationDto) => {
+    if (notifications.isBusy(notification.id)) return;
     if (shouldReadOnNotificationOpen(notification)) notifications.markRead.mutate(notification.id);
     setIsOpen(false);
     router.push(notificationItemHref(notification));
@@ -221,6 +222,7 @@ export const NotificationBell = memo(function NotificationBell() {
                   size="sm"
                   variant="ghost"
                   accessibilityLabel={t("Mark all as read")}
+                  isDisabled={notifications.busy}
                   onPress={() => notifications.markAllRead.mutate()}
                 >
                   <CheckCheck size={18} color={foreground} />
@@ -258,9 +260,15 @@ export const NotificationBell = memo(function NotificationBell() {
                 key={notification.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${notification.title}. ${notification.description}`}
+                disabled={notifications.isBusy(notification.id)}
                 onPress={() => openNotification(notification)}
                 className="rounded-lg p-2 active:bg-muted/20"
-                style={{ flexDirection: "row", gap: 8, width: "100%" }}
+                style={{
+                  flexDirection: "row",
+                  gap: 8,
+                  width: "100%",
+                  opacity: notifications.isBusy(notification.id) ? 0.55 : 1,
+                }}
               >
                 {notification.image ? (
                   <NotificationArtwork image={notification.image} />

@@ -195,16 +195,16 @@ test("opens planning chat and enables reactions and comments after event confirm
   await viewer.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Like" }).click();
   await expect(page.getByRole("button", { name: "Like" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Like" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Like" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Open photo 1" })).toBeDisabled();
   reactionResponse.resolve();
+  await expect(page.getByRole("button", { name: "Like" })).toBeEnabled();
   await page.getByRole("button", { name: "Comments (0)" }).click();
   await page.getByRole("textbox", { name: "Write a comment" }).fill("Great photo!");
   await page.getByRole("button", { name: "Send comment" }).click();
   await expect(page.getByText("Great photo!")).toBeVisible();
   await page.getByRole("textbox", { name: "Write a comment" }).fill("Thanks for sharing!");
-  await expect(
-    page.getByRole("status").filter({ hasText: "Wait a moment before commenting again." }),
-  ).toBeVisible();
+  await expect(page.getByText("Wait a moment before commenting again.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send comment" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Send comment" })).toBeEnabled();
   await page.getByRole("button", { name: "Send comment" }).click();
@@ -227,6 +227,7 @@ test("opens planning chat and enables reactions and comments after event confirm
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   const published = page.getByRole("listitem").filter({ hasText: "Bring some snacks" });
   await expect(published).toBeVisible();
+  await expect(published.locator("[aria-busy=true]")).toHaveCSS("opacity", "0.55");
   await expect(published.getByRole("button", { name: "Delete post" })).toHaveCount(0);
   publishResponse.resolve();
   expect((await saved).status()).toBe(201);

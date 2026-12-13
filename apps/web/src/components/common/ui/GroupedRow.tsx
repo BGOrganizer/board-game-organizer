@@ -5,16 +5,19 @@ export function GroupedRow({
   className = "",
   style,
   as: Element = "li",
+  pending = false,
 }: {
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
   as?: "li" | "div";
+  pending?: boolean;
 }) {
   return (
     <Element
       style={style}
-      className={`relative flex min-w-0 items-center gap-2 p-3 pl-4 ${className}`}
+      aria-disabled={pending || undefined}
+      className={`relative flex min-w-0 items-center gap-2 p-3 pl-4 ${className} ${pending ? "opacity-55" : ""}`}
     >
       {children}
     </Element>

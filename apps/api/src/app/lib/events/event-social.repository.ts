@@ -127,10 +127,10 @@ export class EventSocialRepository {
   }
 
   async setChatRead(eventId: string, userId: string, sequence: number) {
-    await this.reads.updateOne(
+    return this.reads.findOneAndUpdate(
       { _id: viewerKey(eventId, userId) },
       { $setOnInsert: { eventId, userId }, $max: { sequence } },
-      { ...this.options, upsert: true },
+      { ...this.options, upsert: true, returnDocument: "after" },
     );
   }
 

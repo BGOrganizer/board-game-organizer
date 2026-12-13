@@ -634,6 +634,7 @@ function ContactsContent() {
   ) => (
     <UserListRow
       key={user.id}
+      pending={contacts.isBusy(user.id)}
       titleAccessory={
         attentionSection ? (
           <ContactAttentionBadge userId={user.id} section={attentionSection} />
@@ -926,6 +927,7 @@ function ContactsContent() {
                   return (
                     <GroupedList>
                       <UserListRow
+                        pending={invite.isPending}
                         name={contact.name}
                         actions={
                           <Button

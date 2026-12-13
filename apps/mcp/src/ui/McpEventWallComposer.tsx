@@ -6,7 +6,7 @@ import {
   type EventWallPost,
 } from "@board-game-organizer/schemas";
 import { bytesToBase64 } from "@board-game-organizer/shared";
-import { Button, Card, Input, Label, Skeleton, TextArea, TextField } from "@heroui/react";
+import { Button, Card, Input, Label, TextArea, TextField } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { type QueryKey, useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -36,18 +36,17 @@ function PendingWallPhoto({ file }: { file: File }) {
       height={96}
       className="aspect-square size-24 rounded-lg object-cover"
     />
-  ) : (
-    <Skeleton className="size-24" />
-  );
+  ) : null;
 }
 
 export function McpEventWallComposer({
   app,
   eventId,
+  viewerUserId,
   canUploadPhotos,
   mutationKey,
   onPublished,
-}: Pick<McpEventSocialProps, "app" | "eventId"> & {
+}: Pick<McpEventSocialProps, "app" | "eventId" | "viewerUserId"> & {
   canUploadPhotos: boolean;
   mutationKey: QueryKey;
   onPublished: (post: EventWallPost) => Promise<void>;
@@ -67,17 +66,29 @@ export function McpEventWallComposer({
           continue;
         }
         const base64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
-        const photo = (await callTool(app, "upload_event_wall_photo", {
-          params: { eventId },
-          body: { base64 },
-        })) as EventWallPhoto;
+        const photo = (await callTool(
+          app,
+          "upload_event_wall_photo",
+          {
+            params: { eventId },
+            body: { base64 },
+          },
+          undefined,
+          viewerUserId,
+        )) as EventWallPhoto;
         uploaded.current.set(file, photo.id);
         photoIds.push(photo.id);
       }
-      return (await callTool(app, "publish_event_wall_post", {
-        params: { eventId },
-        body: { caption: caption.trim(), photoIds },
-      })) as EventWallPost;
+      return (await callTool(
+        app,
+        "publish_event_wall_post",
+        {
+          params: { eventId },
+          body: { caption: caption.trim(), photoIds },
+        },
+        undefined,
+        viewerUserId,
+      )) as EventWallPost;
     },
     onSuccess: async (receipt) => {
       await onPublished(receipt);
@@ -132,10 +143,7 @@ export function McpEventWallComposer({
         </form>
       </Card>
       {publish.isPending && (caption.trim() || files.length > 0) && (
-        <Card aria-busy="true">
-          <Card.Header>
-            <Card.Title>{t`Publishing…`}</Card.Title>
-          </Card.Header>
+        <Card aria-busy="true" className="opacity-55">
           <Card.Content className="space-y-2">
             <p className="whitespace-pre-wrap break-words">{caption.trim()}</p>
             <div className="flex flex-wrap gap-2">

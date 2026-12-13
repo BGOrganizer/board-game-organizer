@@ -91,7 +91,10 @@ function ClaimContent({ token }: { token: string }) {
       />
     );
   return (
-    <View style={{ padding: 20, gap: 12 }}>
+    <View
+      style={{ padding: 20, gap: 12, opacity: claim.isPending ? 0.55 : 1 }}
+      accessibilityState={{ busy: claim.isPending }}
+    >
       <Typography>{t("Claiming this invite connects you with the inviter.")}</Typography>
       {review.isError || claim.isError ? (
         <Typography accessibilityRole="alert" className="text-danger">

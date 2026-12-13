@@ -18,7 +18,9 @@ export function updatePages<T>(data: unknown, update: (items: T[], index: number
 
 export function insertWallReceipt<T extends { id: string }>(data: unknown, receipt: T) {
   const pages = data as WallPages<T> | undefined;
-  const exists = pages?.pages.some((page) => page.items.some(({ id }) => id === receipt.id));
+  // Receipt IDs can serve as an older-page boundary until the first server page finishes loading.
+  if (!pages) return { pages: [{ items: [receipt], nextCursor: receipt.id }], pageParams: [""] };
+  const exists = pages.pages.some((page) => page.items.some(({ id }) => id === receipt.id));
   return updatePages<T>(pages, (items, index) =>
     exists
       ? items.map((item) => (item.id === receipt.id ? receipt : item))

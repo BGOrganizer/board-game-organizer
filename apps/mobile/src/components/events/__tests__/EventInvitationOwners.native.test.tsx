@@ -181,6 +181,7 @@ async function http(input: RequestInfo | URL, init?: RequestInit) {
         kind: "GUEST",
         guestName: body.name,
         status: "ACCEPTED",
+        seatIndex: 0,
         eventVersion: event.version + 1,
       });
     }

@@ -87,6 +87,13 @@ describe("useInvites", () => {
     await waitFor(() => expect(result.current.data).toEqual(row));
     expect(feedback.onSuccess).toHaveBeenCalledWith("create_invite");
     expect(feedback.onOptimisticUpdate).not.toHaveBeenCalled();
+
+    act(() => result.current.mutate());
+    await waitFor(() => expect(result.current.isPending).toBe(true));
+    expect(result.current.data).toEqual(row);
+    await act(async () => complete(new Response("failed", { status: 500 })));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toEqual(row);
   });
 });
 

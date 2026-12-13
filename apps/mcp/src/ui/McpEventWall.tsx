@@ -1,6 +1,5 @@
 import {
   EVENT_WALL_TEXT_LIMIT,
-  type EventSocialPage,
   type EventWallComment,
   type EventWallPhoto,
   type EventWallPost,
@@ -17,8 +16,6 @@ import {
 import { Button, Card, Skeleton, ToggleButton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import {
-  type InfiniteData,
-  type QueryClient,
   type QueryKey,
   useIsMutating,
   useMutation,
@@ -34,8 +31,10 @@ import { McpEventWallComposer } from "./McpEventWallComposer";
 import { McpSocialTextComposer } from "./McpSocialTextComposer";
 import { callTool, callToolResult, record } from "./protocol";
 import {
+  applySocialReceipt,
   eventSocialKey,
   type McpEventSocialProps,
+  socialReadDenied,
   usePanelList,
   useSocialAccess,
 } from "./useMcpEventSocial";
@@ -49,23 +48,10 @@ const reactions = {
 
 type CommentWrite = { postId: string; text: string; commentCount: number };
 type PendingComment = CommentWrite & { mutationId: number };
+type ReactionWrite = { postId: string; emoji: EventWallReaction | null };
 
 function wallWriteKey(props: McpEventSocialProps, action: "comment" | "publish") {
   return [...eventSocialKey(props), action];
-}
-
-async function applyReceipt<T>(
-  client: QueryClient,
-  queryKey: QueryKey,
-  change: (
-    data: InfiniteData<EventSocialPage<T>, string> | undefined,
-  ) => InfiniteData<EventSocialPage<T>, string> | undefined,
-) {
-  const filters = { queryKey, exact: true };
-  const wasFetching = client.isFetching(filters) > 0;
-  await client.cancelQueries(filters);
-  const data = client.setQueryData<InfiniteData<EventSocialPage<T>, string>>(queryKey, change);
-  if (!data || wasFetching) void client.invalidateQueries(filters);
 }
 
 function WallPhoto({
@@ -113,12 +99,14 @@ function McpPostComments({
   commentCount,
   postsKey,
   pendingComments,
+  postBusy,
   ...props
 }: McpEventSocialProps & {
   postId: string;
   commentCount: number;
   postsKey: QueryKey;
   pendingComments: PendingComment[];
+  postBusy: boolean;
 }) {
   const { t } = useLingui();
   const client = useQueryClient();
@@ -129,13 +117,19 @@ function McpPostComments({
     mutationKey: wallWriteKey(props, "comment"),
     gcTime: 0,
     mutationFn: async ({ text }: CommentWrite) =>
-      (await callTool(app, "add_event_wall_comment", {
-        params: { eventId, postId },
-        body: { text },
-      })) as EventWallComment,
+      (await callTool(
+        app,
+        "add_event_wall_comment",
+        {
+          params: { eventId, postId },
+          body: { text },
+        },
+        undefined,
+        props.viewerUserId,
+      )) as EventWallComment,
     onSuccess: async (receipt) => {
       startCooldown();
-      await applyReceipt<EventWallComment>(client, list.queryKey, (data) => {
+      await applySocialReceipt<EventWallComment>(client, list.queryKey, (data) => {
         if (data?.pages.some((page) => page.items.some(({ id }) => id === receipt.id))) return data;
         return updatePages<EventWallComment>(data, (items, index) =>
           index === (data?.pages.length ?? 0) - 1 ? [...items, receipt] : items,
@@ -157,8 +151,7 @@ function McpPostComments({
         </div>
       ))}
       {pendingComments.map(({ text, mutationId }) => (
-        <div key={mutationId} aria-busy="true">
-          <p className="text-muted text-sm">{t`Pending`}</p>
+        <div key={mutationId} aria-busy="true" className="opacity-55">
           <p className="whitespace-pre-wrap break-words">{text}</p>
         </div>
       ))}
@@ -166,6 +159,7 @@ function McpPostComments({
         <Button
           variant="ghost"
           size="sm"
+          isDisabled={postBusy || pendingComments.length > 0}
           onPress={() => void list.fetchNextPage({ cancelRefetch: false })}
         >{t`Load more`}</Button>
       )}
@@ -174,14 +168,9 @@ function McpPostComments({
         length={EVENT_WALL_TEXT_LIMIT}
         send={(text) => add.mutateAsync({ text, postId, commentCount })}
         pending={pendingComments.length > 0 || coolingDown}
+        disabled={postBusy}
         error={add.isError}
       />
-      {coolingDown ? (
-        <p
-          role="status"
-          className="text-sm text-muted"
-        >{t`Wait a moment before commenting again.`}</p>
-      ) : null}
     </div>
   );
 }
@@ -211,14 +200,26 @@ function ScopedEventWall(props: McpEventSocialProps) {
       mutationId: mutation.mutationId,
     }),
   });
+  const reactionKey = [...eventSocialKey(props), "react"] as const;
+  const reactionsInProgress = useMutationState({
+    filters: { mutationKey: reactionKey, exact: true, status: "pending" },
+    select: (mutation) => mutation.state.variables as ReactionWrite,
+  });
   const react = useMutation({
-    mutationFn: async ({ postId, emoji }: { postId: string; emoji: EventWallReaction | null }) =>
-      (await callTool(app, "set_event_wall_reaction", {
-        params: { eventId, postId },
-        body: { emoji },
-      })) as EventWallPost,
+    mutationKey: reactionKey,
+    mutationFn: async ({ postId, emoji }: ReactionWrite) =>
+      (await callTool(
+        app,
+        "set_event_wall_reaction",
+        {
+          params: { eventId, postId },
+          body: { emoji },
+        },
+        undefined,
+        props.viewerUserId,
+      )) as EventWallPost,
     onSuccess: (receipt, { postId }) =>
-      applyReceipt(
+      applySocialReceipt(
         client,
         list.queryKey,
         postChange(postId, (post) => ({
@@ -230,16 +231,23 @@ function ScopedEventWall(props: McpEventSocialProps) {
   });
   const remove = useMutation({
     mutationFn: (postId: string) =>
-      callTool(app, "delete_event_wall_post", { params: { eventId, postId } }),
+      callTool(
+        app,
+        "delete_event_wall_post",
+        { params: { eventId, postId } },
+        undefined,
+        props.viewerUserId,
+      ),
     onSuccess: async (_, postId) => {
-      await applyReceipt(client, list.queryKey, (data) => removeWallPost(data, postId));
+      await applySocialReceipt(client, list.queryKey, (data) => removeWallPost(data, postId));
       setDeleteCandidate(undefined);
       setThread((current) => (current === postId ? undefined : current));
     },
   });
   if (access.isPending || (access.data?.canReadWall && list.isPending))
     return <Skeleton className="h-24 w-full" />;
-  if (!access.data?.canReadWall || access.isError) return <p>{t`Event wall is unavailable.`}</p>;
+  if (!access.data?.canReadWall || socialReadDenied(access.error))
+    return <p>{t`Event wall is unavailable.`}</p>;
   const labels = { like: t`Like`, love: t`Love`, celebrate: t`Celebrate`, trophy: t`Trophy` };
   return (
     <section className="space-y-3" aria-label={t`Event wall`}>
@@ -249,7 +257,7 @@ function ScopedEventWall(props: McpEventSocialProps) {
           canUploadPhotos={access.data.photoUploadsAvailable}
           mutationKey={publicationKey}
           onPublished={(receipt) =>
-            applyReceipt<EventWallPost>(client, list.queryKey, (data) =>
+            applySocialReceipt<EventWallPost>(client, list.queryKey, (data) =>
               insertWallReceipt(data, receipt),
             )
           }
@@ -258,17 +266,17 @@ function ScopedEventWall(props: McpEventSocialProps) {
       {list.isError && <p role="alert">{t`Could not load posts.`}</p>}
       {!list.isError && !list.items.length && !publishing && <p>{t`No posts yet`}</p>}
       {list.items.map((row) => {
-        const reaction =
-          react.isPending && react.variables.postId === row.id ? react.variables : undefined;
+        const reaction = reactionsInProgress.find(({ postId }) => postId === row.id);
         const post = reaction ? setViewerReaction(row, reaction.emoji) : row;
         const comments = pendingComments.filter(({ postId }) => postId === post.id);
         const commentCount = Math.max(
           post.commentCount,
           ...comments.map((draft) => draft.commentCount + 1),
         );
+        const busy = Boolean(reaction);
         return (
           <div key={post.id} hidden={remove.isPending && remove.variables === post.id}>
-            <Card>
+            <Card aria-busy={busy || undefined} className={busy ? "opacity-55" : undefined}>
               <Card.Header className="flex-row items-start justify-between gap-2">
                 <EventSocialIdentity author={post.author} createdAt={post.createdAt} />
                 {access.data.canPost && (
@@ -277,6 +285,7 @@ function ScopedEventWall(props: McpEventSocialProps) {
                     variant="ghost"
                     isIconOnly
                     aria-label={t`Delete post`}
+                    isDisabled={busy}
                     onPress={() => {
                       remove.reset();
                       setDeleteCandidate(post.id);
@@ -300,11 +309,20 @@ function ScopedEventWall(props: McpEventSocialProps) {
                     key={emoji}
                     size="sm"
                     aria-label={labels[emoji]}
-                    isDisabled={react.isPending}
+                    isDisabled={busy}
                     isSelected={post.viewerReaction === emoji}
-                    onChange={(selected) =>
-                      react.mutate({ postId: post.id, emoji: selected ? emoji : null })
-                    }
+                    onChange={(selected) => {
+                      if (
+                        client.isMutating({
+                          mutationKey: reactionKey,
+                          exact: true,
+                          predicate: (mutation) =>
+                            (mutation.state.variables as ReactionWrite).postId === post.id,
+                        })
+                      )
+                        return;
+                      react.mutate({ postId: post.id, emoji: selected ? emoji : null });
+                    }}
                   >
                     {reactions[emoji]} {post.reactions[emoji] || null}
                   </ToggleButton>
@@ -313,6 +331,7 @@ function ScopedEventWall(props: McpEventSocialProps) {
                   size="sm"
                   variant="ghost"
                   aria-expanded={thread === post.id}
+                  isDisabled={busy}
                   onPress={() => setThread(thread === post.id ? undefined : post.id)}
                 >
                   {t`Comments`} {commentCount}
@@ -324,6 +343,7 @@ function ScopedEventWall(props: McpEventSocialProps) {
                   postId={post.id}
                   commentCount={post.commentCount}
                   pendingComments={comments}
+                  postBusy={Boolean(reaction)}
                   postsKey={list.queryKey}
                 />
               )}

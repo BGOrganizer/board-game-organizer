@@ -28,9 +28,12 @@ const posts = {
 };
 
 describe("wall receipts", () => {
-  it("keeps a cold cursor cache empty and prepends a receipt only to the first loaded page", () => {
+  it("seeds a cold page from the receipt or prepends it only to the first loaded page", () => {
     const receipt = { ...post, id: "new" };
-    expect(insertWallReceipt(undefined, receipt)).toBeUndefined();
+    expect(insertWallReceipt(undefined, receipt)).toEqual({
+      pages: [{ items: [receipt], nextCursor: receipt.id }],
+      pageParams: [""],
+    });
     expect(insertWallReceipt(posts, receipt)).toEqual({
       ...posts,
       pages: [{ items: [receipt, post], nextCursor: "older" }, posts.pages[1]],

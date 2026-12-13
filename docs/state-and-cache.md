@@ -99,13 +99,18 @@ Relevant notification events may mark affected data stale without fetching every
 Every relationship mutation must mark the `['contacts']` prefix stale; if search is active,
 `useContacts` must rerun the last query so action state updates without manual refresh. Event/Table/registration
 mutations reconcile the affected `['events']` and `['groups']` scopes.
-Every remote write on both clients requires immediate optimistic feedback. Reuse the existing scoped journal/intent layer: update owned Query
-caches when cached state exists, cancel conflicting requests first, then reconcile from the server
-response and refetch only affected active data when necessary. When authoritative facts cannot be
-projected safely, show action-specific pending intent rather than inventing accepted consent, roles,
-IDs, frozen rosters or final results. Cold caches do not justify fabricating server records. Show an action-specific
-default toast after the optimistic update; on failure restore affected cache snapshots and show an
-action-specific danger toast.
+Project known data or a pending intent immediately onto its owner-scoped view. Dim the affected
+item and disable its actions while it is unconfirmed. Keep the existing content and accessible
+labels. Deletion removes the item from view immediately. Pending data never grants consent,
+roles, IDs, frozen rosters or final results.
+
+Cancel conflicting reads, apply acknowledged data to compatible Query entries, and revalidate
+affected active data when a receipt is partial. An acknowledgement can change the persisted
+canonical base even when it leaves the visible value identical to the optimistic preview.
+On rejection restore that operation's last confirmed data and keep recoverable drafts or errors
+available to the user. For an ambiguous response verify with an authorized read where available
+and reuse the operation's stable request identity for supported retries. Transient errors, request
+payloads and pending projections stay out of the persistent cache.
 
 Do not invent server-authoritative results or bypass validation. Notification reads,
 push-subscription synchronization, logout, profile completion, and background synchronization do not

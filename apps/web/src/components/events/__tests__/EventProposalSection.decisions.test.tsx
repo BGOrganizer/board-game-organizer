@@ -276,7 +276,11 @@ it("marks a pending rejection without changing canonical status and commits only
   const reject = within(dialog).getByRole("button", { name: "Reject" });
   fireEvent.click(reject);
   fireEvent.click(reject);
-  expect(await screen.findByText("Rejecting proposal")).toBeVisible();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: /^Review proposal:/ }).closest(".opacity-55"),
+    ).not.toBeNull(),
+  );
   expect(reviews).toHaveLength(1);
   expect(client.getQueryData<EventProposalsResponse>(key())?.items[0].status).toBe("PENDING");
   expect(reviews[0]).toEqual({
@@ -390,7 +394,7 @@ it.each(["keyboard", "popover"])(
     }
     fireEvent.click(add);
     fireEvent.click(add);
-    expect(await screen.findByText("Sending proposal")).toBeVisible();
+    expect(await screen.findByTestId("proposal-draft-preview")).toHaveClass("opacity-55");
     expect(submissions).toHaveLength(1);
     expect(submissions[0].payload).toEqual({
       kind: "date",
@@ -402,7 +406,7 @@ it.each(["keyboard", "popover"])(
     expect(boundary.push).not.toHaveBeenCalled();
     pendingSubmit = undefined;
     await act(async () => finish(submitReceipt(submissions[0])));
-    await waitFor(() => expect(screen.queryByText("Sending proposal")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("proposal-draft-preview")).toBeNull());
     expect(client.getQueryData<EventProposalsResponse>(key("mine"))?.items).toHaveLength(1);
     expect(readDateTime(await screen.findByRole("group", { name: "Date and time" }))).toBe("");
   },
@@ -433,7 +437,7 @@ it("keeps an interrupted proposal in verification when its correlated receipt an
   proposalsUnavailable = true;
   enterDateTime(screen.getByRole("group", { name: "Date and time" }), "2030-06-05T21:00");
   fireEvent.click(screen.getByRole("button", { name: "Add date" }));
-  expect(await screen.findByText("Checking saved changes")).toBeVisible();
+  expect(await screen.findByTestId("proposal-draft-preview")).toHaveClass("opacity-55");
   expect(screen.queryByRole("button", { name: "Review unsent proposal" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Add date" })).toBeNull();
   expect(screen.getByText("Could not load proposals")).toBeVisible();

@@ -319,6 +319,7 @@ function Editor({
           <LocationListRow
             name={location?.name ?? t`Choose a location`}
             address={location?.address}
+            pending={Boolean(location && favorites.isBusy?.(location))}
             label={t`Choose a location`}
             onPress={submitting || uploading ? undefined : () => setPicking("location")}
             leading={
@@ -333,7 +334,7 @@ function Editor({
                   variant="danger-soft"
                   size="sm"
                   aria-label={t`Remove location`}
-                  isDisabled={submitting}
+                  isDisabled={submitting || Boolean(location && favorites.isBusy?.(location))}
                   onPress={() => setLocation(undefined)}
                 >
                   <X className="size-4" aria-hidden />

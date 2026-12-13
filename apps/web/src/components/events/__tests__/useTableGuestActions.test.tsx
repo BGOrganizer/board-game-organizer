@@ -16,7 +16,13 @@ const options = {
   getToken: async () => "event-manager",
 };
 const collection = `/api/events/${eventId}/tables/${tableId}/guests`;
-const guest = { ...seat("guest"), eventVersion: 2 };
+const guest = {
+  ...seat("guest"),
+  kind: "GUEST",
+  guestName: "Guest Alice",
+  seatIndex: 0,
+  eventVersion: 2,
+};
 const clients: QueryClient[] = [];
 const details = { name: "Guest Alice" };
 
@@ -67,12 +73,20 @@ it("keeps one registration in flight, retries with the same receipt ID, and star
 
   act(() => result.current.addGuest(details, onSaved));
   await waitFor(() => expect(responses).toHaveLength(2));
-  await act(() => responses[1](Response.json(guest)));
+  await act(() =>
+    responses[1](
+      Response.json({ ...guest, id: JSON.parse(String(send.mock.calls[1][1]?.body)).requestId }),
+    ),
+  );
   await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
 
   act(() => result.current.addGuest(details, onSaved));
   await waitFor(() => expect(responses).toHaveLength(3));
-  await act(() => responses[2](Response.json(guest)));
+  await act(() =>
+    responses[2](
+      Response.json({ ...guest, id: JSON.parse(String(send.mock.calls[2][1]?.body)).requestId }),
+    ),
+  );
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
 
   const bodies = send.mock.calls.map(([url, init]) => {
@@ -131,6 +145,37 @@ it("writes only preferences and invalidates related owned records after an ackno
   expect(JSON.parse(String(init?.body))).toEqual({ votes });
   for (const key of same) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   for (const key of other) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+});
+
+it("projects guest preferences during the request and keeps the accepted server receipt", async () => {
+  const { client, result } = setup();
+  const registrationId = "guest/one";
+  const { queryKey } = tableGuestVotesQuery(options, eventId, tableId, registrationId);
+  const initial = { guestName: details.name, dateVotes: {}, locationVotes: {}, gameVotes: {} };
+  client.setQueryData(queryKey, initial);
+  let reply!: (response: Response) => void;
+  transport(
+    () =>
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+  );
+  act(() =>
+    result.current.vote.mutate({
+      registrationId,
+      votes: [{ kind: "game", tableId, gameId: 1, vote: "YES" }],
+    }),
+  );
+  await waitFor(() =>
+    expect(client.getQueryData(queryKey)).toEqual({
+      ...initial,
+      gameVotes: { "1": "YES" },
+    }),
+  );
+  const saved = { ...initial, gameVotes: { "1": "IF_NEEDED" } };
+  await act(() => reply(Response.json(saved)));
+  await waitFor(() => expect(result.current.vote.isSuccess).toBe(true));
+  expect(client.getQueryData(queryKey)).toEqual(saved);
 });
 
 it.each(["add", "vote"] as const)(

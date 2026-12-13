@@ -830,8 +830,16 @@ export function useEventRecordActions(o: CommunityApiOptions, id: string) {
     mutationFn: (input: ChangeEventVoteInput, context) =>
       write<PlannedEventResponse>(`events/${id}/votes`, "PATCH", input, context),
     onMutate: (input) =>
-      begin("set_event_vote", undefined, ["vote"], (data) =>
-        optimisticEventVote(data, id, o.userId, input),
+      begin(
+        "set_event_vote",
+        undefined,
+        [
+          "vote",
+          input.kind,
+          input.kind === "game" ? input.tableId : null,
+          input.kind === "game" ? input.gameId : input.optionId,
+        ],
+        (data) => optimisticEventVote(data, id, o.userId, input),
       ),
     onSuccess: eventReceiptSuccess,
     onError: (e, _v, c) => failure(e, c),
@@ -1248,6 +1256,11 @@ export function useEventRecordActions(o: CommunityApiOptions, id: string) {
     onError: (e, _v, c) => failure(e, c),
     onSettled: settle,
   });
+  const isVoting = (
+    kind: ChangeEventVoteInput["kind"],
+    optionId: string | number,
+    tableId?: string,
+  ) => resourceBusy([...resource, "vote", kind, tableId ?? null, optionId]);
   const isInviting = (tableId: string, userId: string) =>
     resourceBusy([...resource, "invite", tableId, userId]);
   const isResponding = (registrationId: string) =>
@@ -1276,6 +1289,7 @@ export function useEventRecordActions(o: CommunityApiOptions, id: string) {
     busy,
     blocking,
     isInviting,
+    isVoting,
     isResponding,
   };
 }

@@ -27,9 +27,12 @@ results loads missing BGG details through the host’s `get_bgg_games` tool.
 
 Event chat and wall tools share authorization, pagination and mutations with the Web and Mobile
 API. In the interactive event detail, open the chat icon or the Wall tab. Managers can publish
-text without uploading a photo. The widget shows pending posts with local photo previews, comments,
-reactions and confirmed deletions immediately, then reconciles each action with its authorized
-tool response. Failed posts and comments keep their drafts for retry. Photo uploads and reads use
+text without uploading a photo. The widget shows pending messages, posts, photo previews, comments,
+and reactions immediately. Pending items are dimmed and their actions are disabled. Deletions
+remove the item immediately and restore it on rejection. Chat and wall receipts update the
+widget's Query cache. Contact and inbox writes project known relationship and notification changes
+before the tool responds. Direct tool calls return the authorized server result.
+Failed posts and comments keep their drafts for retry. Photo uploads and reads use
 app-only tools, and private image bytes are delivered to the widget without embedding them in the
 model-facing response.
 

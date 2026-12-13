@@ -23,6 +23,7 @@ export function GameListRow({
   metadata,
   children,
   disclosure,
+  pending = false,
 }: {
   game?: BggSearchItem;
   name: string;
@@ -33,6 +34,7 @@ export function GameListRow({
   metadata?: ReactNode;
   children?: ReactNode;
   disclosure?: GroupedRowDisclosure;
+  pending?: boolean;
 }) {
   const muted = useThemeColor("muted");
   const viewport = useContext(InputScrollContext);
@@ -41,7 +43,7 @@ export function GameListRow({
   const [visibleId, setVisibleId] = useState<number>();
   const id = game?.id;
   const expandable = disclosure !== undefined;
-  const needsMetadata = Boolean(game && gameMetadataMissing(game) && visibleId !== id);
+  const needsMetadata = Boolean(!pending && game && gameMetadataMissing(game) && visibleId !== id);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Switching row layouts replaces the observed cover.
   useEffect(() => {
     if (!needsMetadata || id === undefined || !cover.current || !viewport?.observeVisibility)
@@ -49,15 +51,16 @@ export function GameListRow({
     return viewport.observeVisibility(cover.current, () => setVisibleId(id));
   }, [id, needsMetadata, viewport, expandable]);
   const [failedImage, setFailedImage] = useState<string | null>(null);
-  const Identity = onPress && !disclosure ? Pressable : View;
-  const coverBadge = game ? (
-    <GameCatalogMetadata
-      name={name}
-      game={game}
-      visible={id === visibleId}
-      size={disclosure ? "md" : "sm"}
-    />
-  ) : null;
+  const Identity = onPress && !disclosure && !pending ? Pressable : View;
+  const coverBadge =
+    !pending && game ? (
+      <GameCatalogMetadata
+        name={name}
+        game={game}
+        visible={id === visibleId}
+        size={disclosure ? "md" : "sm"}
+      />
+    ) : null;
   const coverInfo = coverBadge ? (
     <View
       pointerEvents="box-none"
@@ -68,7 +71,7 @@ export function GameListRow({
   ) : null;
   const identity = (
     <Identity
-      onPress={disclosure ? undefined : onPress}
+      onPress={disclosure || pending ? undefined : onPress}
       accessibilityRole={Identity === Pressable ? "button" : undefined}
       accessibilityLabel={Identity === Pressable ? name : undefined}
       style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
@@ -138,9 +141,16 @@ export function GameListRow({
     </Identity>
   );
   if (disclosure)
-    return <ExpandableGroupedRow disclosure={disclosure} summary={identity} actions={actions} />;
+    return (
+      <ExpandableGroupedRow
+        disclosure={disclosure}
+        summary={identity}
+        actions={actions}
+        pending={pending}
+      />
+    );
   return (
-    <GroupedRow>
+    <GroupedRow pending={pending}>
       <View style={{ position: "relative", flex: 1, minWidth: 0 }}>
         {identity}
         {Identity === Pressable && coverBadge ? (

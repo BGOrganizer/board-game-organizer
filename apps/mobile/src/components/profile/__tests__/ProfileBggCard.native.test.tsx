@@ -291,7 +291,10 @@ it("keeps all provider controls disabled while a real synchronization request is
   });
   await render(<Fixture />);
   await press("Sync collection");
-  expect(await screen.findByText("Syncing BoardGameGeek collection")).toBeVisible();
+  await waitFor(() =>
+    expect(screen.getByTestId("profile-bgg-card")).toHaveProp("accessibilityState", { busy: true }),
+  );
+  expect(screen.queryByText("Syncing BoardGameGeek collection")).toBeNull();
   for (const name of ["Sync collection", "Change BGG username", "Disconnect BoardGameGeek"]) {
     const button = screen.getByRole("button", { name });
     expect(button).toBeDisabled();
@@ -318,7 +321,8 @@ it("represents server-side synchronization state as busy even without a local mu
     },
   });
   await render(<Fixture />);
-  expect(screen.getByText("Syncing BoardGameGeek collection")).toBeVisible();
+  expect(screen.getByTestId("profile-bgg-card")).toHaveProp("accessibilityState", { busy: true });
+  expect(screen.queryByText("Syncing BoardGameGeek collection")).toBeNull();
   expect(screen.getByRole("button", { name: "Sync collection" })).toBeDisabled();
   expect(screen.getByText("braveheart85")).toBeVisible();
   expect(writes).toHaveLength(0);

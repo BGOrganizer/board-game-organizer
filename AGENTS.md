@@ -254,16 +254,19 @@ Report unavailable kernel limits separately from the application limits actually
 
 - TanStack Query owns all remote data; Zustand/local state owns UI and unsaved drafts only.
 - Every remote write must show an optimistic update. Project known data or show a scoped pending
-  intent immediately, then reconcile the authoritative receipt or roll back the failed write.
+  intent immediately. Dim and disable the affected item during the write. Use its existing
+  content, without saving badges, temporary status copy, or optimistic toasts. Remove deleted
+  items immediately and restore them on rejection. Keep unrelated items usable.
 - Scope private keys by API URL, stable user ID and resource parameters, never a rotating JWT.
   Resolve a fresh token with `getToken` immediately before each request; preserve cancellation,
   session-owner isolation and cache purge on logout/account changes.
 - Reuse canonical query factories and the scoped optimistic journal/intent layer. Cancel conflicting
-  reads first; reconcile authoritative receipts and roll back only the failed operation.
+  reads first. Apply validated receipts directly to compatible Query entries and revalidate
+  incomplete data. Roll back only the failed operation and keep drafts recoverable.
   Never fabricate consent, capabilities, IDs, frozen rosters or final results, including for cold caches.
-- Reconcile relationship mutations with Contacts and active search; Event/Table mutations with Events/Groups,
-  not retired Match caches. Preserve per-action pending state and default action/error toasts;
-  reads, logout, push sync, profile completion and background sync do not acquire action toasts.
+- Reconcile relationship mutations with Contacts and active search and Event/Table mutations with
+  Events/Groups. Keep actionable failure feedback and server-confirmed action feedback.
+  Background synchronization and technical lifecycle actions remain silent.
 - Native eligible canonical data uses the central encrypted account/API-owned persistence policy.
   Do not persist credentials, raw contacts, optimistic overlays, transient searches or mutations.
   Restored data grants no authentication/consent/capability. Purge safeguards include late callbacks.

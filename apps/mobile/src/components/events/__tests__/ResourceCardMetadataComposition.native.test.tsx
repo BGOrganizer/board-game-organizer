@@ -157,18 +157,13 @@ it.each(["en", "it"] as const)(
 it.each(["group", "event"] as const)(
   "keeps actual %s card facts and indicator hosts while only pending draft controls are gated",
   async (kind) => {
-    const verify = vi.fn();
     const fixture = (phase?: "saving" | "verifying" | "failed") => {
       const optimistic = phase ? { draftId: "draft", phase } : undefined;
       const group: ClientGroupRecord = { ...groupRecord, optimistic };
       const event: ClientEventRecord = { ...plannedEvent, optimistic };
       return (
         <NativeTestProviders>
-          {kind === "group" ? (
-            <GroupCard group={group} onVerify={verify} />
-          ) : (
-            <EventCard event={event} onVerify={verify} />
-          )}
+          {kind === "group" ? <GroupCard group={group} /> : <EventCard event={event} />}
         </NativeTestProviders>
       );
     };
@@ -180,8 +175,8 @@ it.each(["group", "event"] as const)(
     const name = kind === "group" ? groupRecord.name : plannedEvent.name;
     const statuses = [
       [undefined, `Open ${kind}`, undefined],
-      ["saving", "Saving", "Saving"],
-      ["verifying", "Checking saved changes", "Verifying"],
+      ["saving", `Open ${kind}`, undefined],
+      ["verifying", `Open ${kind}`, undefined],
       ["failed", "Not saved. Edit draft", "Not saved"],
     ] as const;
     for (const [phase, status, badge] of statuses) {
@@ -195,8 +190,14 @@ it.each(["group", "event"] as const)(
         indicator,
       );
       const controls = screen.getByTestId("card-controls", { includeHiddenElements: true });
-      expect(controls).toHaveProp("pointerEvents", phase === "saving" ? "none" : "box-none");
-      expect(controls).toHaveProp("accessibilityElementsHidden", phase === "saving");
+      expect(controls).toHaveProp(
+        "pointerEvents",
+        phase === "saving" || phase === "verifying" ? "none" : "box-none",
+      );
+      expect(controls).toHaveProp(
+        "accessibilityElementsHidden",
+        phase === "saving" || phase === "verifying",
+      );
       const navigation = screen.getByRole("button", { name: `${status}: ${name}` });
       if (phase === "saving" || phase === "verifying") {
         expect(navigation).toBeDisabled();
@@ -208,11 +209,8 @@ it.each(["group", "event"] as const)(
         expect(slot).toHaveStyle({ width: 24, height: 24 });
         expect(screen.queryByText(badge)).toBeNull();
       }
-      if (phase === "verifying") {
-        await userEvent.setup().press(screen.getByRole("button", { name: "Check saved changes" }));
-        expect(verify).toHaveBeenCalledOnce();
-        expect(sdk.push).not.toHaveBeenCalled();
-      }
+      if (phase === "verifying")
+        expect(screen.queryByRole("button", { name: "Check saved changes" })).toBeNull();
     }
     await userEvent
       .setup()

@@ -261,10 +261,20 @@ it("serializes concurrent messages, reads only through a shown item and filters 
   expect(following.nextCursor).toBe(following.items[0]?.id);
 
   expect((await social.access(eventId, member)).unreadChat).toBe(true);
-  await transact((service) => service.readChat(eventId, member, first.id));
+  await expect(transact((service) => service.readChat(eventId, member, first.id))).resolves.toEqual(
+    {
+      throughId: first.id,
+      unreadChat: true,
+    },
+  );
   expect((await social.access(eventId, member)).unreadChat).toBe(true);
   await transact((service) => service.readChat(eventId, member, last.items[0]?.id ?? ""));
-  await transact((service) => service.readChat(eventId, member, first.id));
+  await expect(transact((service) => service.readChat(eventId, member, first.id))).resolves.toEqual(
+    {
+      throughId: first.id,
+      unreadChat: false,
+    },
+  );
   expect((await social.access(eventId, member)).unreadChat).toBe(false);
   await expect(social.chat(eventId, member, { limit: 2, before: "a" })).rejects.toMatchObject({
     status: 400,

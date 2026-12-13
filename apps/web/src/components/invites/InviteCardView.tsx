@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, Skeleton } from "@heroui/react";
+import { Button, Card } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Copy, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -35,30 +35,34 @@ export function InviteCardView({
   };
 
   return (
-    <Card className="p-4">
-      {pending ? (
-        <div
-          role="status"
-          aria-label={t`Creating invite`}
-          className="flex flex-col gap-3 sm:flex-row sm:items-center"
-        >
-          <Skeleton animationType="pulse" className="h-9 w-32 rounded-lg" />
-          <Skeleton animationType="pulse" className="h-4 flex-1 rounded" />
-        </div>
-      ) : failed ? (
+    <Card className={pending ? "p-4 opacity-55" : "p-4"} aria-busy={pending}>
+      {failed && (
         <p role="alert" className="text-sm text-danger">
           {t`Could not create the invite. Try again.`}
         </p>
-      ) : link ? (
+      )}
+      {link ? (
         <div className="flex flex-col gap-2">
           <code className="min-w-0 break-all rounded bg-default p-2 text-sm">{link}</code>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button size="sm" variant="outline" className="flex-1" onPress={onCopy}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="flex-1"
+              onPress={onCopy}
+              isDisabled={pending}
+            >
               <Copy className="h-4 w-4" />
               {copied ? t`Copied!` : t`Copy`}
             </Button>
             {onCreate ? (
-              <Button size="sm" variant="primary" className="flex-1" onPress={onCreate}>
+              <Button
+                size="sm"
+                variant="primary"
+                className="flex-1"
+                onPress={onCreate}
+                isDisabled={pending}
+              >
                 <UserPlus className="h-4 w-4" />
                 {t`New invite`}
               </Button>
@@ -71,7 +75,12 @@ export function InviteCardView({
             <p className="text-sm font-medium">{t`Invite a friend`}</p>
             <p className="text-xs text-muted">{t`Generate a link to connect with someone.`}</p>
           </div>
-          <Button className="w-full shrink-0 sm:w-auto" variant="primary" onPress={onCreate}>
+          <Button
+            className="w-full shrink-0 sm:w-auto"
+            variant="primary"
+            onPress={onCreate}
+            isDisabled={pending}
+          >
             <UserPlus className="h-4 w-4" />
             {t`Create invite`}
           </Button>

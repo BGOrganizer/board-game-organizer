@@ -1,7 +1,7 @@
 import { optimisticFailureAction } from "./optimisticOperation";
 
 export type ClientRecordState = { draftId: string; phase: "saving" | "failed" | "verifying" };
-export type ClientRecord<T> = T & { optimistic?: ClientRecordState };
+export type ClientRecord<T> = T & { optimistic?: ClientRecordState; pending?: true };
 export type CreationIntent<T, R> = {
   draftId: string;
   submittedAt: number;

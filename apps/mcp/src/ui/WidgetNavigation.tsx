@@ -1,3 +1,4 @@
+import { clearSessionQueryCache } from "@board-game-organizer/shared";
 import { Button, Skeleton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import type { App, McpUiHostContext } from "@modelcontextprotocol/ext-apps";
@@ -138,7 +139,7 @@ export function WidgetNavigation({
       );
       if (accountChanged) {
         triggers.current.clear();
-        queryClient.clear();
+        clearSessionQueryCache(queryClient);
         openedFullscreen.current = false;
       }
       if (result.viewerUserId) onViewerChange?.(result.viewerUserId);

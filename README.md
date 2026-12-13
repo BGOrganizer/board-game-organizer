@@ -205,7 +205,10 @@ Read [AGENTS.md](AGENTS.md) before changing code.
 
 ## Client responsiveness defaults
 
-Clients retain cached data while refreshing and use bounded lists and optimistic mutation feedback.
+Clients retain cached data while refreshing and use bounded lists. An item being saved appears
+dimmed with its actions disabled. Deletions update the list immediately and roll back on rejection.
+Server receipts update cached results so they are available when reopening a supported view.
+BGG sync keeps the last published collection available until the next complete snapshot is ready.
 Web pages scroll as documents beneath the persistent main navigation. Secondary-page Back controls
 and contextual actions share a page toolbar; game collections and pickers retain windowed rendering
 without their own scrolling viewport. Web lists commit viewport-driven updates when the visible

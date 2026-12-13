@@ -74,12 +74,7 @@ function PreviewList({ scope = "mine" }: { scope?: "mine" | "public" }) {
   return (
     <>
       {list.items.map((group) => (
-        <GroupCard
-          key={group.id}
-          group={group}
-          checking={list.isFetching}
-          onVerify={() => void list.refetch({ cancelRefetch: false })}
-        />
+        <GroupCard key={group.id} group={group} />
       ))}
     </>
   );
@@ -166,9 +161,9 @@ it("returns and shows a private draft before POST, never adds it to discovery, d
   expect(m.replace).toHaveBeenCalledWith("/groups");
   await waitFor(() => expect(releasePost).toBeDefined());
   expect(options.feedback.onOptimisticUpdate).toHaveBeenCalledWith("create_group");
-  const provisional = list.getByRole("link", { name: "Saving: Local private group" });
+  const provisional = list.getByRole("link", { name: "Open group: Local private group" });
   expect(provisional.getAttribute("aria-disabled")).toBe("true");
-  expect(provisional.getAttribute("href")).toBe("/groups");
+  expect(provisional).not.toHaveAttribute("href");
   expect(discovery.container.querySelectorAll("a")).toHaveLength(0);
   const raw = JSON.parse(
     String(fetch.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body),
@@ -233,7 +228,7 @@ it("restores a definitively rejected public proposal including raw name, prepare
   expect(m.replace).toHaveBeenCalledWith("/groups");
   await waitFor(() => expect(posts).toHaveLength(1));
   expect(options.feedback.onOptimisticUpdate).toHaveBeenCalledWith("submit_group_review");
-  expect(list.getByRole("link", { name: "Saving: Local public proposal" })).toBeDefined();
+  expect(list.getByRole("link", { name: "Open group: Local public proposal" })).toBeDefined();
   expect(discovery.container.querySelectorAll("a")).toHaveLength(0);
   await act(async () => release(Response.json({ error: "GROUP_NAME_TAKEN" }, { status: 409 })));
   const rejected = await list.findByRole("link", {
@@ -297,13 +292,9 @@ it("verifies a late Group commit after an unknown response without resubmitting 
   expect(m.replace).toHaveBeenCalledWith("/groups");
   await waitFor(() => expect(release).toBeDefined());
   await act(async () => release(Response.json({ error: "UPSTREAM_UNAVAILABLE" }, { status: 503 })));
-  const check = await list.findByRole("button", { name: "Check saved changes" });
-  await waitFor(() => expect((check as HTMLButtonElement).disabled).toBe(false));
-  expect(
-    list
-      .getByRole("link", { name: "Checking saved changes: Local unverified group" })
-      .getAttribute("href"),
-  ).toBe("/groups");
+  const unknown = await list.findByRole("link", { name: "Open group: Local unverified group" });
+  expect(unknown.getAttribute("aria-disabled")).toBe("true");
+  expect(unknown).not.toHaveAttribute("href");
   expect(options.feedback.onError).toHaveBeenCalledWith(expect.any(Error), "verify_saved_changes");
   expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
   saved = {
@@ -313,7 +304,9 @@ it("verifies a late Group commit after an unknown response without resubmitting 
     approved: { name: body.name },
     clientRequestId: body.clientRequestId,
   };
-  fireEvent.click(check);
+  await act(async () => {
+    await client.refetchQueries({ type: "active" }, { cancelRefetch: false });
+  });
   await list.findByRole("link", { name: "Open group: Local unverified group" });
   expect(within(list.container).getAllByRole("link", { name: /^Open group:/ })).toHaveLength(1);
   expect(discovery.container.querySelectorAll("a")).toHaveLength(0);

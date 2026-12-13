@@ -134,7 +134,6 @@ export function useMutationFeedback(): MutationFeedback {
         indicator: createElement(CircleCheck, { className: "h-5 w-5 text-success" }),
       });
     return {
-      onOptimisticUpdate: success,
       onSuccess: success,
       onError: (error, action) =>
         toast.danger(

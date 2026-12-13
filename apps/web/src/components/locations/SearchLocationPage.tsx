@@ -37,12 +37,13 @@ export function SearchLocationPage({
   userId?: string | null;
   protectionBypass?: string;
   initial?: MatchLocation;
-  favorites: Pick<FavoriteLocationsState, "items"> & {
-    list: Pick<
-      FavoriteLocationsState["list"],
-      "isPending" | "isError" | "hasNextPage" | "isFetchingNextPage" | "fetchNextPage"
-    >;
-  };
+  favorites: Pick<FavoriteLocationsState, "items"> &
+    Partial<Pick<FavoriteLocationsState, "isBusy">> & {
+      list: Pick<
+        FavoriteLocationsState["list"],
+        "isPending" | "isError" | "hasNextPage" | "isFetchingNextPage" | "fetchNextPage"
+      >;
+    };
   onSelect: (location: MatchLocation) => void;
   onClose: () => void;
 }) {
@@ -288,7 +289,7 @@ export function SearchLocationPage({
             isDisabled={!favorites.items.length}
             onChange={(value) => {
               const item = favorites.items.find((item) => item.key === value);
-              if (!item) return;
+              if (!item || favorites.isBusy?.(item.location)) return;
               choose(item.location);
               setFavoriteKey(item.key);
               setName(item.location.name);
@@ -305,6 +306,9 @@ export function SearchLocationPage({
             <Select.Popover>
               <ListBox
                 aria-label={t`Favorite locations`}
+                disabledKeys={favorites.items
+                  .filter(({ location }) => favorites.isBusy?.(location))
+                  .map(({ key }) => key)}
                 renderEmptyState={() =>
                   !favorites.list.isError ? (
                     <EmptyList
@@ -329,7 +333,7 @@ export function SearchLocationPage({
                     key={key}
                     id={key}
                     textValue={`${location.name} · ${location.address}`}
-                    className="[content-visibility:auto] [contain-intrinsic-size:4rem]"
+                    className={`[content-visibility:auto] [contain-intrinsic-size:4rem] ${favorites.isBusy?.(location) ? "opacity-55" : ""}`}
                   >
                     <div className="min-w-0 flex-1">
                       <p className="break-words font-semibold">{location.name}</p>

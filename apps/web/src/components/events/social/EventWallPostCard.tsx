@@ -17,18 +17,21 @@ export function EventWallPostCard({
   eventId,
   post,
   reactToPost,
+  locked,
   onDelete,
 }: {
   options: CommunityApiOptions;
   eventId: string;
   post: Wall["posts"][number];
   reactToPost: Wall["reactToPost"];
+  locked: boolean;
   onDelete?: () => void;
 }) {
   const { t } = useLingui();
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [photo, setPhoto] = useState<number>();
   const selectedPhoto = photo === undefined ? undefined : post.photos[photo];
+  const blocked = post.pending || locked;
   const reactions = [
     { id: "like", icon: "👍", label: t`Like` },
     { id: "love", icon: "❤️", label: t`Love` },
@@ -37,7 +40,7 @@ export function EventWallPostCard({
   ] satisfies { id: EventWallReaction; icon: string; label: string }[];
 
   return (
-    <Card>
+    <Card aria-busy={blocked} className={blocked ? "pointer-events-none opacity-55" : undefined}>
       <Card.Header className="flex-row items-start justify-between gap-2">
         <EventSocialIdentity author={post.author} createdAt={post.createdAt} />
         {onDelete && !post.pending ? (
@@ -46,6 +49,7 @@ export function EventWallPostCard({
             isIconOnly
             variant="ghost"
             aria-label={t`Delete post`}
+            isDisabled={blocked}
             onPress={onDelete}
           >
             <Trash2 className="size-4" aria-hidden />
@@ -83,6 +87,7 @@ export function EventWallPostCard({
                 variant="ghost"
                 className="aspect-square size-full overflow-hidden rounded-xl p-0"
                 aria-label={t`Open photo ${index + 1}`}
+                isDisabled={blocked}
                 onPress={() => setPhoto(index)}
               >
                 <EventWallImage
@@ -103,7 +108,7 @@ export function EventWallPostCard({
                 size="sm"
                 aria-label={label}
                 isSelected={post.viewerReaction === id}
-                isDisabled={post.pending}
+                isDisabled={blocked}
                 onChange={(selected) =>
                   reactToPost.mutate({ postId: post.id, emoji: selected ? id : null })
                 }
@@ -116,7 +121,7 @@ export function EventWallPostCard({
           <Button
             size="sm"
             variant="ghost"
-            isDisabled={post.pending}
+            isDisabled={blocked}
             aria-expanded={commentsOpen}
             onPress={() => setCommentsOpen(!commentsOpen)}
           >
@@ -131,7 +136,12 @@ export function EventWallPostCard({
           >{t`Could not update reaction. Try again.`}</p>
         ) : null}
         {commentsOpen ? (
-          <EventWallComments options={options} eventId={eventId} postId={post.id} />
+          <EventWallComments
+            options={options}
+            eventId={eventId}
+            postId={post.id}
+            disabled={blocked}
+          />
         ) : null}
       </Card.Content>
       {selectedPhoto && photo !== undefined ? (
@@ -161,7 +171,7 @@ export function EventWallPostCard({
                   size="sm"
                   variant="outline"
                   aria-label={t`Previous photo`}
-                  isDisabled={photo === 0}
+                  isDisabled={blocked || photo === 0}
                   onPress={() => setPhoto(photo - 1)}
                 >
                   <ArrowLeft className="size-4" aria-hidden />
@@ -174,7 +184,7 @@ export function EventWallPostCard({
                   size="sm"
                   variant="outline"
                   aria-label={t`Next photo`}
-                  isDisabled={photo + 1 === post.photos.length}
+                  isDisabled={blocked || photo + 1 === post.photos.length}
                   onPress={() => setPhoto(photo + 1)}
                 >
                   <ArrowRight className="size-4" aria-hidden />

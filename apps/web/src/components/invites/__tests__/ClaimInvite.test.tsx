@@ -196,7 +196,7 @@ it("coalesces two clicks before the busy state has rendered", async () => {
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
   expect(state.claimInvite).toHaveBeenCalledOnce();
-  expect(screen.getByRole("button", { name: "Claiming…" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Claim invite" }).hasAttribute("disabled")).toBe(true);
   await act(async () => {
     resolve({ success: true, inviter: null });
   });

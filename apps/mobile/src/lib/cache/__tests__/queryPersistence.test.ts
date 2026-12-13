@@ -573,6 +573,9 @@ describe("account-owned canonical persistence", () => {
   });
   it("never stores pending/uncertain overlays; persists disjoint confirmed changes and rollback", async () => {
     const f = fixture();
+    const unsubscribe = f.client.getQueryCache().subscribe((event) => {
+      if (shouldPersistCacheEvent(event, owner)) f.persister.schedule();
+    });
     f.client.setQueryData(key, { a: false, b: false });
     const a = await beginOptimisticOperation(
       f.client,
@@ -587,15 +590,16 @@ describe("account-owned canonical persistence", () => {
       (data) => ({ ...(data as object), b: true }),
     );
     const disk = () => f.persister.restoreClient()!.clientState.queries[0].state.data;
-    f.persister.flush();
+    await Promise.resolve();
     expect(disk()).toEqual({ a: false, b: false });
     b.commit();
-    f.persister.flush();
+    await Promise.resolve();
     expect(f.client.getQueryData(key)).toEqual({ a: true, b: true });
     expect(disk()).toEqual({ a: false, b: true });
     a.rollback();
-    f.persister.flush();
+    await Promise.resolve();
     expect(disk()).toEqual({ a: false, b: true });
+    unsubscribe();
   });
   it("excludes a projected entry with no authoritative base", async () => {
     const f = fixture();

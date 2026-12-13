@@ -103,17 +103,11 @@ export function EventList({
   useGroupRecords({ ...o, enabled: o.enabled !== false && !groupId && canCreate }, "mine", "", [
     "admin",
   ]);
-  const verify = useCallback(() => void list.refetch({ cancelRefetch: false }), [list.refetch]);
   const renderItem = useCallback(
     ({ item }: { item: (typeof list.items)[number] }) => (
-      <EventCard
-        event={item}
-        context={groupId ? "group" : "personal"}
-        checking={item.optimistic?.phase === "verifying" && list.isFetching}
-        onVerify={item.optimistic?.phase === "verifying" ? verify : undefined}
-      />
+      <EventCard event={item} context={groupId ? "group" : "personal"} />
     ),
-    [groupId, list.isFetching, verify],
+    [groupId],
   );
   const { query, setQuery, selected, toggle } = filters;
   const listHeader = useMemo(() => {

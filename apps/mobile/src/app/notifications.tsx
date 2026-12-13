@@ -170,69 +170,76 @@ export default function NotificationsScreen() {
             )
           ) : null
         }
-        renderItem={({ item }) => (
-          <View
-            testID={`notification-row-${item.id}`}
-            className={`rounded-xl border bg-surface ${item.readAt ? "border-border" : "border-accent"}`}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${item.title}. ${item.description}`}
-              className="rounded-xl p-4 active:bg-muted/20"
-              style={{ flexDirection: "row", gap: 10, width: "100%", paddingRight: 56 }}
-              onPress={() => {
-                if (shouldReadOnNotificationOpen(item) && !notifications.isBusy(item.id))
-                  notifications.markRead.mutate(item.id);
-                router.push(notificationItemHref(item));
-              }}
+        renderItem={({ item }) => {
+          const busy = notifications.isBusy(item.id);
+          return (
+            <View
+              testID={`notification-row-${item.id}`}
+              style={busy ? { opacity: 0.55 } : undefined}
+              accessibilityState={{ busy }}
+              className={`rounded-xl border bg-surface ${item.readAt ? "border-border" : "border-accent"}`}
             >
-              {item.image ? (
-                <NotificationArtwork image={item.image} />
-              ) : (
-                <NotificationKindIcon kind={item.kind} />
-              )}
-              <View style={{ flex: 1, gap: 4 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  {item.image ? <NotificationKindIcon kind={item.kind} size={16} /> : null}
-                  <Typography className="font-medium text-foreground" style={{ flexShrink: 1 }}>
-                    {item.title}
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                accessibilityState={{ disabled: busy }}
+                accessibilityLabel={`${item.title}. ${item.description}`}
+                className="rounded-xl p-4 active:bg-muted/20"
+                style={{ flexDirection: "row", gap: 10, width: "100%", paddingRight: 56 }}
+                onPress={() => {
+                  if (shouldReadOnNotificationOpen(item) && !notifications.isBusy(item.id))
+                    notifications.markRead.mutate(item.id);
+                  router.push(notificationItemHref(item));
+                }}
+              >
+                {item.image ? (
+                  <NotificationArtwork image={item.image} />
+                ) : (
+                  <NotificationKindIcon kind={item.kind} />
+                )}
+                <View style={{ flex: 1, gap: 4 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    {item.image ? <NotificationKindIcon kind={item.kind} size={16} /> : null}
+                    <Typography className="font-medium text-foreground" style={{ flexShrink: 1 }}>
+                      {item.title}
+                    </Typography>
+                    <NotificationUnreadDot active={!item.readAt} />
+                  </View>
+                  <Typography className="text-sm text-muted">{item.description}</Typography>
+                  <Typography className="text-xs text-muted">
+                    {dateTime.format(new Date(item.createdAt))}
                   </Typography>
-                  <NotificationUnreadDot active={!item.readAt} />
                 </View>
-                <Typography className="text-sm text-muted">{item.description}</Typography>
-                <Typography className="text-xs text-muted">
-                  {dateTime.format(new Date(item.createdAt))}
-                </Typography>
-              </View>
-            </Pressable>
-            {!item.readAt ? (
+              </Pressable>
+              {!item.readAt ? (
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="secondary"
+                  accessibilityLabel={t("Mark as read")}
+                  isDisabled={busy}
+                  style={{ position: "absolute", right: 8, top: 8, width: 44, height: 44 }}
+                  onPress={() => notifications.markRead.mutate(item.id)}
+                >
+                  <CheckCheck size={16} color={foreground} />
+                </Button>
+              ) : null}
               <Button
                 isIconOnly
                 size="sm"
-                variant="secondary"
-                accessibilityLabel={t("Mark as read")}
-                isDisabled={notifications.isBusy(item.id)}
-                style={{ position: "absolute", right: 8, top: 8, width: 44, height: 44 }}
-                onPress={() => notifications.markRead.mutate(item.id)}
+                variant="danger-soft"
+                accessibilityLabel={t("Delete notification")}
+                testID={`delete-notification-${item.id}`}
+                hitSlop={8}
+                isDisabled={busy}
+                style={{ position: "absolute", right: 8, bottom: 8, width: 40, height: 40 }}
+                onPress={() => setDeletion({ owner, id: item.id })}
               >
-                <CheckCheck size={16} color={foreground} />
+                <Trash2 size={16} color={danger} accessible={false} />
               </Button>
-            ) : null}
-            <Button
-              isIconOnly
-              size="sm"
-              variant="danger-soft"
-              accessibilityLabel={t("Delete notification")}
-              testID={`delete-notification-${item.id}`}
-              hitSlop={8}
-              isDisabled={notifications.isBusy(item.id)}
-              style={{ position: "absolute", right: 8, bottom: 8, width: 40, height: 40 }}
-              onPress={() => setDeletion({ owner, id: item.id })}
-            >
-              <Trash2 size={16} color={danger} accessible={false} />
-            </Button>
-          </View>
-        )}
+            </View>
+          );
+        }}
       />
       {deleting ? (
         <ConfirmDialog

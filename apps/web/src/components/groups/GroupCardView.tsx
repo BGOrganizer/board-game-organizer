@@ -3,10 +3,9 @@
 import type { NotificationAttentionTarget } from "@board-game-organizer/schemas";
 import type { ClientGroupRecord } from "@board-game-organizer/shared";
 import { useNotificationAttentionContext } from "@board-game-organizer/shared";
-import { Button } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { CalendarDays, RefreshCw, UsersRound } from "lucide-react";
-import { ClientRecordBadge, useClientRecordStatus } from "@/components/common/ui/ClientRecordBadge";
+import { CalendarDays, UsersRound } from "lucide-react";
+import { ClientRecordBadge } from "@/components/common/ui/ClientRecordBadge";
 import {
   type CardNavigation,
   LinkedListCardLayout,
@@ -18,22 +17,19 @@ import { GroupCardIndicators } from "./GroupCardIndicators";
 export function GroupCardView({
   group,
   href = `/groups/${group.id}`,
-  onVerify,
-  checking = false,
   attentionTarget,
   renderNavigation,
 }: {
   group: ClientGroupRecord;
   href?: string;
-  onVerify?: () => void;
-  checking?: boolean;
   attentionTarget?: NotificationAttentionTarget;
   renderNavigation: CardNavigation;
 }) {
   const { t, i18n } = useLingui();
   const attention = useNotificationAttentionContext();
-  const local = group.optimistic,
-    status = useClientRecordStatus(local?.phase);
+  const local = group.optimistic;
+  const failed = local?.phase === "failed";
+  const awaiting = group.pending || Boolean(local && local.phase !== "failed");
   const count = local
     ? undefined
     : attention?.get(attentionTarget ?? { kind: "group", id: group.id })?.count;
@@ -50,8 +46,8 @@ export function GroupCardView({
         <ListCardBody
           title={group.name}
           titleIcon={<UsersRound className="size-4 shrink-0 text-muted" aria-hidden />}
+          titleAccessory={failed ? <ClientRecordBadge phase="failed" iconOnly /> : undefined}
           unread={Boolean(count)}
-          titleAccessory={<ClientRecordBadge phase={local?.phase} iconOnly />}
         />
       }
       href={target}
@@ -59,23 +55,8 @@ export function GroupCardView({
       artworkLayout="cover"
       artwork={<GroupArtwork group={group} status="none" presentation="cover" />}
       leadingActions={<GroupCardIndicators group={group} />}
-      controlsDisabled={local?.phase === "saving"}
-      disabled={Boolean(local && local.phase !== "failed")}
-      label={`${status || t`Open group`}: ${group.name}`}
-      actions={
-        local?.phase === "verifying" && onVerify ? (
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label={t`Check saved changes`}
-            isDisabled={checking}
-            onPress={onVerify}
-          >
-            <RefreshCw className="size-4" aria-hidden />
-          </Button>
-        ) : undefined
-      }
+      label={`${failed ? t`Not saved. Edit draft` : t`Open group`}: ${group.name}`}
+      pending={awaiting}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted">
         <span className="inline-flex min-w-0 max-w-full items-start gap-1">

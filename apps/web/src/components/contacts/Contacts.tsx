@@ -68,6 +68,7 @@ function ContactCard({
   badge,
   user,
   section,
+  pending,
 }: {
   user: ContactUser;
   name: string;
@@ -75,6 +76,7 @@ function ContactCard({
   avatarUrl: string | null;
   online: boolean;
   section?: Exclude<ContactTab, "search">;
+  pending: boolean;
   menu?: React.ReactNode;
   badge?: {
     icon: LucideIcon;
@@ -87,6 +89,7 @@ function ContactCard({
   const handle = formatUsername(username, "");
   return (
     <UserListRow
+      pending={pending}
       name={name}
       avatarUrl={avatarUrl}
       online={online}
@@ -345,6 +348,7 @@ export function Contacts({ initialTab = "connections" }: { initialTab?: ContactT
   ) => (
     <ContactCard
       user={user}
+      pending={contacts.isBusy(user.id)}
       key={`${friendRequest ?? "contact"}-${user.id}`}
       section={section}
       name={user.name}

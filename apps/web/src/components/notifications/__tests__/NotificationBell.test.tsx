@@ -59,6 +59,8 @@ function setState(overrides: Record<string, unknown> = {}) {
     notifications: [notification],
     unreadCount: 3,
     hasMore: false,
+    busy: false,
+    isBusy: () => false,
     markRead: { mutate: mocks.markRead },
     markAllRead: { mutate: mocks.markAllRead },
     registerPush: { mutateAsync: mocks.push },

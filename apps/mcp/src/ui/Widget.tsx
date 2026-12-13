@@ -1,3 +1,4 @@
+import { clearSessionQueryCache } from "@board-game-organizer/shared";
 import { Skeleton } from "@heroui/react";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
@@ -101,7 +102,8 @@ function WidgetResponse() {
       if (!live) return;
       const output = toolOutput(result);
       if (output?.viewerUserId) {
-        if (viewer.current && viewer.current !== output.viewerUserId) queryClient.clear();
+        if (viewer.current && viewer.current !== output.viewerUserId)
+          clearSessionQueryCache(queryClient);
         viewer.current = output.viewerUserId;
       }
       setFailed(false);
@@ -210,7 +212,7 @@ function WidgetFrame({
     );
   }
   if (output.operation === "prepare_group_creation") {
-    return <GroupCreation app={app} data={output.data} />;
+    return <GroupCreation app={app} data={output.data} viewerUserId={output.viewerUserId} />;
   }
   if (output.operation === "create_group") {
     const saved = groupResult.safeParse(output.data).data;

@@ -8176,3 +8176,9 @@ msgstr "Scrivi un messaggio"
 
 msgid "Wait a moment before commenting again."
 msgstr "Aspetta un momento prima di inviare un altro commento."
+
+msgid "Delete"
+msgstr "Elimina"
+
+msgid "Refresh"
+msgstr "Aggiorna"

@@ -313,7 +313,9 @@ it("adds a guest directly and retries an uncertain response with the same reques
         if (requests.length === 1) return Response.json({}, { status: 503 });
         return Response.json({
           ...seat("guest:4a6bd36e-a27b-4b44-84df-8a4e36ee5f4e"),
+          id: input.requestId,
           kind: "GUEST",
+          seatIndex: 0,
           guestName: input.name,
           status: "ACCEPTED",
           eventVersion: 2,
@@ -426,7 +428,9 @@ it("dismisses a guest draft without adding anyone and submits a later guest with
     respond(
       Response.json({
         ...seat("guest:4a6bd36e-a27b-4b44-84df-8a4e36ee5f4e"),
+        id: (submissions[0] as { requestId: string }).requestId,
         kind: "GUEST",
+        seatIndex: 0,
         guestName: "Guest Ada",
         status: "ACCEPTED",
         eventVersion: 2,

@@ -62,16 +62,9 @@ export function GroupList({
     onSearchActiveChange,
   );
   const items = communityAccessDenied(list.error) ? [] : list.items;
-  const verify = useCallback(() => void list.refetch({ cancelRefetch: false }), [list.refetch]);
   const renderItem = useCallback(
-    ({ item: group }: { item: (typeof list.items)[number] }) => (
-      <GroupCard
-        group={group}
-        checking={group.optimistic?.phase === "verifying" && list.isFetching}
-        onVerify={group.optimistic?.phase === "verifying" ? verify : undefined}
-      />
-    ),
-    [list.isFetching, verify],
+    ({ item: group }: { item: (typeof list.items)[number] }) => <GroupCard group={group} />,
+    [],
   );
   const { query, setQuery, selected, toggle } = filters;
   const listHeader = useMemo(() => {

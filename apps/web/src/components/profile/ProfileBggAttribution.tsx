@@ -4,10 +4,10 @@ import { useLingui } from "@lingui/react/macro";
 import Image from "next/image";
 import { BggAttribution } from "./BggAttribution";
 
-export function ProfileBggAttribution() {
+export function ProfileBggAttribution({ disabled }: { disabled?: boolean }) {
   const { t } = useLingui();
   return (
-    <BggAttribution>
+    <BggAttribution disabled={disabled}>
       <Image
         src="/bgg-powered.png"
         width={120}

@@ -142,16 +142,16 @@ describe("NotificationsPage", () => {
     },
   );
 
-  it("keeps inbox navigation available while conflicting notification writes stay disabled", () => {
+  it("dims the notification and disables its destination while a write is pending", () => {
     setState({
       busy: true,
       isBusy: () => true,
       deleteNotification: { mutate: mocks.deleteNotification, isPending: true },
     });
     renderWithI18n(<NotificationsPage />);
-    const link = screen.getByText("New match invitation").closest("a");
-    expect(link?.closest("[inert]")).toBeNull();
-    expect(fireEvent.click(link as HTMLAnchorElement)).toBe(true);
+    const title = screen.getByText("New match invitation");
+    expect(title.closest("a")).toBeNull();
+    expect(title.closest("article")).toHaveClass("opacity-55");
     expect(
       (screen.getByRole("button", { name: "Delete notification" }) as HTMLButtonElement).disabled,
     ).toBe(true);

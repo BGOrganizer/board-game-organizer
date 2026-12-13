@@ -10,6 +10,7 @@ export type PendingTableInvitation = {
 export type PendingTablePlace = {
   key: string;
   kind: "pending";
+  guest?: true;
   userId: string;
   name: string;
   username?: string | null;

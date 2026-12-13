@@ -1,6 +1,7 @@
 import type { TableInviteClaimReceipt } from "@board-game-organizer/schemas";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiHeaders, withProtectionBypass } from "../../common/api";
+import { useScopedMutations } from "../../common/hooks/useScopedMutations";
 import type { MutationFeedback } from "../../common/mutationFeedback";
 import {
   beginOptimisticOperation,
@@ -108,7 +109,12 @@ export function useInvites({
 }: UseInvitesOptions) {
   const client = useQueryClient();
   const mutationKey = ["invites", apiUrl, userId, "create", tableId] as const;
-  return useMutation<InviteRow, Error, void, Awaited<ReturnType<typeof beginOptimisticOperation>>>({
+  const create = useMutation<
+    InviteRow,
+    Error,
+    void,
+    Awaited<ReturnType<typeof beginOptimisticOperation>>
+  >({
     mutationKey,
     retry: false,
     mutationFn: async (variables, context) => {
@@ -142,4 +148,9 @@ export function useInvites({
       feedback?.onError?.(error, "create_invite");
     },
   });
+  const successful = useScopedMutations({ mutationKey, exact: true, status: "success" });
+  // Invitation links stay in the session's mutation cache and never enter disk persistence.
+  const latest = successful.at(-1)?.state.data as InviteRow | undefined;
+  const previous = latest && Date.parse(latest.expiresAt) > Date.now() ? latest : undefined;
+  return { ...create, data: create.data ?? previous };
 }

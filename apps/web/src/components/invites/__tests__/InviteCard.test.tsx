@@ -40,10 +40,11 @@ it("starts invite creation from the empty state", () => {
   expect(state.mutate).toHaveBeenCalledOnce();
 });
 
-it("announces invite creation immediately", () => {
+it("keeps the existing label and disables creation without a temporary status", () => {
   state.isPending = true;
   renderWithI18n(<InviteCard apiUrl="https://api.example.test" />);
-  expect(screen.getByRole("status", { name: "Creating invite" })).not.toBeNull();
+  expect(screen.getByRole("button", { name: "Create invite" })).toBeDisabled();
+  expect(screen.queryByRole("status", { name: "Creating invite" })).toBeNull();
 });
 
 it("exposes invite creation failures as an alert", () => {

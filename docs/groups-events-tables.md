@@ -883,16 +883,19 @@ Compact chat bubbles show the username and time. Incoming messages align left be
 avatar. Outgoing messages align right without an avatar. Posts and comments show roles under the
 author name.
 The chat read marker advances only through a visible message and owns its unread dot independently
-of Event notices. On Android and iOS, the message field and send button sit above the open keyboard
+of Event notices. Reading through the known latest message clears the dot during the write. The
+receipt restores the dot if the server still has unread messages. On Android and iOS, the message
+field and send button sit above the open keyboard
 and return to the bottom of the chat when it closes. The mobile post and comment sheets are
 anchored to the bottom of the visible screen. The post's text and actions stay accessible while
 its text field grows with the draft and scrolls internally for long posts. Cropping or cancelling a
 photo from either source returns to the same draft. Draft photo removal controls sit slightly inside the
 top-right corner of each thumbnail. Attachments scroll independently. In the comment sheet, the list scrolls above the fixed
-reply field. Pending messages, posts, comments and reactions appear immediately. A pending post shows local photo previews during
-upload. Reaction selection and counts follow each tap, including a change while the previous
-reaction is still being saved. Confirming a deletion hides the post immediately. Server responses
-reconcile each change, and a failure rolls back only that change.
+reply field. Pending messages, posts and comments appear immediately, dimmed until confirmation.
+A pending post shows local photo previews. Its actions stay disabled during publication. A reaction
+updates the selected emoji and count immediately and disables actions on that post until the server
+responds. Confirming a deletion hides the post immediately. Receipts update the owned Query cache
+before background revalidation, and a failure rolls back only that change.
 
 ## Notification attention
 

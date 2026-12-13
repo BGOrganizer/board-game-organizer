@@ -13,21 +13,27 @@ export function EventProposalItem({
   row,
   children,
   actions,
+  pending = false,
 }: {
   row: EventProposalResponse;
   children?: ReactNode;
   actions?: ReactNode;
+  pending?: boolean;
 }) {
   const muted = useThemeColor("muted");
   const unread =
-    row.status === "PENDING" && row.attentionItemId ? (
+    !pending && row.status === "PENDING" && row.attentionItemId ? (
       <NotificationItem itemId={row.attentionItemId} />
     ) : null;
   return (
-    <View testID={`event-proposal-${row.id}`}>
+    <View
+      testID={`event-proposal-${row.id}`}
+      style={pending ? { opacity: 0.55 } : undefined}
+      accessibilityState={pending ? { disabled: true } : undefined}
+    >
       {row.payload.kind === "game" ? (
         <GameListRow
-          game={row.game && { ...row.game, year: row.game.year ?? null }}
+          game={!pending && row.game ? { ...row.game, year: row.game.year ?? null } : undefined}
           name={row.game?.name ?? row.label}
           imageUrl={row.game?.imageUrl}
           coverAccessory={unread}

@@ -33,6 +33,7 @@ import {
 } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { mergeCreationIntents } from "../../common/clientMutation";
+import { useOptimisticBusy } from "../../common/hooks/useOptimisticBusy";
 import { useOptimisticCreations } from "../../common/hooks/useOptimisticCreations";
 import { optimisticBaseData } from "../../common/optimisticOperation";
 import {
@@ -224,6 +225,8 @@ export function useEventRecords(
             (filters.section ?? "mine")),
     );
   }, [window.items, filters.groupId, filters.section, statusFilter, o.userId, nextCutoff]);
+  const resource = eventRecordKeys.root(o);
+  const writing = useOptimisticBusy(resource);
   const creations = useOptimisticCreations<CreateEventVariables, PlannedEventResponse>(
     eventRecordKeys.mutation(o, "", "create"),
   );
@@ -237,7 +240,13 @@ export function useEventRecords(
           }),
         )
     : [];
-  const items: ClientEventRecord[] = local.length ? mergeCreationIntents(records, local) : records;
+  const rows: ClientEventRecord[] = local.length ? mergeCreationIntents(records, local) : records;
+  const items = writing()
+    ? rows.map(
+        (row): ClientEventRecord =>
+          writing([...resource, row.id, "write"]) ? { ...row, pending: true } : row,
+      )
+    : rows;
   return { ...q, ...window, isPending: q.isPending && !items.length, items };
 }
 export function useEventCreationDraft(o: CommunityApiOptions, draftId?: string) {

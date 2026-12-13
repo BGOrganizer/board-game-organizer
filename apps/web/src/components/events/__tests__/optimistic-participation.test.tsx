@@ -145,7 +145,8 @@ it.each([
     for (const [id, row] of tables)
       client.setQueryData(eventRecordKeys.table(options, eventId, id), row);
     const initialVersion = server.version;
-    const caption = mode === "join" ? "Joining table" : "Accepting invitation";
+    const preview = (index: number) =>
+      screen.getAllByRole("region", { name: "Seats list" })[index].querySelector(".opacity-55");
     const action = mode === "join" ? "Join table" : "Accept invitation";
     const writes: Array<{
       tableId: string;
@@ -196,7 +197,7 @@ it.each([
       );
       fireEvent.click(within(dialog).getByRole("button", { name: action }));
       expect(screen.queryByRole("dialog", { name: "Review table settings" })).toBeNull();
-      await waitFor(() => expect(region(index).getByText(caption)).toBeTruthy());
+      await waitFor(() => expect(preview(index)).toBeTruthy());
       expect(region(index).queryByText("Confirmed player")).toBeNull();
     }
     await waitFor(() => expect(options.feedback.onOptimisticUpdate).toHaveBeenCalledTimes(2));
@@ -269,7 +270,7 @@ it.each([
             participation: { version: initialVersion + 1, gameVotes: {} },
           },
     );
-    expect(region(1).getByText(caption)).toBeTruthy();
+    expect(preview(1)).toBeTruthy();
     expect(
       (
         client.getQueryData(
@@ -286,7 +287,7 @@ it.each([
       await act(async () =>
         writes[1].resolve(Response.json({ error: "EVENT_CHANGED" }, { status: 409 })),
       );
-      await waitFor(() => expect(region(1).queryByText(caption)).toBeNull());
+      await waitFor(() => expect(preview(1)).toBeNull());
       expect(region(0).getByText("Confirmed player")).toBeTruthy();
       fireEvent.click(
         mode === "join"
@@ -324,7 +325,7 @@ it.each([
       await waitFor(() => expect(region(1).getByText("Confirmed player")).toBeTruthy());
     } else {
       await act(async () => writes[1].resolve(Response.json({}, { status: 503 })));
-      await waitFor(() => expect(region(1).getByText("Checking saved changes")).toBeTruthy());
+      await waitFor(() => expect(preview(1)).toBeTruthy());
       expect(
         region(1).queryByText(
           mode === "join" ? "Could not join table" : "Could not accept invitation",
@@ -389,7 +390,7 @@ it.each([
         expect(region(1).getAllByRole("button", { name: "Free place" })[0]).toBeTruthy(),
       );
       expect(region(1).queryByText("Checking saved changes")).toBeNull();
-      expect(region(1).queryByText(caption)).toBeNull();
+      expect(preview(1)).toBeNull();
     }
     expect(writes).toHaveLength(outcome === "reject" ? 3 : 2);
     expect(options.feedback.onSuccess).not.toHaveBeenCalled();

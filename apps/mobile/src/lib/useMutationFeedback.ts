@@ -160,7 +160,6 @@ export function useMutationFeedback(): MutationFeedback {
           ),
       });
     return {
-      onOptimisticUpdate: (action) => show(messages[action].success, "success"),
       onSuccess: (action) => show(messages[action].success, "success"),
       onError: (error, action) =>
         show(

@@ -76,8 +76,13 @@ export function EventWall({
   };
 
   function renderPost(post: ReturnType<typeof useEventWall>["posts"][number]) {
+    const blocked = post.pending || wall.lockedPostIds.has(post.id);
     return (
-      <Card style={{ padding: 12 }}>
+      <Card
+        accessibilityState={{ busy: blocked }}
+        pointerEvents={blocked ? "none" : "auto"}
+        style={{ padding: 12, opacity: blocked ? 0.55 : 1 }}
+      >
         <Card.Body style={{ gap: 10 }}>
           <View
             style={{
@@ -100,6 +105,7 @@ export function EventWall({
                 size="sm"
                 isIconOnly
                 accessibilityLabel={t("Delete post")}
+                isDisabled={blocked}
                 style={{ minWidth: 44, minHeight: 44 }}
                 onPress={() => setDeleting(post.id)}
               >
@@ -136,6 +142,7 @@ export function EventWall({
                     eventId={eventId}
                     photoId={item.id}
                     size="thumbnail"
+                    disabled={blocked}
                     style={{ width: "100%", aspectRatio: 1, borderRadius: 10 }}
                     onOpen={() => setPhoto({ id: item.id, ratio: item.width / item.height })}
                   />
@@ -155,7 +162,7 @@ export function EventWall({
                   style={{ minWidth: 44, minHeight: 44 }}
                   accessibilityState={{ selected }}
                   accessibilityLabel={`${t(label)} (${count})`}
-                  isDisabled={post.pending}
+                  isDisabled={blocked}
                   testID={`event-wall-reaction-${key}`}
                   onPress={() =>
                     wall.reactToPost.mutate({ postId: post.id, emoji: selected ? null : key })
@@ -173,7 +180,7 @@ export function EventWall({
               size="sm"
               style={{ minHeight: 44 }}
               testID="event-wall-open-comments"
-              isDisabled={post.pending}
+              isDisabled={blocked}
               accessibilityLabel={`${t("Comments")} (${post.commentCount})`}
               onPress={() => setComments(post.id)}
             >
@@ -288,6 +295,7 @@ export function EventWall({
           options={options}
           eventId={eventId}
           postId={comments}
+          disabled={wall.lockedPostIds.has(comments)}
           onClose={() => setComments(undefined)}
         />
       ) : null}

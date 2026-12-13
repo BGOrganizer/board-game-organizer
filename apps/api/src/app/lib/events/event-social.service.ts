@@ -183,14 +183,17 @@ export class EventSocialService {
 
   async readChat(eventId: string, actor: string, throughId: string) {
     await this.authorize(eventId, actor, "chat", true);
-    const message = await this.repository.message(
-      eventId,
-      toId(throughId),
-      await this.relationships.getBlockedUserIds(actor),
-    );
+    const blocked = await this.relationships.getBlockedUserIds(actor);
+    const message = await this.repository.message(eventId, toId(throughId), blocked);
     if (!message) throw new CommunityError(404, "EVENT_CHAT_MESSAGE_NOT_FOUND");
-    await this.repository.setChatRead(eventId, actor, message.sequence);
-    return { throughId };
+    const read = await this.repository.setChatRead(eventId, actor, message.sequence);
+    const unreadChat = await this.repository.hasUnreadChat(
+      eventId,
+      actor,
+      blocked,
+      read?.sequence ?? message.sequence,
+    );
+    return { throughId, unreadChat };
   }
 
   async posts(eventId: string, actor: string, query: CursorPage) {

@@ -117,6 +117,7 @@ export function NotificationBell() {
   };
 
   const openNotification = (notification: NotificationDto) => {
+    if (notifications.isBusy(notification.id)) return;
     if (shouldReadOnNotificationOpen(notification)) notifications.markRead.mutate(notification.id);
     router.push(notificationWebHref(notification));
   };
@@ -130,6 +131,11 @@ export function NotificationBell() {
       ? ["empty"]
       : []),
     ...(pushError ? ["push-error"] : []),
+    ...(notifications.busy ? ["mark-all"] : []),
+    ...notifications.notifications
+      .slice(0, 3)
+      .filter(({ id }) => notifications.isBusy(id))
+      .map(({ id }) => id),
   ];
 
   return (
@@ -170,6 +176,7 @@ export function NotificationBell() {
             <Dropdown.Item
               key={notification.id}
               id={notification.id}
+              className={notifications.isBusy(notification.id) ? "opacity-55" : undefined}
               textValue={`${notification.title} ${notification.description}`}
               onAction={() => openNotification(notification)}
             >

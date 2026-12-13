@@ -258,7 +258,7 @@ export function EventWallComposer({
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" isDisabled={busy || !canPublish}>
-              {busy ? t`Publishing…` : t`Publish`}
+              {t`Publish`}
             </Button>
             <Button
               variant="outline"

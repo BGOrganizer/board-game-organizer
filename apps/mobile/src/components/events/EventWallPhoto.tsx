@@ -14,6 +14,7 @@ export function EventWallPhoto({
   size,
   style,
   onOpen,
+  disabled = false,
 }: {
   options: CommunityApiOptions;
   eventId: string;
@@ -21,6 +22,7 @@ export function EventWallPhoto({
   size: "thumbnail" | "full";
   style: ImageStyle;
   onOpen?: () => void;
+  disabled?: boolean;
 }) {
   const t = useT();
   const muted = useThemeColor("muted");
@@ -86,6 +88,8 @@ export function EventWallPhoto({
         accessibilityRole="button"
         accessibilityLabel={t("Open event photo")}
         testID="event-wall-open-photo"
+        disabled={disabled}
+        accessibilityState={{ disabled }}
         onPress={onOpen}
       >
         {image}
@@ -104,6 +108,7 @@ export function EventWallPhoto({
         size="sm"
         variant="ghost"
         accessibilityLabel={t("Retry loading photo")}
+        isDisabled={disabled}
         style={{ minWidth: 44, minHeight: 44 }}
         onPress={() => setAttempt((previous) => previous + 1)}
       >

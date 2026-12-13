@@ -26,11 +26,13 @@ export function EventWallComments({
   eventId,
   postId,
   onClose,
+  disabled,
 }: {
   options: CommunityApiOptions;
   eventId: string;
   postId: string;
   onClose: () => void;
+  disabled: boolean;
 }) {
   const t = useT();
   const { i18n } = useLingui();
@@ -52,7 +54,7 @@ export function EventWallComments({
   const [draft, setDraft] = useState("");
   const text = draft.trim();
   const denied = communityAccessDenied(list.error);
-  const canSend = Boolean(text) && !addComment.isPending && !coolingDown;
+  const canSend = !disabled && Boolean(text) && !addComment.isPending && !coolingDown;
   const more = () => {
     if (list.hasNextPage && (!list.isFetching || list.cachedMore)) void list.fetchNextPage();
   };
@@ -90,7 +92,10 @@ export function EventWallComments({
         onEndReached={!list.isFetchNextPageError ? more : undefined}
         onEndReachedThreshold={0.5}
         renderItem={({ item }) => (
-          <View style={{ gap: 4 }}>
+          <View
+            accessibilityState={{ busy: item.pending }}
+            style={{ gap: 4, opacity: item.pending ? 0.55 : 1 }}
+          >
             <EventSocialAuthor
               author={item.author}
               mine={item.pending}
@@ -118,6 +123,7 @@ export function EventWallComments({
                 <Button
                   variant="outline"
                   size="sm"
+                  isDisabled={disabled}
                   onPress={() => {
                     if (list.isFetchNextPageError) more();
                     else void list.refetch();
@@ -139,11 +145,6 @@ export function EventWallComments({
               {t("Could not send comment")}
             </Typography>
           ) : null}
-          {coolingDown ? (
-            <Typography accessibilityLiveRegion="polite" className="text-sm text-muted">
-              {t("Wait a moment before commenting again.")}
-            </Typography>
-          ) : null}
           <View
             style={{
               flexDirection: "row",
@@ -155,6 +156,7 @@ export function EventWallComments({
             <TextField style={{ flex: 1 }}>
               <Input
                 multiline
+                editable={!disabled}
                 maxLength={EVENT_WALL_TEXT_LIMIT}
                 value={draft}
                 onChangeText={setDraft}

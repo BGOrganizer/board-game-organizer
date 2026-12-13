@@ -2,12 +2,17 @@
 
 import type {
   AddTableGuestInput,
+  ChangeEventVoteInput,
+  CommunityPageResponse,
+  PlannedTableResponse,
   SaveTableGuestVotesInput,
   TableGuestDetails,
   TableGuestVotes,
   TableRegistrationReceipt,
+  TableSeatResponse,
 } from "@board-game-organizer/schemas";
 import {
+  type InfiniteData,
   type QueryFilters,
   queryOptions,
   useMutation,
@@ -18,7 +23,9 @@ import { useRef } from "react";
 import { withClientRequestId } from "../../common/clientMutation";
 import {
   beginOptimisticOperation,
+  optimisticBaseData,
   optimisticMutationSignal,
+  updateOptimisticBase,
 } from "../../common/optimisticOperation";
 import { type CommunityApiOptions, communityRequest } from "../../community/communityApi";
 import { eventRecordKeys } from "./useEventRecords";
@@ -47,7 +54,7 @@ export function tableGuestVotesQuery(
       options.userId && options.apiUrl && options.enabled !== false && registrationId,
     ),
     staleTime: 0,
-    gcTime: 0,
+    gcTime: 30 * 60_000,
   });
 }
 
@@ -61,6 +68,27 @@ export function useTableGuestVotes(
 }
 
 type Write = Awaited<ReturnType<typeof beginOptimisticOperation>>;
+
+const guestVoteFields = {
+  date: "dateVotes",
+  location: "locationVotes",
+  game: "gameVotes",
+} as const;
+
+function projectGuestVotes(votes: TableGuestVotes, updates: readonly ChangeEventVoteInput[]) {
+  const next = {
+    ...votes,
+    dateVotes: { ...votes.dateVotes },
+    locationVotes: { ...votes.locationVotes },
+    gameVotes: { ...votes.gameVotes },
+  };
+  for (const update of updates) {
+    const field = guestVoteFields[update.kind];
+    const key = update.kind === "game" ? String(update.gameId) : update.optionId;
+    next[field][key] = update.vote;
+  }
+  return next;
+}
 
 export function useTableGuestActions(
   options: CommunityApiOptions,
@@ -82,31 +110,29 @@ export function useTableGuestActions(
       (queryKey[3] === "tables" && queryKey[4] === null) ||
       queryKey[4] === eventId,
   };
-  const writes = {
-    scope,
-    networkMode: "always" as const,
-    retry: false,
-    onMutate: () =>
-      beginOptimisticOperation(
-        client,
-        [...resource, "write"],
-        affected,
-        undefined,
-        [],
-        undefined,
-        scope.id,
-      ),
-  };
-  const finish = async (error: unknown, operation?: Write) => {
+  const begin = (change?: Parameters<typeof beginOptimisticOperation>[3]) =>
+    beginOptimisticOperation(
+      client,
+      [...resource, "write"],
+      affected,
+      change,
+      [],
+      undefined,
+      scope.id,
+    );
+  const writes = { scope, networkMode: "always" as const, retry: false };
+  const finish = async (error: Error | null, operation?: Write) => {
     if (!operation?.active) return;
-    if (error) operation.rollback();
-    else operation.commit();
-    await client.invalidateQueries(affected);
+    if (error) await operation.reject(error);
+    else operation.commit((data, key) => optimisticBaseData(client, key) ?? data);
+    if (!operation.signal.aborted)
+      void client.invalidateQueries(affected, { cancelRefetch: false });
   };
   const addition = useMutation({
     ...writes,
     mutationKey: [...mutationKey, "add-guest"],
     gcTime: 0,
+    onMutate: () => begin(),
     mutationFn: async (input: AddTableGuestInput, context) => {
       const signal = await optimisticMutationSignal(client, context.mutationKey, input);
       const receipt = await communityRequest<TableRegistrationReceipt>(
@@ -117,12 +143,64 @@ export function useTableGuestActions(
         signal,
       );
       if (signal.aborted) throw new Error("MUTATION_OWNER_CHANGED");
+      if (
+        receipt.id !== input.requestId ||
+        receipt.eventId !== eventId ||
+        receipt.tableId !== tableId ||
+        receipt.kind !== "GUEST" ||
+        receipt.status !== "ACCEPTED" ||
+        receipt.guestName !== input.name ||
+        receipt.seatIndex === undefined
+      )
+        throw new Error("MUTATION_READ_UNVERIFIED");
       return receipt;
+    },
+    onSuccess: (receipt, _input, operation) => {
+      if (!operation?.active) return;
+      operation.acknowledge();
+      const table = optimisticBaseData(client, eventRecordKeys.table(options, eventId, tableId)) as
+        | PlannedTableResponse
+        | undefined;
+      if (
+        table?.eventStatus !== "PLANNING" ||
+        !table.canManage ||
+        (table.eventVersion ?? 0) > receipt.eventVersion
+      )
+        return;
+      const { eventVersion: _, ...registration } = receipt;
+      const row: TableSeatResponse = {
+        ...registration,
+        name: receipt.guestName ?? null,
+        username: null,
+        avatarUrl: null,
+        position: receipt.seatIndex === null ? "WAITING" : "SEATED",
+      };
+      const rosterKey = [...root, "seats", eventId, tableId, false, ""];
+      updateOptimisticBase(client, rosterKey, (data) => {
+        const roster = data as InfiniteData<CommunityPageResponse<TableSeatResponse>> | undefined;
+        const first = roster?.pages[0];
+        if (
+          !first ||
+          roster?.pages.length !== 1 ||
+          first.nextCursor ||
+          first.items.some(
+            ({ id, seatIndex }) =>
+              id === row.id || (receipt.seatIndex !== null && seatIndex === receipt.seatIndex),
+          )
+        )
+          return data;
+        return { ...roster, pages: [{ ...first, items: [...first.items, row] }] };
+      });
     },
     onSettled: async (data, error, input, context) => {
       if (data && request.current?.input === input) request.current = null;
       try {
-        await finish(error, context);
+        if (error && context?.active) {
+          // The explicit retry keeps the add endpoint's idempotency key and does not
+          // need to wait for a roster that may not be mounted on the current screen.
+          context.rollback();
+          void client.invalidateQueries(affected, { cancelRefetch: false });
+        } else await finish(error, context);
       } finally {
         adding.current = false;
       }
@@ -131,6 +209,16 @@ export function useTableGuestActions(
   const vote = useMutation({
     ...writes,
     mutationKey: [...mutationKey, "vote-guest"],
+    onMutate: (input: SaveTableGuestVotesInput & { registrationId: string }) =>
+      begin((data, key) =>
+        key[3] === "guest-votes" &&
+        key[4] === eventId &&
+        key[5] === tableId &&
+        key[6] === input.registrationId &&
+        data
+          ? projectGuestVotes(data as TableGuestVotes, input.votes)
+          : data,
+      ),
     mutationFn: async (input: SaveTableGuestVotesInput & { registrationId: string }, context) => {
       const signal = await optimisticMutationSignal(client, context.mutationKey, input);
       const receipt = await communityRequest<TableGuestVotes>(
@@ -142,6 +230,12 @@ export function useTableGuestActions(
       );
       if (signal.aborted) throw new Error("MUTATION_OWNER_CHANGED");
       return receipt;
+    },
+    onSuccess: (receipt, input, operation) => {
+      if (!operation?.active) return;
+      operation.acknowledge();
+      const { queryKey } = tableGuestVotesQuery(options, eventId, tableId, input.registrationId);
+      updateOptimisticBase(client, queryKey, () => receipt);
     },
     onSettled: (_data, error, _input, context) => finish(error, context),
   });

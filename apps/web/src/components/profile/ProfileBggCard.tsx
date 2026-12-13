@@ -40,11 +40,13 @@ export function ProfileBggCard({ bgg }: { bgg: ReturnType<typeof useBggAccount> 
   };
   return (
     <>
-      <ListCard>
-        <div className="space-y-3 p-4">
+      <ListCard className={busy ? "opacity-55" : undefined}>
+        <div className="space-y-3 p-4" aria-busy={busy}>
           <h2 className="font-semibold">{t`Your BGG collection`}</h2>
           <p className="text-sm text-muted">{t`Link your BGG username to use your collection when choosing games.`}</p>
-          {bgg.account.isPending && !data ? <Skeleton className="h-11 w-full rounded-lg" /> : null}
+          {bgg.account.isPending && !data && !busy ? (
+            <Skeleton className="h-11 w-full rounded-lg" />
+          ) : null}
           {active ? (
             <>
               <div className="flex items-center gap-2">
@@ -76,12 +78,7 @@ export function ProfileBggCard({ bgg }: { bgg: ReturnType<typeof useBggAccount> 
               <DateTimeInfo startsAt={active.syncedAt} dateStyle="medium" />
             </>
           ) : null}
-          {busy ? (
-            <p
-              className="text-sm text-muted"
-              role="status"
-            >{t`Syncing BoardGameGeek collection`}</p>
-          ) : data?.lastAttempt?.status === "success" ? (
+          {!busy && data?.lastAttempt?.status === "success" ? (
             <p className="text-sm text-success">{t`Collection up to date`}</p>
           ) : null}
           {failed ? (
@@ -102,13 +99,13 @@ export function ProfileBggCard({ bgg }: { bgg: ReturnType<typeof useBggAccount> 
             <RefreshCw className="size-4" aria-hidden />
             {t`Sync collection`}
           </Button>
-          {bgg.account.isError ? (
+          {bgg.account.isError && !busy ? (
             <Button
               variant="secondary"
               onPress={() => void bgg.account.refetch()}
             >{t`Try again`}</Button>
           ) : null}
-          <ProfileBggAttribution />
+          <ProfileBggAttribution disabled={busy} />
         </div>
       </ListCard>
       {open ? (

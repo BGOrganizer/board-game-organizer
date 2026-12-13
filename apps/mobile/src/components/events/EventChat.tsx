@@ -169,6 +169,7 @@ export function EventChat({ options, eventId }: { options: CommunityApiOptions; 
                   paddingHorizontal: 12,
                   paddingVertical: 4,
                   borderRadius: 14,
+                  opacity: item.pending ? 0.55 : 1,
                   ...(mine ? { borderTopRightRadius: 3 } : { borderTopLeftRadius: 3 }),
                 }}
               >

@@ -729,12 +729,17 @@ it("moves between photos and recovers failed loads and writes in a comment threa
   reactionOnline = true;
   fireEvent.click(react);
   await waitFor(() => expect(react).toHaveAttribute("aria-pressed", "true"));
+  expect(react).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Open photo 1" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Comments (2)" })).toBeDisabled();
+  const changing = react.closest("[aria-busy=true]");
+  expect(changing).toHaveClass("opacity-55");
   fireEvent.click(react);
-  await waitFor(() => expect(react).toHaveAttribute("aria-pressed", "false"));
-  expect(react).toBeEnabled();
+  expect(react).toHaveAttribute("aria-pressed", "true");
   reactionResponse.resolve();
   await waitFor(() => expect(client.isMutating()).toBe(0));
-  expect(react).toHaveAttribute("aria-pressed", "false");
+  expect(react).toBeEnabled();
+  expect(react).toHaveAttribute("aria-pressed", "true");
 
   fireEvent.click(screen.getByRole("button", { name: "Comments (2)" }));
   const thread = within(screen.getByRole("region", { name: "Comments" }));
@@ -774,7 +779,7 @@ it("moves between photos and recovers failed loads and writes in a comment threa
   ).toBeVisible();
   expect(draft).toHaveValue("A second comment");
   expect(commentRequests).toBe(2);
-  expect(await thread.findByText("Wait a moment before commenting again.")).toBeVisible();
+  expect(thread.queryByText("Wait a moment before commenting again.")).toBeNull();
   expect(send).toBeDisabled();
   await waitFor(() => expect(send).toBeEnabled(), { timeout: 3500 });
   fireEvent.click(await screen.findByRole("button", { name: "Comments (3)" }));

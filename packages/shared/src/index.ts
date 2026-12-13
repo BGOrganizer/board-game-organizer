@@ -5,8 +5,14 @@ export * from "./common/clientMutation";
 export * from "./common/hooks/listFilters";
 export * from "./common/hooks/useClientMutationDraft";
 export * from "./common/hooks/useListSearch";
+export { useOptimisticBusy } from "./common/hooks/useOptimisticBusy";
 export * from "./common/mutationFeedback";
-export { clearSessionQueryCache, optimisticBaseData } from "./common/optimisticOperation";
+export {
+  beginOptimisticOperation,
+  clearSessionQueryCache,
+  optimisticBaseData,
+  optimisticOperationSignal,
+} from "./common/optimisticOperation";
 export * from "./common/recordUserRoles";
 export * from "./common/startupQueries";
 export * from "./common/types";
@@ -116,6 +122,7 @@ export { notificationChangesReadEffect } from "./notifications/notificationChang
 export * from "./notifications/notificationChanges";
 export * from "./notifications/notificationDestination";
 export * from "./notifications/notificationItemChanges";
+export { optimisticNotificationData } from "./notifications/notificationOptimistic";
 export * from "./organizations/organizationActions";
 export * from "./organizations/organizationLogoUpload";
 export * from "./profile/activityFeed";

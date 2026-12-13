@@ -74,24 +74,30 @@ it.each([true, false] as const)(
     );
     const f = setup({
       seed(client) {
-        for (const key of [picker, collection, other, profile])
+        for (const key of [picker, collection, other])
           client.setQueryData(key, { marker: "owned cache" });
+        client.setQueryData(profile, { id: "owner", collection: { snapshot: "snapshot" } });
       },
     });
+    const published = { ...linked, active: { ...linked.active!, snapshot: "new-snapshot" } };
     const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
       expect(new URL(url).searchParams.get("x-vercel-protection-bypass")).toBe("fixture-bypass");
       expect(new URL(url).searchParams.get("retry")).toBe(retry ? "true" : null);
       expect(init?.method).toBe("POST");
       expect(init?.body).toBeUndefined();
       expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fresh-session");
-      return Response.json(linked);
+      return Response.json(published);
     });
     vi.stubGlobal("fetch", fetcher);
     await act(async () => {
       await f.h.result.current.sync.mutateAsync(retry);
     });
     await waitFor(() => expect(f.h.result.current.sync.isSuccess).toBe(true));
-    expect(f.h.result.current.account.data).toEqual(linked);
+    expect(f.h.result.current.account.data).toEqual(published);
+    expect(f.client.getQueryData(profile)).toEqual({
+      id: "owner",
+      collection: { snapshot: "new-snapshot" },
+    });
     expect(fetcher).toHaveBeenCalledOnce();
     expect(f.feedback.onOptimisticUpdate).toHaveBeenCalledExactlyOnceWith("sync_bgg");
     expect(f.feedback.onError).not.toHaveBeenCalled();
@@ -140,6 +146,30 @@ it.each(["pending", "lastAttempt"] as const)(
     expect(f.h.result.current.busy).toBe(false);
   },
 );
+
+it("keeps the existing collection cache fresh when BGG queues the refresh", async () => {
+  const key = ["bgg-collection", API, "owner", "snapshot", ""];
+  const collection = { pages: [{ items: [], nextCursor: null }], pageParams: [""] };
+  const account: BggAccountResponse = {
+    ...linked,
+    pending: { ...identity, status: "syncing", nextAttemptAt: null, error: null },
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(account)),
+  );
+  const f = setup({
+    seed: (client) => {
+      client.setQueryData(key, collection);
+    },
+  });
+  await act(async () => {
+    await f.h.result.current.sync.mutateAsync(false);
+  });
+  expect(f.h.result.current.account.data).toEqual(account);
+  expect(f.client.getQueryData(key)).toBe(collection);
+  expect(f.client.getQueryState(key)?.isInvalidated).toBe(false);
+});
 
 it.each([false, { retry: true, silent: true }] as const)(
   "rolls back a refused sync and only emits error feedback for explicit action %j",

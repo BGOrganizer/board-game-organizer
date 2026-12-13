@@ -2,15 +2,14 @@ import type { ClientEventRecord } from "@board-game-organizer/shared";
 import { useNotificationAttentionContext } from "@board-game-organizer/shared";
 import { useLingui } from "@lingui/react";
 import { useRouter } from "expo-router";
-import { Button } from "heroui-native/button";
 import { useThemeColor } from "heroui-native/hooks";
 import { Skeleton } from "heroui-native/skeleton";
 import { Typography } from "heroui-native/text";
-import { CalendarDays, Dices, RefreshCw, UsersRound } from "lucide-react-native";
+import { CalendarDays, Dices, UsersRound } from "lucide-react-native";
 import { memo } from "react";
 import { View } from "react-native";
 import { AnimatedDicebearArtwork } from "@/components/common/ui/AnimatedDicebearArtwork";
-import { ClientRecordBadge, useClientRecordStatus } from "@/components/common/ui/ClientRecordBadge";
+import { ClientRecordBadge } from "@/components/common/ui/ClientRecordBadge";
 import { LinkedListCard } from "@/components/common/ui/LinkedListCard";
 import { ListCardBody } from "@/components/common/ui/ListCardBody";
 import { useT } from "@/lib/i18n";
@@ -19,8 +18,6 @@ import { EventCardIndicators } from "./EventCardIndicators";
 type Props = {
   event: ClientEventRecord;
   context?: "personal" | "group";
-  onVerify?: () => void;
-  checking?: boolean;
 };
 
 export const EventCard = memo(function EventCard(props: Props) {
@@ -34,16 +31,15 @@ export const EventCard = memo(function EventCard(props: Props) {
 const EventCardContent = memo(function EventCardContent({
   event,
   context = "personal",
-  onVerify,
-  checking = false,
   notificationCount: count,
 }: Props & { notificationCount?: number }) {
   const t = useT();
   const { i18n } = useLingui();
   const router = useRouter();
-  const [fg, muted] = useThemeColor(["foreground", "muted"]);
-  const local = event.optimistic,
-    status = useClientRecordStatus(local?.phase);
+  const muted = useThemeColor("muted");
+  const local = event.optimistic;
+  const failed = local?.phase === "failed";
+  const awaiting = event.pending || Boolean(local && local.phase !== "failed");
   return (
     <LinkedListCard
       heading={
@@ -51,30 +47,15 @@ const EventCardContent = memo(function EventCardContent({
           title={event.name}
           unread={Boolean(count)}
           titleIcon={<CalendarDays size={16} color={muted} accessible={false} />}
-          titleAccessory={<ClientRecordBadge phase={local?.phase} iconOnly />}
+          titleAccessory={failed ? <ClientRecordBadge phase="failed" iconOnly /> : undefined}
         />
       }
-      label={`${status || t("Open event")}: ${event.name}`}
-      disabled={Boolean(local && local.phase !== "failed")}
+      label={`${failed ? t("Not saved. Edit draft") : t("Open event")}: ${event.name}`}
       notificationCount={count}
       artworkLayout="cover"
       artwork={<AnimatedDicebearArtwork seed={event.id} variant="events" presentation="cover" />}
       leadingActions={<EventCardIndicators event={event} />}
-      controlsDisabled={local?.phase === "saving"}
-      actions={
-        local?.phase === "verifying" && onVerify ? (
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            accessibilityLabel={t("Check saved changes")}
-            isDisabled={checking}
-            onPress={onVerify}
-          >
-            <RefreshCw size={18} color={fg} />
-          </Button>
-        ) : undefined
-      }
+      pending={awaiting}
       onPress={() =>
         local
           ? router.push({ pathname: "/event/wizard", params: { draftId: local.draftId } })

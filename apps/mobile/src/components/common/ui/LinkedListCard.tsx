@@ -10,6 +10,7 @@ export function LinkedListCard({
   label,
   onPress,
   disabled,
+  pending,
   controlsDisabled = false,
   notificationCount,
   actions,
@@ -22,6 +23,7 @@ export function LinkedListCard({
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  pending?: boolean;
   controlsDisabled?: boolean;
   notificationCount?: number;
   actions?: ReactNode;
@@ -32,6 +34,7 @@ export function LinkedListCard({
   artworkLayout?: "thumbnail" | "cover";
 }) {
   const t = useT();
+  const lockControls = Boolean(pending || controlsDisabled);
   const cover = artworkLayout === "cover";
   const controls =
     leadingActions || actions ? (
@@ -41,13 +44,13 @@ export function LinkedListCard({
       </>
     ) : null;
   return (
-    <ListCard style={cover ? { overflow: "hidden" } : undefined}>
+    <ListCard style={[cover && { overflow: "hidden" }, pending && { opacity: 0.55 }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityValue={notificationCount ? { text: t("Unread updates") } : undefined}
-        accessibilityState={{ disabled }}
-        disabled={disabled}
+        accessibilityState={{ disabled: pending || disabled }}
+        disabled={pending || disabled}
         onPress={onPress}
         style={StyleSheet.absoluteFill}
       />
@@ -56,7 +59,7 @@ export function LinkedListCard({
           artwork={artwork}
           heading={heading}
           controls={controls}
-          controlsDisabled={controlsDisabled}
+          controlsDisabled={lockControls}
         >
           {children}
         </ListCardCoverContent>
@@ -69,9 +72,9 @@ export function LinkedListCard({
             <View pointerEvents="none">{children}</View>
             {controls ? (
               <View
-                pointerEvents={controlsDisabled ? "none" : "box-none"}
-                accessibilityElementsHidden={controlsDisabled}
-                importantForAccessibility={controlsDisabled ? "no-hide-descendants" : "auto"}
+                pointerEvents={lockControls ? "none" : "box-none"}
+                accessibilityElementsHidden={lockControls}
+                importantForAccessibility={lockControls ? "no-hide-descendants" : "auto"}
                 style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}
               >
                 {controls}

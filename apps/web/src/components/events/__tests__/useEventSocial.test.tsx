@@ -161,6 +161,72 @@ it("keeps independent chat drafts visible and deduplicates a polled receipt ahea
   expect(model.result.current.messages.map(({ id }) => id)).toEqual([ids[0], ids[1]]);
 });
 
+it("reuses the chat request identity on an explicit retry after a lost response", async () => {
+  const submitted: string[] = [];
+  vi.stubGlobal("fetch", async (_input: string, init?: RequestInit) => {
+    if (init?.method !== "POST")
+      return Response.json({ items: [message(0, "Previous")], nextCursor: null });
+    const { clientId, text } = JSON.parse(String(init.body));
+    submitted.push(clientId);
+    if (submitted.length === 1) throw new TypeError("Connection lost");
+    return Response.json({ ...message(1, text), clientId });
+  });
+  const model = renderHook(() => useEventChat(options, eventId, true), { wrapper: wrapper() });
+  await waitFor(() => expect(model.result.current.lastConfirmedMessageId).toBe(ids[0]));
+  await act(async () => {
+    await expect(model.result.current.send.mutateAsync("See you")).rejects.toThrow(
+      "Connection lost",
+    );
+  });
+  expect(model.result.current.messages).toEqual([message(0, "Previous")]);
+  await act(async () => {
+    await model.result.current.send.mutateAsync("See you");
+  });
+  expect(submitted).toEqual([submitted[0], submitted[0]]);
+  expect(model.result.current.messages.at(-1)).toMatchObject({ id: ids[1], text: "See you" });
+});
+
+it("clears chat attention while reading the fetched boundary and preserves unread messages on receipt", async () => {
+  const receipt = deferred<Response>();
+  const refresh = deferred<Response>();
+  const access = {
+    canChat: true,
+    canReadWall: true,
+    canPost: true,
+    unreadChat: true,
+    photoUploadsAvailable: true,
+  };
+  let first = true;
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") return receipt.promise;
+    if (new URL(input).pathname.endsWith("/social/chat"))
+      return Response.json({ items: [message(0, "Newest seen")], nextCursor: null });
+    if (!first) return refresh.promise;
+    first = false;
+    return Response.json(access);
+  });
+  const hookWrapper = wrapper();
+  const client = clients.at(-1);
+  if (!client) throw new Error("Missing test query client");
+  const key = eventSocialAccessQueryKey(options, eventId);
+  const model = renderHook(
+    () => ({
+      chat: useEventChat(options, eventId, true),
+      access: useEventSocialAccess(options, eventId),
+    }),
+    { wrapper: hookWrapper },
+  );
+  await waitFor(() => {
+    expect(model.result.current.chat.lastConfirmedMessageId).toBe(ids[0]);
+    expect(model.result.current.access.data?.unreadChat).toBe(true);
+  });
+  act(() => model.result.current.chat.markRead.mutate(ids[0]));
+  await waitFor(() => expect(client.getQueryData(key)).toMatchObject({ unreadChat: false }));
+  await act(() => receipt.resolve(Response.json({ throughId: ids[0], unreadChat: true })));
+  await waitFor(() => expect(client.getQueryData(key)).toMatchObject({ unreadChat: true }));
+  await act(() => refresh.resolve(Response.json(access)));
+});
+
 it("shows pending wall posts and comments and rolls back only the rejected reaction", async () => {
   const publishing = deferred<Response>();
   const commenting = deferred<Response>();
@@ -397,7 +463,7 @@ it("replaces a pending wall row with its receipt before the refreshed wall list 
   });
   await waitFor(() => {
     expect(model.result.current.list.isFetching).toBe(true);
-    expect(model.result.current.publish.isPending).toBe(true);
+    expect(model.result.current.publish.isSuccess).toBe(true);
     expect(model.result.current.posts).toEqual([saved]);
   });
   await act(async () => {

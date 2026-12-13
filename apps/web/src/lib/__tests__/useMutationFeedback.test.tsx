@@ -12,7 +12,7 @@ function FeedbackProbe() {
   const feedback = useMutationFeedback();
   return (
     <>
-      <button type="button" onClick={() => feedback.onOptimisticUpdate?.("follow")}>
+      <button type="button" onClick={() => feedback.onSuccess?.("follow")}>
         success
       </button>
       <button type="button" onClick={() => feedback.onError?.(new Error("failed"), "follow")}>
@@ -32,7 +32,7 @@ function FeedbackProbe() {
       >
         failed ban
       </button>
-      <button type="button" onClick={() => feedback.onOptimisticUpdate?.("update_match")}>
+      <button type="button" onClick={() => feedback.onSuccess?.("update_match")}>
         update success
       </button>
       <button type="button" onClick={() => feedback.onError?.(new Error("failed"), "update_match")}>

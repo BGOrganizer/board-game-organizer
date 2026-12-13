@@ -55,7 +55,19 @@ it("validates the optional email after blur and submits the corrected details vi
     }
     return subscription;
   });
-  const transport = vi.fn(async () => Response.json({ id: "registered-guest", eventVersion: 2 }));
+  const transport = vi.fn(async (_url: string, init?: RequestInit) => {
+    const input = JSON.parse(String(init?.body)) as { requestId: string; name: string };
+    return Response.json({
+      id: input.requestId,
+      tableId: "table",
+      eventId: "event",
+      eventVersion: 2,
+      kind: "GUEST",
+      guestName: input.name,
+      status: "ACCEPTED",
+      seatIndex: 0,
+    });
+  });
   vi.stubGlobal("fetch", transport);
   const { fixture, ui } = setup(false);
   const view = await ui;

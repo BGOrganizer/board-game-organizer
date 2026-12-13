@@ -2,7 +2,7 @@ import type { App } from "@modelcontextprotocol/ext-apps";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import type { z } from "zod";
-import { callTool, record } from "./protocol";
+import { callTool, RejectedToolCall, record } from "./protocol";
 
 export type PeopleResultProps = {
   app: App;
@@ -17,7 +17,7 @@ type Cursor = string | number | undefined;
 type CursorPage = { nextCursor: string | number | null };
 
 export function usePeoplePages<Page extends CursorPage>(
-  { app, operation, input, data }: PeopleResultProps,
+  { app, operation, input, data, viewerUserId }: PeopleResultProps,
   schema: z.ZodType<Page>,
 ) {
   const id = useId();
@@ -27,8 +27,9 @@ export function usePeoplePages<Page extends CursorPage>(
   const initial: Cursor =
     typeof start === "string" || typeof start === "number" ? start : undefined;
   const parsed = schema.safeParse(data);
+  const queryKey = ["mcp-people", viewerUserId, operation, id] as const;
   const pages = useInfiniteQuery({
-    queryKey: ["mcp-people", operation, id],
+    queryKey,
     initialPageParam: initial,
     initialData: parsed.success ? { pages: [parsed.data], pageParams: [initial] } : undefined,
     enabled: parsed.success,
@@ -42,10 +43,16 @@ export function usePeoplePages<Page extends CursorPage>(
       if (pageParam !== undefined || Object.keys(query).length) {
         request.query = { ...query, ...(pageParam === undefined ? {} : { cursor: pageParam }) };
       }
-      return schema.parse(await callTool(app, operation, request, signal));
+      return schema.parse(await callTool(app, operation, request, signal, viewerUserId));
     },
   });
-  return { pages, invalid: !parsed.success };
+  const denied =
+    pages.error instanceof RejectedToolCall && [401, 403, 404].includes(pages.error.status);
+  return {
+    pages: denied ? { ...pages, data: undefined } : pages,
+    queryKey,
+    invalid: !parsed.success || denied,
+  };
 }
 
 export function internalBgoPath(path: string): boolean {

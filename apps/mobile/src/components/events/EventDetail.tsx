@@ -322,7 +322,7 @@ export function EventDetail({
                         ? []
                         : ["NO"]
                     }
-                    busy={a.blocking || q.isPlaceholderData}
+                    busy={a.blocking || q.isPlaceholderData || a.isVoting?.("date", row.id)}
                     onChange={(vote) => a.vote.mutate({ kind: "date", optionId: row.id, vote })}
                   />
                 ) : null;
@@ -330,6 +330,7 @@ export function EventDetail({
                 <ExpandableGroupedRow
                   key={row.id}
                   summary={schedule}
+                  pending={a.isVoting?.("date", row.id)}
                   actions={voteAction}
                   disclosure={{
                     label: `${t("Vote summary")}: ${label}`,
@@ -338,7 +339,7 @@ export function EventDetail({
                   }}
                 />
               ) : (
-                <GroupedRow key={row.id}>
+                <GroupedRow key={row.id} pending={a.isVoting?.("date", row.id)}>
                   {schedule}
                   {voteAction}
                 </GroupedRow>
@@ -404,6 +405,7 @@ export function EventDetail({
                   <NotificationItem itemId={notificationItemId(event.id, "location", row.id)} />
                 }
                 name={row.name}
+                pending={a.isVoting?.("location", row.id)}
                 address={row.address}
                 disclosure={
                   hasOptionVoters(voters)
@@ -433,7 +435,7 @@ export function EventDetail({
                           ? []
                           : ["NO"]
                       }
-                      busy={a.blocking || q.isPlaceholderData}
+                      busy={a.blocking || q.isPlaceholderData || a.isVoting?.("location", row.id)}
                       onChange={(vote) =>
                         a.vote.mutate({ kind: "location", optionId: row.id, vote })
                       }

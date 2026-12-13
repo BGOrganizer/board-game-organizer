@@ -1,6 +1,6 @@
 "use client";
 
-import type { BggAccountResponse } from "@board-game-organizer/schemas";
+import type { BggAccountResponse, ProfileView } from "@board-game-organizer/schemas";
 import {
   type Query,
   queryOptions,
@@ -14,8 +14,10 @@ import { useOptimisticBusy } from "../../common/hooks/useOptimisticBusy";
 import type { MutationFeedback } from "../../common/mutationFeedback";
 import {
   beginOptimisticOperation,
+  optimisticBaseData,
   optimisticFailureAction,
   optimisticMutationSignal,
+  updateOptimisticBase,
 } from "../../common/optimisticOperation";
 import { CommunityApiError } from "../../community/communityApi";
 import { profileViewKeys } from "../../profile/hooks/useProfileView";
@@ -151,26 +153,31 @@ export function useBggAccount({
       if (typeof input === "boolean") feedback?.onOptimisticUpdate?.("sync_bgg");
       return operation;
     },
-    onSuccess: (data, input, operation) => {
+    onSuccess: async (data, input, operation) => {
       if (!operation?.active) return;
+      const previous = optimisticBaseData(client, key) as BggAccountResponse | undefined;
+      const published = data.active?.snapshot !== previous?.active?.snapshot ? data.active : null;
+      const profileKey = profileViewKeys.view(options, userId ?? "");
+      if (published) {
+        await client.cancelQueries({ queryKey: profileKey, exact: true });
+        if (!operation.active) return;
+      }
       operation.commit(() => data);
       if (typeof input === "boolean") {
         if (data.pending?.status === "failed" || data.lastAttempt?.status === "error")
           feedback?.onError?.(new Error("BGG_SYNC_FAILED"), "sync_bgg");
       }
-      if (data.active) {
-        const scope = {
-          apiUrl: String(operation.resource[1]),
-          userId: String(operation.resource[2]),
-          getToken,
-        };
-        void client.invalidateQueries({ queryKey: profileViewKeys.view(scope, scope.userId) });
-        void client.invalidateQueries({
-          queryKey: ["bgg-picker", operation.resource[1], operation.resource[2]],
-        });
-        void client.invalidateQueries({
-          queryKey: ["bgg-collection", operation.resource[1], operation.resource[2]],
-        });
+      if (published) {
+        const { snapshot, counts } = published;
+        const profile = optimisticBaseData(client, profileKey) as ProfileView | undefined;
+        if (profile?.id && profile.id === userId) {
+          updateOptimisticBase(client, profileKey, () => ({
+            ...profile,
+            collection: { snapshot, ...(counts ? { counts } : {}) },
+          }));
+        }
+        void client.invalidateQueries({ queryKey: profileKey });
+        void client.invalidateQueries(collectionScope(apiUrl, userId));
       }
     },
     onError: async (error, input, operation) => {

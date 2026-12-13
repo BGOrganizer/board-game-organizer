@@ -269,7 +269,7 @@ it("coalesces two consent taps during a real pending callback and enables an exp
 it("disables both ballot/consent controls while the authoritative parent mutation is pending", async () => {
   const review = multipleInviteOptions();
   await render(<Fixture review={review} disabled pending />);
-  expect(screen.getByRole("button", { name: "Accepting invitation…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Accept invitation" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "2030-06-03 20:00: Choose your vote" })).toBeDisabled();
   await userEvent.setup().press(screen.getByTestId("table-link-consent-submit"));
   expect(claim).not.toHaveBeenCalled();

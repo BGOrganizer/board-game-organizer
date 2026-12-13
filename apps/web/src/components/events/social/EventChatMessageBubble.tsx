@@ -17,7 +17,7 @@ export function EventChatMessageBubble({
   return (
     <div
       aria-busy={message.pending}
-      className={`flex w-full items-start gap-1.5 ${own ? "justify-end" : "justify-start"}`}
+      className={`flex w-full items-start gap-1.5 ${own ? "justify-end" : "justify-start"} ${message.pending ? "opacity-55" : ""}`}
     >
       {!own && <UserAvatar name={name} avatarUrl={message.author.avatarUrl} size="xs" />}
       <div

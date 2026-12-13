@@ -89,7 +89,7 @@ it("uses the current session token, displays the authoritative generated link an
   expect(screen.queryByText("Generate a link to connect with someone.")).toBeNull();
 });
 
-it("shows pending placeholders instead of another creation action until the real mutation receipt arrives", async () => {
+it("keeps the invite card visible and disables creation until the receipt arrives", async () => {
   let finish: (value: Response) => void = () => {};
   pending = new Promise((resolve) => {
     finish = resolve;
@@ -97,8 +97,8 @@ it("shows pending placeholders instead of another creation action until the real
   await render(<Fixture />);
   await create();
   await waitFor(() => expect(writes).toHaveLength(1));
-  expect(screen.queryByRole("button", { name: "Create invite" })).toBeNull();
-  expect(screen.queryByText("Invite a friend")).toBeNull();
+  expect(screen.getByRole("button", { name: "Create invite" })).toBeDisabled();
+  expect(screen.getByText("Invite a friend")).toBeVisible();
   expect(Share.share).not.toHaveBeenCalled();
   await act(() => finish(Response.json(created)));
   expect(await screen.findByText(created.link)).toBeVisible();

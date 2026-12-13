@@ -5,7 +5,8 @@ import { createGroupRecordSchema } from "@board-game-organizer/schemas";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import type { App } from "@modelcontextprotocol/ext-apps";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { groupRecord } from "@/test-fixtures/eventRecords";
 import { GroupCreation } from "./GroupCreation";
@@ -27,10 +28,13 @@ it("deduplicates native form submissions and allocates a new request ID after a 
       },
     });
   const app = { callServerTool } as unknown as App;
+  const client = new QueryClient({ defaultOptions: { mutations: { gcTime: 0 } } });
   render(
-    <I18nProvider i18n={i18n}>
-      <GroupCreation app={app} data={{ name: "Tiny" }} />
-    </I18nProvider>,
+    <QueryClientProvider client={client}>
+      <I18nProvider i18n={i18n}>
+        <GroupCreation app={app} data={{ name: "Tiny" }} />
+      </I18nProvider>
+    </QueryClientProvider>,
   );
   const name = screen.getByRole<HTMLInputElement>("textbox", { name: "Group name" });
   const form = name.form;
@@ -41,8 +45,10 @@ it("deduplicates native form submissions and allocates a new request ID after a 
 
   fireEvent.change(name, { target: { value: "Friday group" } });
   fireEvent.submit(form);
-  expect(screen.getByRole("button", { name: "Create group" })).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Create group" })).toBeDisabled());
+  expect(form.closest('[aria-busy="true"]')).toHaveClass("opacity-55");
   expect(screen.getByRole("button", { name: "Upload group logo" })).toBeDisabled();
+  expect(screen.queryByLabelText("Loading…")).toBeNull();
   fireEvent.submit(form);
   expect(callServerTool).toHaveBeenCalledTimes(1);
   gate.resolve({ content: [], isError: true, structuredContent: { status: 400 } });

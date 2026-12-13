@@ -14,10 +14,12 @@ export function EventWallComments({
   options,
   eventId,
   postId,
+  disabled,
 }: {
   options: CommunityApiOptions;
   eventId: string;
   postId: string;
+  disabled: boolean;
 }) {
   const { t } = useLingui();
   const { comments, list, addComment, coolingDown } = useEventWallComments(
@@ -36,6 +38,7 @@ export function EventWallComments({
           <Button
             size="sm"
             variant="outline"
+            isDisabled={disabled}
             onPress={() => void list.refetch()}
           >{t`Try again`}</Button>
         </div>
@@ -51,7 +54,10 @@ export function EventWallComments({
           estimatedRowHeight={72}
           onEndReached={() => {}}
           renderItem={(comment) => (
-            <div className="space-y-1">
+            <div
+              aria-busy={comment.pending}
+              className={comment.pending ? "space-y-1 opacity-55" : "space-y-1"}
+            >
               <EventSocialIdentity author={comment.author} createdAt={comment.createdAt} />
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">{comment.text}</p>
             </div>
@@ -62,7 +68,7 @@ export function EventWallComments({
         <Button
           size="sm"
           variant="outline"
-          isDisabled={list.isFetchingNextPage}
+          isDisabled={disabled || list.isFetchingNextPage}
           onPress={() => void list.fetchNextPage()}
         >
           {list.isFetchNextPageError ? t`Try again` : t`Load more comments`}
@@ -73,7 +79,7 @@ export function EventWallComments({
         onSubmit={(event) => {
           event.preventDefault();
           const text = draft.trim();
-          if (!text || addComment.isPending || coolingDown) return;
+          if (disabled || !text || addComment.isPending || coolingDown) return;
           const submittedDraft = draft;
           setDraft("");
           addComment.mutate(text, {
@@ -81,24 +87,24 @@ export function EventWallComments({
           });
         }}
       >
-        <TextField fullWidth aria-label={t`Write a comment`} value={draft} onChange={setDraft}>
+        <TextField
+          fullWidth
+          isDisabled={disabled}
+          aria-label={t`Write a comment`}
+          value={draft}
+          onChange={setDraft}
+        >
           <TextArea rows={1} placeholder={t`Write a comment`} maxLength={EVENT_WALL_TEXT_LIMIT} />
         </TextField>
         <Button
           type="submit"
           isIconOnly
           aria-label={t`Send comment`}
-          isDisabled={!draft.trim() || addComment.isPending || coolingDown}
+          isDisabled={disabled || !draft.trim() || addComment.isPending || coolingDown}
         >
           <Send className="size-4" aria-hidden />
         </Button>
       </form>
-      {coolingDown ? (
-        <p
-          role="status"
-          className="text-sm text-muted"
-        >{t`Wait a moment before commenting again.`}</p>
-      ) : null}
       {addComment.isError ? (
         <p role="alert" className="text-sm text-danger">{t`Could not send comment. Try again.`}</p>
       ) : null}

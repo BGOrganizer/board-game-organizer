@@ -4,10 +4,17 @@ import {
   notificationChangesPageSchema,
   notificationIdSchema,
 } from "@board-game-organizer/schemas";
-import { notificationWebHref, shouldReadOnNotificationOpen } from "@board-game-organizer/shared";
+import {
+  beginOptimisticOperation,
+  notificationWebHref,
+  optimisticNotificationData,
+  optimisticOperationSignal,
+  shouldReadOnNotificationOpen,
+  useOptimisticBusy,
+} from "@board-game-organizer/shared";
 import { Button } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { useMutation } from "@tanstack/react-query";
+import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
@@ -33,6 +40,7 @@ const notificationSchema = z.object({
   href: z.string(),
   createdAt: date,
   readAt: date.nullable(),
+  requiresResponse: z.boolean().optional(),
   attention: notificationAttentionReferenceSchema.nullish(),
   attentionItems: z
     .array(z.object({ id: z.string(), revision: z.number(), readAt: date.nullable() }))
@@ -48,10 +56,42 @@ type Write = { kind: "read" | "delete"; id?: string };
 export function InboxResults(props: PeopleResultProps) {
   const { t } = useLingui();
   const { canOpenPath, openPath, openTool } = useWidgetNavigation(props.app);
-  const { pages, invalid } = usePeoplePages(props, notificationPage);
+  const client = useQueryClient();
+  const { pages, queryKey, invalid } = usePeoplePages(props, notificationPage);
+  const writeKey = ["mcp-inbox-write", props.viewerUserId] as const;
+  const isBusy = useOptimisticBusy(writeKey);
   const [deleting, setDeleting] = useState<Write | null>(null);
   const [openError, setOpenError] = useState(false);
   const mutation = useMutation({
+    onMutate: ({ kind, id }: Write) => {
+      const now = new Date().toISOString();
+      return beginOptimisticOperation(
+        client,
+        id ? [...writeKey, id] : writeKey,
+        { queryKey, exact: true },
+        (previous) => {
+          const data = optimisticNotificationData(previous, kind, id, now, false, true) as
+            | InfiniteData<z.infer<typeof notificationPage>>
+            | undefined;
+          if (!data || !previous || kind !== "read" || id) return data;
+          const original = previous as InfiniteData<z.infer<typeof notificationPage>>;
+          // An unseen notification may require an explicit response. Subtract only loaded changes.
+          const seen = new Set<string>();
+          for (const [index, page] of original.pages.entries()) {
+            for (const [rowIndex, row] of page.notifications.entries())
+              if (!row.readAt && data.pages[index]?.notifications[rowIndex]?.readAt)
+                seen.add(row.id);
+          }
+          return {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              unreadCount: Math.max(0, page.unreadCount - seen.size),
+            })),
+          };
+        },
+      );
+    },
     mutationFn: async ({ kind, id }: Write) => {
       const name =
         kind === "read"
@@ -61,9 +101,22 @@ export function InboxResults(props: PeopleResultProps) {
           : id
             ? "delete_notification"
             : "delete_all_notifications";
-      await callTool(props.app, name, id ? { params: { notificationId: id } } : {});
-      await pages.refetch({ cancelRefetch: false });
+      const signal = optimisticOperationSignal(client, id ? [...writeKey, id] : writeKey);
+      signal.throwIfAborted();
+      await callTool(
+        props.app,
+        name,
+        id ? { params: { notificationId: id } } : {},
+        signal,
+        props.viewerUserId,
+      );
     },
+    onSuccess: (_receipt, _write, operation) => {
+      if (!operation.active) return;
+      operation.commit();
+      void pages.refetch({ cancelRefetch: false });
+    },
+    onError: (error, _write, operation) => operation?.reject(error),
     retry: false,
   });
   const data = pages.data?.pages ?? [];
@@ -71,7 +124,7 @@ export function InboxResults(props: PeopleResultProps) {
   const notifications = new Map(
     data.flatMap((page) => page.notifications.map((item) => [item.id, item] as const)),
   );
-  const busy = mutation.isPending || pages.isFetching;
+  const busy = isBusy();
   return (
     <section className="space-y-3">
       <SectionHeaderCard
@@ -122,11 +175,12 @@ export function InboxResults(props: PeopleResultProps) {
             : notification.kind === "friend_request"
               ? "pending"
               : undefined);
+        const pending = isBusy([...writeKey, notification.id]);
         return (
           <NotificationCard
             key={notification.id}
             notification={notification}
-            busy={busy}
+            busy={pending}
             onRead={() => mutation.mutate({ kind: "read", id: notification.id })}
             onDelete={() => setDeleting({ kind: "delete", id: notification.id })}
             renderDestination={(content, className) =>
@@ -134,7 +188,6 @@ export function InboxResults(props: PeopleResultProps) {
                 <button
                   type="button"
                   className={`${className} w-full text-start`}
-                  disabled={busy}
                   onClick={async () => {
                     setOpenError(false);
                     const inWidget = Boolean(openTool && contactList) || canOpenPath(href);
@@ -166,7 +219,7 @@ export function InboxResults(props: PeopleResultProps) {
           />
         );
       })}
-      <PeopleMoreButton pages={pages} busy={busy} />
+      <PeopleMoreButton pages={pages} />
       {deleting ? (
         <ContactConfirmDialog
           title={deleting.id ? t`Delete notification?` : t`Delete all notifications?`}

@@ -64,7 +64,7 @@ export function TableInviteClaim({
     [i18n.locale, event.timeZone],
   );
   return (
-    <InviteShell title={i18n._(messages.tableTitle)}>
+    <InviteShell title={i18n._(messages.tableTitle)} pending={busy}>
       <div style={{ display: "grid", gap: 8 }}>
         {[
           { id: "table", name: tableName, Icon: Dices },
@@ -169,7 +169,7 @@ export function TableInviteClaim({
         isDisabled={busy || disabled || !settingsReady || !complete}
         onPress={() => void submit()}
       >
-        {i18n._(busy ? messages.accepting : messages.accept)}
+        {i18n._(messages.accept)}
       </Button>
     </InviteShell>
   );
