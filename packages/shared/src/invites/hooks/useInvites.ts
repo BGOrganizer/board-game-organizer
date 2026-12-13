@@ -1,3 +1,5 @@
+"use client";
+
 import type { TableInviteClaimReceipt } from "@board-game-organizer/schemas";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
