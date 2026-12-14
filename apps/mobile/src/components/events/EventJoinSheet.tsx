@@ -54,8 +54,8 @@ function JoinContent({ eventId, tableId, onClose, registrationId }: Props) {
   useEffect(() => {
     if (!form.validationAttempt || seenAttempt.current === form.validationAttempt) return;
     seenAttempt.current = form.validationAttempt;
-    if (form.invalidChoice) setTab(form.invalidChoice.tab);
-  }, [form.validationAttempt, form.invalidChoice]);
+    if (form.invalidChoice && form.invalidChoice.tab !== tab) setTab(form.invalidChoice.tab);
+  }, [form.validationAttempt, form.invalidChoice, tab]);
   const fixedSettings = event ? (
     <View style={{ gap: 12 }}>
       <FixedSettings
