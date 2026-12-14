@@ -78,17 +78,21 @@ export function useInviteClaim(options: CommunityApiOptions, inviteToken: string
       if (reviewed.kind === "TABLE" && input.consent !== true)
         throw new CommunityApiError(400, "TABLE_INVITE_CONSENT_REQUIRED");
       await client.cancelQueries({ queryKey: reviewKey, exact: true });
-      return beginOptimisticOperation(client, mutationKey, filters, (data) => data);
+      const operation = await beginOptimisticOperation(client, mutationKey, filters);
+      if (operation.active) options.feedback?.onOptimisticUpdate?.("claim_invite");
+      return operation;
     },
     onSuccess: (_receipt, _input, operation) => {
       if (!operation?.active) return;
       operation.commit();
       void client.invalidateQueries(filters, { cancelRefetch: false });
     },
-    onError: (_error, _input, operation) => {
+    onError: (error, _input, operation) => {
       // No consent or membership was projected: discard the identity overlay. A lost response
       // remains an observable failure; explicit retry uses the server's idempotent receipt.
-      if (operation?.active) operation.rollback();
+      if (!operation?.active) return;
+      operation.rollback();
+      options.feedback?.onError?.(error, "claim_invite");
     },
   });
   const review = useQuery({

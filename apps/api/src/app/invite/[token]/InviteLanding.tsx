@@ -7,6 +7,7 @@ import {
 } from "@board-game-organizer/shared";
 import { useAuth } from "@clerk/nextjs";
 import { Button, Skeleton } from "@heroui/react";
+import { toast } from "@heroui/react/toast";
 import { useLingui } from "@lingui/react";
 import { useCallback } from "react";
 import ClaimInvite from "./claim";
@@ -28,6 +29,10 @@ function LandingContent({ token }: { token: string }) {
       userId,
       getToken,
       enabled: Boolean(isLoaded && isSignedIn),
+      feedback: {
+        onOptimisticUpdate: () => toast(i18n._(messages.responseSubmitted)),
+        onError: () => toast.danger(i18n._(messages.claimFailure)),
+      },
     },
     token,
   );

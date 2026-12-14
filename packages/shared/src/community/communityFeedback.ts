@@ -44,6 +44,7 @@ export const COMMUNITY_FEEDBACK_MESSAGES = {
   },
   set_event_vote: { success: "Vote updated", error: "Could not update vote" },
   join_table: { success: "Table registration sent", error: "Could not join table" },
+  add_table_guest: { success: "Guest added", error: "Could not add guest. Try again." },
   leave_table: { success: "You left the table", error: "Could not leave table" },
   upload_organization_logo: { success: "Logo upload started", error: "Could not upload logo" },
   create_event: { success: "Event saved", error: "Could not create event" },

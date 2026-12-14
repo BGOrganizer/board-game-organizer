@@ -12,6 +12,24 @@ function FeedbackProbe() {
   const feedback = useMutationFeedback();
   return (
     <>
+      <button type="button" onClick={() => feedback.onOptimisticUpdate?.("follow")}>
+        apply change
+      </button>
+      <button type="button" onClick={() => feedback.onOptimisticUpdate?.("sync_bgg")}>
+        start BGG sync
+      </button>
+      <button type="button" onClick={() => feedback.onOptimisticUpdate?.("sync_contacts")}>
+        start contacts sync
+      </button>
+      <button type="button" onClick={() => feedback.onOptimisticUpdate?.("claim_invite")}>
+        submit invite response
+      </button>
+      <button
+        type="button"
+        onClick={() => feedback.onError?.(new Error("failed"), "follow", { rolledBack: true })}
+      >
+        rollback
+      </button>
       <button type="button" onClick={() => feedback.onSuccess?.("follow")}>
         success
       </button>
@@ -56,6 +74,31 @@ describe("useMutationFeedback", () => {
       expect.any(Object),
     );
   });
+  it.each([
+    ["apply change", "Change applied"],
+    ["start BGG sync", "Synchronization started"],
+    ["start contacts sync", "Synchronization started"],
+    ["submit invite response", "Invitation response submitted"],
+  ])("shows an immediate toast for %s", (trigger, message) => {
+    renderWithI18n(<FeedbackProbe />);
+    fireEvent.click(screen.getByRole("button", { name: trigger }));
+    expect(toastMocks.show).toHaveBeenLastCalledWith(message, expect.any(Object));
+  });
+
+  it("highlights rollback separately from a failure with an unverified outcome", () => {
+    renderWithI18n(<FeedbackProbe />);
+    fireEvent.click(screen.getByRole("button", { name: "rollback" }));
+    expect(toastMocks.danger).toHaveBeenLastCalledWith(
+      "Could not follow user",
+      expect.objectContaining({ description: "Previous state restored." }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "error" }));
+    expect(toastMocks.danger).toHaveBeenLastCalledWith(
+      "Could not follow user",
+      expect.objectContaining({ description: undefined }),
+    );
+  });
+
   it("shows default confirmation and danger failure toasts", () => {
     renderWithI18n(<FeedbackProbe />);
 

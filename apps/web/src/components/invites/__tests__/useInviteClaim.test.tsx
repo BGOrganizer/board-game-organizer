@@ -112,12 +112,24 @@ describe("useInviteClaim", () => {
     expect(s.options.getToken).toHaveBeenCalledTimes(2);
   });
   it("sends explicit Table consent and preferences and validates the matching authoritative queue receipt", async () => {
-    const s = setup(table);
+    const feedback = { onOptimisticUpdate: vi.fn(), onSuccess: vi.fn(), onError: vi.fn() };
+    const request = deferred<Response>();
+    const s = setup(table, { feedback });
     await waitFor(() => expect(s.result.current.review.isSuccess).toBe(true));
-    s.fetcher.mockResolvedValue(Response.json(tableReceipt));
+    s.fetcher.mockReturnValue(request.promise);
     const participation = { version: 1, gameVotes: { "1": "YES" as const } };
+    let response!: ReturnType<typeof s.result.current.claim.mutateAsync>;
+    act(() => {
+      response = s.result.current.claim.mutateAsync({ consent: true, participation });
+    });
+    await waitFor(() => {
+      expect(s.fetcher).toHaveBeenCalledTimes(2);
+      expect(feedback.onOptimisticUpdate).toHaveBeenCalledExactlyOnceWith("claim_invite");
+    });
+    expect(s.result.current.claim.data).toBeUndefined();
     await act(async () => {
-      await s.result.current.claim.mutateAsync({ consent: true, participation });
+      request.resolve(Response.json(tableReceipt));
+      await response;
     });
     expect(JSON.parse(String(s.fetcher.mock.calls[1][1].body))).toEqual({
       token: "invite-token",
@@ -125,6 +137,9 @@ describe("useInviteClaim", () => {
       participation,
     });
     await waitFor(() => expect(s.result.current.claim.data?.table).toEqual(tableReceipt.table));
+    expect(feedback.onOptimisticUpdate).toHaveBeenCalledTimes(1);
+    expect(feedback.onSuccess).not.toHaveBeenCalled();
+    expect(feedback.onError).not.toHaveBeenCalled();
   });
   it.each([
     { success: false, inviter: null },
@@ -165,7 +180,8 @@ describe("useInviteClaim", () => {
     },
   );
   it("requires review and explicit contextual consent without dispatching a write", async () => {
-    const s = setup(table);
+    const feedback = { onOptimisticUpdate: vi.fn(), onError: vi.fn() };
+    const s = setup(table, { feedback });
     await waitFor(() => expect(s.result.current.review.isSuccess).toBe(true));
     await expect(s.result.current.claim.mutateAsync({})).rejects.toThrow(
       "TABLE_INVITE_CONSENT_REQUIRED",
@@ -173,6 +189,25 @@ describe("useInviteClaim", () => {
     s.client.removeQueries({ queryKey: s.reviewKey });
     await expect(s.result.current.claim.mutateAsync({})).rejects.toThrow("INVITE_REVIEW_REQUIRED");
     expect(s.fetcher).toHaveBeenCalledTimes(1);
+    expect(feedback.onOptimisticUpdate).not.toHaveBeenCalled();
+    expect(feedback.onError).not.toHaveBeenCalled();
+  });
+  it("reports failure after submitting a valid response without projecting membership", async () => {
+    const feedback = { onOptimisticUpdate: vi.fn(), onError: vi.fn() };
+    const s = setup(table, { feedback });
+    await waitFor(() => expect(s.result.current.review.isSuccess).toBe(true));
+    s.fetcher.mockResolvedValueOnce(Response.json({ error: "INVITE_EXPIRED" }, { status: 410 }));
+    await act(async () => {
+      await expect(s.result.current.claim.mutateAsync({ consent: true })).rejects.toMatchObject({
+        status: 410,
+      });
+    });
+    expect(feedback.onOptimisticUpdate).toHaveBeenCalledExactlyOnceWith("claim_invite");
+    expect(feedback.onError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: 410 }),
+      "claim_invite",
+    );
+    expect(s.result.current.claim.data).toBeUndefined();
   });
   it("does not load or consume an empty token", async () => {
     const s = setup(friend, {}, "");

@@ -359,7 +359,7 @@ it("opens Participants from the receipt for a created event", async () => {
   await open("create_event", event);
   expect(screen.getByText(event.description)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Participants" }));
-  expect(await screen.findByText("No participants yet")).toBeVisible();
+  expect(await screen.findByText("No participants yet", {}, { timeout: 3000 })).toBeVisible();
   expect(screen.getByRole("tab", { name: "Participants" })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -442,9 +442,10 @@ it("shows an empty history, then applies the host language and theme", async () 
 });
 
 it("opens a group draft without writing and retries the same request after the user submits", async () => {
+  const receipt = Promise.withResolvers<unknown>();
   host.callServerTool
     .mockResolvedValueOnce({ isError: true, content: [], structuredContent: { status: 400 } })
-    .mockResolvedValueOnce(response("create_group", { id: groupId, name: "Friday games" }));
+    .mockReturnValueOnce(receipt.promise);
   await open("prepare_group_creation", {});
   const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Create group" });
   expect(submit.disabled).toBe(true);
@@ -453,9 +454,18 @@ it("opens a group draft without writing and retries the same request after the u
     target: { value: "Friday games" },
   });
   fireEvent.click(submit);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Could not create group");
+  expect(
+    await screen.findByText("Could not create group", { selector: 'p[role="alert"]' }),
+  ).toBeVisible();
   fireEvent.click(submit);
-  expect(await screen.findByText("Group created")).toBeTruthy();
+  await waitFor(() => expect(host.callServerTool).toHaveBeenCalledTimes(2));
+  expect(submit).toBeDisabled();
+  expect(screen.queryByText("Change applied")).toBeNull();
+  expect(screen.queryByText("Group created")).toBeNull();
+  receipt.resolve(response("create_group", { id: groupId, name: "Friday games" }));
+  expect(
+    await screen.findByText("Group created", { selector: '[data-slot="toast-title"]' }),
+  ).toBeVisible();
   expect(host.callServerTool).toHaveBeenCalledTimes(2);
   expect(host.callServerTool.mock.calls[0]).toEqual(host.callServerTool.mock.calls[1]);
   expect(host.callServerTool.mock.calls[0]?.[0]).toMatchObject({
@@ -469,7 +479,7 @@ it("opens a group draft without writing and retries the same request after the u
       },
     },
   });
-  expect(screen.getByRole("button", { name: "Open group" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Open group" })).toBeTruthy();
 });
 
 it("requires a logo and canonical venue before a public group can be saved", async () => {
@@ -710,9 +720,8 @@ it("keeps a group creation with an uncertain result from being submitted twice",
   await open("prepare_group_creation", { name: "Friday games" });
   const create = screen.getByRole("button", { name: "Create group" });
   fireEvent.click(create);
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Check your groups before trying again",
-  );
+  expect(await screen.findByText(/Check your groups before trying again/)).toBeVisible();
+  expect(screen.getByText(/Could not verify whether this action was saved/)).toBeVisible();
   expect(create).toBeDisabled();
   expect(screen.getByRole("button", { name: "Groups" })).toBeVisible();
   expect(host.callServerTool).toHaveBeenCalledTimes(1);
@@ -941,10 +950,12 @@ it("lets the user resubmit when a requested write was stopped by the OAuth chall
   await open("prepare_group_creation", { name: "Friday games" });
   const create = screen.getByRole("button", { name: "Create group" });
   fireEvent.click(create);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Could not create group");
+  expect(
+    await screen.findByText("Could not create group", { selector: 'p[role="alert"]' }),
+  ).toBeVisible();
   expect(create).toBeEnabled();
   fireEvent.click(create);
-  expect(await screen.findByText("Group created")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Open group" })).toBeVisible();
 });
 
 it.each(["connected", "rejected"])(

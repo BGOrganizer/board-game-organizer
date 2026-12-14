@@ -187,6 +187,7 @@ export function useEventChat(
       });
     },
     { filters: { queryKey, exact: true }, correlate: true },
+    { action: "send_event_chat_message", callbacks: options.feedback },
   );
   const accessKey = eventSocialAccessQueryKey(options, eventId);
   const refreshAccess = () => client.invalidateQueries({ queryKey: accessKey, exact: true });
@@ -382,6 +383,7 @@ export function useEventWall(
       void invalidate();
     },
     { filters },
+    { action: "publish_event_wall_post", callbacks: options.feedback },
   );
   const reactToPost = useSocialMutation(
     key,
@@ -406,6 +408,7 @@ export function useEventWall(
       filters,
       change: (input) => postChange(input.postId, (post) => setViewerReaction(post, input.emoji)),
     },
+    { action: "react_to_event_wall_post", callbacks: options.feedback },
   );
   const deletePost = useSocialMutation(
     key,
@@ -423,6 +426,7 @@ export function useEventWall(
       void invalidate();
     },
     { filters, change: (postId) => (data) => removeWallPost(data, postId) },
+    { action: "delete_event_wall_post", callbacks: options.feedback },
   );
   const pending = usePendingSocialRows<PublishWallPost>(
     key,
@@ -489,6 +493,7 @@ export function useEventWallComments(
       void client.invalidateQueries({ queryKey: [...key, "posts"], exact: true });
     },
     { filters },
+    { action: "add_event_wall_comment", callbacks: options.feedback },
   );
   const pending = usePendingSocialRows<string>(
     key,

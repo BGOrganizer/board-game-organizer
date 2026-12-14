@@ -121,9 +121,9 @@ export function useBggAccount({
         { username: typeof input === "string" ? input : input.username },
         await optimisticMutationSignal(client, context.mutationKey, input),
       ),
-    onMutate: async () => {
+    onMutate: async (input) => {
       const operation = await begin();
-      feedback?.onOptimisticUpdate?.("link_bgg");
+      feedback?.onOptimisticUpdate?.(typeof input === "string" ? "link_bgg" : "sync_bgg");
       return operation;
     },
     onSuccess: (data, input, operation) => {
@@ -131,7 +131,7 @@ export function useBggAccount({
       // Linking only stages a validated identity; it is not a published collection yet.
       operation.commit(() => data);
       if (typeof input !== "string" && input.synchronize)
-        sync.mutate({ retry: false, silent: true });
+        sync.mutate({ retry: false, silent: false });
     },
     onError: async (error, _input, operation) => {
       if (operation && !operation.active) return;
@@ -141,7 +141,7 @@ export function useBggAccount({
   });
   const sync = useMutation({
     mutationKey: [...key, "sync"],
-    mutationFn: async (input: boolean | { retry: boolean; silent: true }, context) =>
+    mutationFn: async (input: boolean | { retry: boolean; silent: boolean }, context) =>
       request(
         "POST",
         `account/sync${(typeof input === "boolean" ? input : input.retry) ? "?retry=true" : ""}`,
@@ -163,10 +163,11 @@ export function useBggAccount({
         if (!operation.active) return;
       }
       operation.commit(() => data);
-      if (typeof input === "boolean") {
-        if (data.pending?.status === "failed" || data.lastAttempt?.status === "error")
-          feedback?.onError?.(new Error("BGG_SYNC_FAILED"), "sync_bgg");
-      }
+      if (
+        (typeof input === "boolean" || !input.silent) &&
+        (data.pending?.status === "failed" || data.lastAttempt?.status === "error")
+      )
+        feedback?.onError?.(new Error("BGG_SYNC_FAILED"), "sync_bgg");
       if (published) {
         const { snapshot, counts } = published;
         const profile = optimisticBaseData(client, profileKey) as ProfileView | undefined;
@@ -182,7 +183,7 @@ export function useBggAccount({
     },
     onError: async (error, input, operation) => {
       if (operation && !operation.active) return;
-      if (typeof input === "boolean")
+      if (typeof input === "boolean" || !input.silent)
         feedback?.onError?.(error, optimisticFailureAction(error, "sync_bgg"));
       await operation?.reject(error);
     },

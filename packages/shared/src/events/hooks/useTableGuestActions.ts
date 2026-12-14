@@ -21,13 +21,19 @@ import {
 } from "@tanstack/react-query";
 import { useRef } from "react";
 import { withClientRequestId } from "../../common/clientMutation";
+import type { MutationFeedbackAction } from "../../common/mutationFeedback";
 import {
   beginOptimisticOperation,
   optimisticBaseData,
+  optimisticFailureAction,
   optimisticMutationSignal,
   updateOptimisticBase,
 } from "../../common/optimisticOperation";
-import { type CommunityApiOptions, communityRequest } from "../../community/communityApi";
+import {
+  type CommunityApiOptions,
+  communityAccessDenied,
+  communityRequest,
+} from "../../community/communityApi";
 import { eventRecordKeys } from "./useEventRecords";
 
 function guestsPath(eventId: string, tableId: string) {
@@ -110,8 +116,11 @@ export function useTableGuestActions(
       (queryKey[3] === "tables" && queryKey[4] === null) ||
       queryKey[4] === eventId,
   };
-  const begin = (change?: Parameters<typeof beginOptimisticOperation>[3]) =>
-    beginOptimisticOperation(
+  const begin = async (
+    action: MutationFeedbackAction,
+    change?: Parameters<typeof beginOptimisticOperation>[3],
+  ) => {
+    const operation = await beginOptimisticOperation(
       client,
       [...resource, "write"],
       affected,
@@ -120,11 +129,20 @@ export function useTableGuestActions(
       undefined,
       scope.id,
     );
+    if (operation.active) options.feedback?.onOptimisticUpdate?.(action);
+    return operation;
+  };
   const writes = { scope, networkMode: "always" as const, retry: false };
   const finish = async (error: Error | null, operation?: Write) => {
     if (!operation?.active) return;
-    if (error) await operation.reject(error);
-    else operation.commit((data, key) => optimisticBaseData(client, key) ?? data);
+    if (error) {
+      const rejection = operation.reject(error);
+      const action = optimisticFailureAction(error, "set_event_vote");
+      if (operation.modified && !operation.active && !communityAccessDenied(error))
+        options.feedback?.onError?.(error, action, { rolledBack: true });
+      else options.feedback?.onError?.(error, action);
+      await rejection;
+    } else operation.commit((data, key) => optimisticBaseData(client, key) ?? data);
     if (!operation.signal.aborted)
       void client.invalidateQueries(affected, { cancelRefetch: false });
   };
@@ -132,7 +150,7 @@ export function useTableGuestActions(
     ...writes,
     mutationKey: [...mutationKey, "add-guest"],
     gcTime: 0,
-    onMutate: () => begin(),
+    onMutate: () => begin("add_table_guest"),
     mutationFn: async (input: AddTableGuestInput, context) => {
       const signal = await optimisticMutationSignal(client, context.mutationKey, input);
       const receipt = await communityRequest<TableRegistrationReceipt>(
@@ -199,6 +217,7 @@ export function useTableGuestActions(
           // The explicit retry keeps the add endpoint's idempotency key and does not
           // need to wait for a roster that may not be mounted on the current screen.
           context.rollback();
+          options.feedback?.onError?.(error, optimisticFailureAction(error, "add_table_guest"));
           void client.invalidateQueries(affected, { cancelRefetch: false });
         } else await finish(error, context);
       } finally {
@@ -210,7 +229,7 @@ export function useTableGuestActions(
     ...writes,
     mutationKey: [...mutationKey, "vote-guest"],
     onMutate: (input: SaveTableGuestVotesInput & { registrationId: string }) =>
-      begin((data, key) =>
+      begin("set_event_vote", (data, key) =>
         key[3] === "guest-votes" &&
         key[4] === eventId &&
         key[5] === tableId &&

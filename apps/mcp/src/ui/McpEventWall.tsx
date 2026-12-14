@@ -39,6 +39,8 @@ import {
   useSocialAccess,
 } from "./useMcpEventSocial";
 
+import { useWidgetToast } from "./WidgetToasts";
+
 const reactions = {
   like: "👍",
   love: "❤️",
@@ -109,12 +111,15 @@ function McpPostComments({
   postBusy: boolean;
 }) {
   const { t } = useLingui();
+  const toast = useWidgetToast();
   const client = useQueryClient();
   const { app, eventId } = props;
   const list = usePanelList<EventWallComment>(props, "list_event_wall_comments", true, postId);
   const { coolingDown, startCooldown } = useWallCommentCooldown();
   const add = useMutation({
     mutationKey: wallWriteKey(props, "comment"),
+    onMutate: toast.optimistic,
+    onError: (error) => toast.failedWrite(error, t`Could not send comment`, true),
     gcTime: 0,
     mutationFn: async ({ text }: CommentWrite) =>
       (await callTool(
@@ -182,6 +187,7 @@ export function McpEventWall(props: McpEventSocialProps) {
 function ScopedEventWall(props: McpEventSocialProps) {
   const { app, eventId } = props;
   const { t } = useLingui();
+  const toast = useWidgetToast();
   const client = useQueryClient();
   const [thread, setThread] = useState<string>();
   const [deleteCandidate, setDeleteCandidate] = useState<string>();
@@ -207,6 +213,8 @@ function ScopedEventWall(props: McpEventSocialProps) {
   });
   const react = useMutation({
     mutationKey: reactionKey,
+    onMutate: toast.optimistic,
+    onError: (error) => toast.failedWrite(error, t`Could not update reaction`, true),
     mutationFn: async ({ postId, emoji }: ReactionWrite) =>
       (await callTool(
         app,
@@ -230,6 +238,8 @@ function ScopedEventWall(props: McpEventSocialProps) {
       ),
   });
   const remove = useMutation({
+    onMutate: toast.optimistic,
+    onError: (error) => toast.failedWrite(error, t`Could not delete post`, true),
     mutationFn: (postId: string) =>
       callTool(
         app,

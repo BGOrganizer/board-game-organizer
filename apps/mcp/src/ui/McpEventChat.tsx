@@ -21,6 +21,8 @@ import {
   useSocialAccess,
 } from "./useMcpEventSocial";
 
+import { useWidgetToast } from "./WidgetToasts";
+
 const chatReceipt = z.object({
   id: z.string().min(1),
   author: z.object({
@@ -43,6 +45,7 @@ export function McpEventChat(props: McpEventSocialProps) {
 function ScopedEventChat(props: McpEventSocialProps) {
   const { app, eventId, viewerUserId } = props;
   const { t } = useLingui();
+  const toast = useWidgetToast();
   const client = useQueryClient();
   const access = useSocialAccess(props);
   const list = usePanelList<EventChatMessage>(
@@ -59,6 +62,8 @@ function ScopedEventChat(props: McpEventSocialProps) {
   });
   const send = useMutation({
     mutationKey: sendKey,
+    onMutate: toast.optimistic,
+    onError: (error) => toast.failedWrite(error, t`Could not send message`, true),
     mutationFn: async (body: SendMessage) => {
       const receipt = chatReceipt.parse(
         await callTool(

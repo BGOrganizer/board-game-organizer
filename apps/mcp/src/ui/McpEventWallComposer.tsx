@@ -12,6 +12,7 @@ import { type QueryKey, useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { callTool } from "./protocol";
 import type { McpEventSocialProps } from "./useMcpEventSocial";
+import { useWidgetToast } from "./WidgetToasts";
 
 function PendingWallPhoto({ file }: { file: File }) {
   const { t } = useLingui();
@@ -52,11 +53,14 @@ export function McpEventWallComposer({
   onPublished: (post: EventWallPost) => Promise<void>;
 }) {
   const { t } = useLingui();
+  const toast = useWidgetToast();
   const [files, setFiles] = useState<File[]>([]);
   const uploaded = useRef(new Map<File, string>());
   const [caption, setCaption] = useState("");
   const publish = useMutation({
     mutationKey,
+    onMutate: toast.optimistic,
+    onError: (error) => toast.failedWrite(error, t`Could not publish event post`, true),
     mutationFn: async () => {
       const photoIds = [];
       for (const file of files) {

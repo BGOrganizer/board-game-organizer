@@ -23,6 +23,7 @@ import { PeopleMoreButton } from "./PeopleMoreButton";
 import { callTool, record } from "./protocol";
 import { type PeopleResultProps, usePeoplePages } from "./usePeoplePages";
 import { useWidgetNavigation } from "./WidgetNavigation";
+import { useWidgetToast } from "./WidgetToasts";
 
 const person = z.object({
   id: z.string(),
@@ -112,6 +113,7 @@ function projectContactPage(
 
 export function ContactResults(props: PeopleResultProps) {
   const { t } = useLingui();
+  const toast = useWidgetToast();
   const [profileError, setProfileError] = useState(false);
   const { canOpenPath, openPath, openTool } = useWidgetNavigation(props.app);
   const client = useQueryClient();
@@ -145,13 +147,16 @@ export function ContactResults(props: PeopleResultProps) {
       (type === "blocked" && props.operation === "list_blocked_users"),
   );
   const mutation = useMutation({
-    onMutate: (write: ContactWrite) =>
-      beginOptimisticOperation(
+    onMutate: async (write: ContactWrite) => {
+      const operation = await beginOptimisticOperation(
         client,
         [...contactKey, write.targetUserId],
         { queryKey, exact: true },
         (previous) => projectContactPage(previous, write, selectedList?.type),
-      ),
+      );
+      if (operation.active && operation.modified) toast.optimistic();
+      return operation;
+    },
     mutationFn: async ({ action, targetUserId }: ContactWrite) => {
       const params = { targetUserId };
       const signal = optimisticOperationSignal(client, [...contactKey, targetUserId]);
@@ -175,9 +180,18 @@ export function ContactResults(props: PeopleResultProps) {
     onSuccess: (_receipt, _write, operation) => {
       if (!operation.active) return;
       operation.commit();
+      if (!operation.modified) toast.success(t`Change applied`);
       void pages.refetch({ cancelRefetch: false });
     },
-    onError: (error, _write, operation) => operation?.reject(error),
+    onError: async (error, _write, operation) => {
+      if (!operation?.active) return;
+      await operation.reject(error);
+      toast.failedWrite(
+        error,
+        t`Could not complete the action. Try again.`,
+        operation.modified && !operation.active,
+      );
+    },
     retry: false,
   });
   async function openProfile(targetUserId: string) {

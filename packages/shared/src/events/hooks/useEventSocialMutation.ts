@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { withClientRequestId } from "../../common/clientMutation";
+import type { MutationFeedback, MutationFeedbackAction } from "../../common/mutationFeedback";
 import {
   beginOptimisticOperation,
   type OptimisticChange,
@@ -39,6 +40,7 @@ export function useSocialMutation<T, R>(
   run: (input: T, signal: AbortSignal, clientId?: string) => Promise<R>,
   receive: (receipt: R, input: T) => Promise<void> | void,
   affect: { filters: QueryFilters; change?: (input: T) => OptimisticChange; correlate?: true },
+  feedback?: { action: MutationFeedbackAction; callbacks?: MutationFeedback },
 ) {
   const client = useQueryClient();
   const mutationKey = [...key, name] as const;
@@ -77,6 +79,8 @@ export function useSocialMutation<T, R>(
         undefined,
         identity,
       );
+      if (feedback && operation.active && owner.current === identity)
+        feedback.callbacks?.onOptimisticUpdate?.(feedback.action);
       return { operation, clientId };
     },
     mutationFn: async (input: T, { mutationKey }) => {
@@ -110,11 +114,26 @@ export function useSocialMutation<T, R>(
     onError: async (error, _input, context) => {
       const operation = context?.operation;
       if (!operation?.active) return;
+      const accessDenied = communityAccessDenied(error);
+      const uncertain = outcomeUncertain(error);
       try {
-        if (communityAccessDenied(error)) await client.invalidateQueries({ queryKey: key });
-        else if (outcomeUncertain(error)) await client.invalidateQueries(affect.filters);
+        if (accessDenied) await client.invalidateQueries({ queryKey: key });
+        else if (uncertain) await client.invalidateQueries(affect.filters);
       } finally {
+        const notify =
+          feedback &&
+          operation.active &&
+          owner.current === identity &&
+          error?.name !== "AbortError";
         operation.rollback();
+        if (notify)
+          feedback.callbacks?.onError?.(
+            error,
+            uncertain ? "verify_saved_changes" : feedback.action,
+            {
+              rolledBack: !uncertain && !accessDenied,
+            },
+          );
       }
     },
   });

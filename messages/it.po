@@ -8182,3 +8182,58 @@ msgstr "Elimina"
 
 msgid "Refresh"
 msgstr "Aggiorna"
+
+msgid "Change applied"
+msgstr "Modifica applicata"
+
+msgid "Synchronization started"
+msgstr "Sincronizzazione avviata"
+
+msgid "Previous state restored."
+msgstr "Ripristinato lo stato precedente."
+
+msgid "Invitation response submitted"
+msgstr "Risposta all’invito inviata"
+
+msgid "Invite accepted"
+msgstr "Invito accettato"
+
+msgid "Could not claim this invite. Try again."
+msgstr "Impossibile accettare l’invito. Riprova."
+
+msgid "Message added"
+msgstr "Messaggio aggiunto"
+
+msgid "Post added"
+msgstr "Post aggiunto"
+
+msgid "Reaction updated"
+msgstr "Reazione aggiornata"
+
+msgid "Post removed"
+msgstr "Post rimosso"
+
+msgid "Comment added"
+msgstr "Commento aggiunto"
+
+msgid "Could not publish post"
+msgstr "Impossibile pubblicare il post"
+
+msgid "Group logo uploaded"
+msgstr "Logo del gruppo caricato"
+
+#. js-lingui-explicit-id
+msgid "invite.responseSubmitted"
+msgstr "Risposta all’invito inviata"
+
+#. js-lingui-explicit-id
+msgid "invite.dismissNotification"
+msgstr "Chiudi notifica"
+
+#. js-lingui-explicit-id
+msgid "organization.feedback.add_table_guest.success"
+msgstr "Ospite aggiunto"
+
+#. js-lingui-explicit-id
+msgid "organization.feedback.add_table_guest.error"
+msgstr "Impossibile aggiungere l’ospite. Riprova."

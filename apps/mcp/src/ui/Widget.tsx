@@ -5,7 +5,7 @@ import { I18nProvider } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { App, type McpUiHostContext } from "@modelcontextprotocol/ext-apps";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { InviteCardView } from "@/components/invites/InviteCardView";
 import { messages as en } from "../../../../messages/en.js";
 import { messages as it } from "../../../../messages/it.js";
@@ -24,6 +24,7 @@ import { isRecordResultOperation, RecordResults, readRecordDetail } from "./Reco
 import { RecordSelection } from "./RecordSelection";
 import { TableFinalResults } from "./TableFinalResults";
 import { WidgetNavigation } from "./WidgetNavigation";
+import { useResetWidgetToasts, WidgetToastProvider } from "./WidgetToasts";
 
 const i18n = setupI18n({ locale: "en", messages: { en, it } });
 
@@ -47,7 +48,9 @@ export function Widget() {
   return (
     <I18nProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
-        <WidgetResponse />
+        <WidgetToastProvider>
+          <WidgetResponse />
+        </WidgetToastProvider>
       </QueryClientProvider>
     </I18nProvider>
   );
@@ -68,6 +71,14 @@ function WidgetResponse() {
   const [displayMode, setDisplayMode] = useState<McpUiHostContext["displayMode"]>();
   const [displayModes, setDisplayModes] = useState<McpUiHostContext["availableDisplayModes"]>();
   const viewer = useRef<string>(undefined);
+  const resetToasts = useResetWidgetToasts();
+  const updateViewer = useCallback(
+    (viewerUserId: string) => {
+      if (viewer.current && viewer.current !== viewerUserId) resetToasts();
+      viewer.current = viewerUserId;
+    },
+    [resetToasts],
+  );
 
   useEffect(() => {
     let live = true;
@@ -104,7 +115,7 @@ function WidgetResponse() {
       if (output?.viewerUserId) {
         if (viewer.current && viewer.current !== output.viewerUserId)
           clearSessionQueryCache(queryClient);
-        viewer.current = output.viewerUserId;
+        updateViewer(output.viewerUserId);
       }
       setFailed(false);
       setResponse({ output, input, sequence: sequence++ });
@@ -115,6 +126,7 @@ function WidgetResponse() {
     };
     app.onteardown = async () => {
       live = false;
+      resetToasts();
       return {};
     };
     void app.connect().then(
@@ -129,7 +141,7 @@ function WidgetResponse() {
       live = false;
       void app.close();
     };
-  }, [app, queryClient]);
+  }, [app, queryClient, resetToasts, updateViewer]);
 
   if (failed || (response && !response.output)) {
     return <p role="alert" className="text-danger">{t`Something went wrong`}</p>;
@@ -151,9 +163,7 @@ function WidgetResponse() {
       render={(next, nextInput, detailTab) => (
         <WidgetFrame app={app} output={next} input={nextInput} detailTab={detailTab} />
       )}
-      onViewerChange={(viewerUserId) => {
-        viewer.current = viewerUserId;
-      }}
+      onViewerChange={updateViewer}
     />
   );
 }

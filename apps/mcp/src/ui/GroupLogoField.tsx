@@ -7,6 +7,7 @@ import { Image as ImageIcon, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { z } from "zod";
 import { callTool } from "./protocol";
+import { useWidgetToast } from "./WidgetToasts";
 
 const logoResult = z.object({ id: z.uuid() });
 
@@ -28,6 +29,7 @@ export function GroupLogoField({
   disabled: boolean;
 }) {
   const { t } = useLingui();
+  const toast = useWidgetToast();
   const input = useRef<HTMLInputElement>(null);
   const uploading = useRef(false);
   const [pendingName, setPendingName] = useState<string>();
@@ -37,14 +39,18 @@ export function GroupLogoField({
 
   async function upload(file: File) {
     if (uploading.current || disabled) return;
+    const parsed = startGroupLogoSchema.safeParse({ mimeType: file.type, byteLength: file.size });
+    if (!parsed.success) {
+      setFailed(true);
+      return;
+    }
     uploading.current = true;
     setPendingName(file.name);
     onPendingChange(true);
     setFailed(false);
     try {
-      const body = startGroupLogoSchema.parse({ mimeType: file.type, byteLength: file.size });
       const asset = logoResult.parse(
-        await callTool(app, "start_group_logo", { body }, undefined, viewerUserId),
+        await callTool(app, "start_group_logo", { body: parsed.data }, undefined, viewerUserId),
       );
       const params = { assetId: asset.id };
       for (let offset = 0; offset < file.size; offset += GROUP_LOGO_CHUNK_BYTES) {
@@ -67,8 +73,10 @@ export function GroupLogoField({
       );
       setFileName(file.name);
       onChange(complete.id);
+      toast.success(t`Group logo uploaded`);
     } catch {
       setFailed(true);
+      toast.failure(t`Could not upload logo`);
     } finally {
       uploading.current = false;
       setPendingName(undefined);

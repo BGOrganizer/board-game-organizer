@@ -255,7 +255,7 @@ Report unavailable kernel limits separately from the application limits actually
 - TanStack Query owns all remote data; Zustand/local state owns UI and unsaved drafts only.
 - Every remote write must show an optimistic update. Project known data or show a scoped pending
   intent immediately. Dim and disable the affected item during the write. Use its existing
-  content, without saving badges, temporary status copy, or optimistic toasts. Remove deleted
+  content without saving badges or temporary status copy. Remove deleted
   items immediately and restore them on rejection. Keep unrelated items usable.
 - Scope private keys by API URL, stable user ID and resource parameters, never a rotating JWT.
   Resolve a fresh token with `getToken` immediately before each request; preserve cancellation,
@@ -265,7 +265,8 @@ Report unavailable kernel limits separately from the application limits actually
   incomplete data. Roll back only the failed operation and keep drafts recoverable.
   Never fabricate consent, capabilities, IDs, frozen rosters or final results, including for cold caches.
 - Reconcile relationship mutations with Contacts and active search and Event/Table mutations with
-  Events/Groups. Keep actionable failure feedback and server-confirmed action feedback.
+  Events/Groups. Show one action toast when the optimistic change is applied and an actionable
+  error at rejection. Confirm actions that need a server receipt once that receipt arrives.
   Background synchronization and technical lifecycle actions remain silent.
 - Native eligible canonical data uses the central encrypted account/API-owned persistence policy.
   Do not persist credentials, raw contacts, optimistic overlays, transient searches or mutations.

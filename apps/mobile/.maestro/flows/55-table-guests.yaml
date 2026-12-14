@@ -57,6 +57,7 @@ tags: [manual, tables, guests]
 - takeScreenshot: table-guest-keyboard-restored
 - tapOn:
     id: table-guest-submit
+- assertVisible: ${output.tableGuest.changeApplied}
 - extendedWaitUntil:
     notVisible:
       id: table-guest-open

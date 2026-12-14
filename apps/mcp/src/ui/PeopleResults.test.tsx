@@ -11,6 +11,7 @@ import { messages } from "../../../../messages/en.js";
 import { PeopleResults, supportsPeopleResult } from "./PeopleResults";
 import type { ToolOutput } from "./protocol";
 import { WidgetNavigation } from "./WidgetNavigation";
+import { WidgetToastProvider } from "./WidgetToasts";
 
 const handle = "user_same";
 const date = "2026-11-22T20:08:00.000Z";
@@ -44,6 +45,7 @@ const notification = {
 };
 
 beforeEach(() => {
+  Element.prototype.getAnimations ??= () => [];
   services.callServerTool.mockReset();
   services.openLink.mockReset().mockResolvedValue({});
   vi.stubGlobal(
@@ -78,7 +80,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function open(operation: string, data: unknown, input?: unknown, navigation = false) {
+function open(
+  operation: string,
+  data: unknown,
+  input?: unknown,
+  navigation = false,
+  feedback = false,
+) {
   const i18n = setupI18n({ locale: "en", messages: { en: messages } });
   const query = new QueryClient({
     defaultOptions: { queries: { ...(navigation ? {} : { gcTime: 0 }), retry: false } },
@@ -87,14 +95,15 @@ function open(operation: string, data: unknown, input?: unknown, navigation = fa
   const renderPeople = (destination: ToolOutput, destinationInput: unknown) => (
     <PeopleResults app={app} {...destination} input={destinationInput} />
   );
+  const screenContent = navigation ? (
+    <WidgetNavigation app={app} output={output} input={input} render={renderPeople} />
+  ) : (
+    renderPeople(output, input)
+  );
   const view = render(
     <QueryClientProvider client={query}>
       <I18nProvider i18n={i18n}>
-        {navigation ? (
-          <WidgetNavigation app={app} output={output} input={input} render={renderPeople} />
-        ) : (
-          renderPeople(output, input)
-        )}
+        {feedback ? <WidgetToastProvider>{screenContent}</WidgetToastProvider> : screenContent}
       </I18nProvider>
     </QueryClientProvider>,
   );
@@ -648,22 +657,30 @@ it("preserves invitation consent when opening the shared notification card", asy
 });
 
 it("leaves a follower notice unread on open and requires explicit read and deletion actions", async () => {
+  const deletion = Promise.withResolvers<unknown>();
   const read = { ...notification, readAt: date };
   services.callServerTool
     .mockResolvedValueOnce(result("mark_notification_read", { success: true }))
     .mockResolvedValueOnce(
       result("list_notifications", { notifications: [read], unreadCount: 0, nextCursor: null }),
     )
-    .mockResolvedValueOnce(result("delete_notification", { success: true }))
+    .mockReturnValueOnce(deletion.promise)
     .mockResolvedValueOnce(
       result("list_notifications", { notifications: [], unreadCount: 0, nextCursor: null }),
     );
-  open("list_notifications", { notifications: [notification], unreadCount: 1, nextCursor: null });
+  open(
+    "list_notifications",
+    { notifications: [notification], unreadCount: 1, nextCursor: null },
+    undefined,
+    false,
+    true,
+  );
   fireEvent.click(screen.getByRole("button", { name: /Game night/ }));
   await waitFor(() => expect(services.openLink).toHaveBeenCalled());
   expect(services.callServerTool).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull());
+  expect(screen.queryByText("Change applied")).toBeNull();
   const remove = screen.getByRole("button", { name: "Delete notification" });
   await waitFor(() => expect(remove).toBeEnabled());
   fireEvent.click(remove);
@@ -671,13 +688,89 @@ it("leaves a follower notice unread on open and requires explicit read and delet
   expect(services.callServerTool).toHaveBeenCalledTimes(2);
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete notification" }));
   expect(await screen.findByText("No notifications yet")).toBeVisible();
+  expect(await screen.findAllByText("Change applied")).toHaveLength(1);
+  expect(services.callServerTool).toHaveBeenCalledTimes(3);
+  deletion.resolve(result("delete_notification", { success: true }));
   await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(4));
+  expect(screen.getAllByText("Change applied")).toHaveLength(1);
   expect(services.callServerTool).toHaveBeenNthCalledWith(
     3,
     { name: "delete_notification", arguments: { params: { notificationId: first } } },
     { signal: expect.any(AbortSignal) },
   );
 });
+
+it.each([
+  { action: "Delete notification", failure: "Could not delete notification" },
+  { action: "Delete all notifications", failure: "Could not delete all notifications" },
+])("restores the inbox and explains a rejected $action", async ({ action, failure }) => {
+  const deletion = Promise.withResolvers<unknown>();
+  services.callServerTool.mockReturnValueOnce(deletion.promise);
+  open(
+    "list_notifications",
+    { notifications: [notification], unreadCount: 1, nextCursor: null },
+    undefined,
+    false,
+    true,
+  );
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  const dialog = await screen.findByRole("dialog", { name: `${action}?` });
+  fireEvent.click(within(dialog).getByRole("button", { name: action }));
+  expect(await screen.findByText("Change applied")).toBeVisible();
+  expect(screen.queryByText(notification.description)).toBeNull();
+  deletion.resolve({ isError: true, structuredContent: { status: 400 } });
+  expect(await screen.findByText("Previous state restored.")).toBeVisible();
+  expect(screen.getByText(failure)).toBeVisible();
+  expect(await screen.findByText(notification.description)).toBeVisible();
+});
+
+it.each(["contact", "notice"] as const)(
+  "waits for the server when a concurrent refresh already removed the edited %s",
+  async (kind) => {
+    const write = Promise.withResolvers<unknown>();
+    const contact = kind === "contact";
+    const operation = contact ? "list_relationships" : "list_notifications";
+    const empty = contact
+      ? { rows: [], nextCursor: null }
+      : { notifications: [], unreadCount: 0, nextCursor: null };
+    services.callServerTool
+      .mockReturnValueOnce(write.promise)
+      .mockResolvedValueOnce(result(operation, empty));
+    const { client } = open(
+      operation,
+      contact
+        ? { rows: [{ profile: one }], nextCursor: null }
+        : { notifications: [notification], unreadCount: 1, nextCursor: null },
+      undefined,
+      false,
+      true,
+    );
+    const query = client.getQueryCache().getAll().at(0);
+    if (!query) throw new Error("Missing cached list");
+    if (contact) {
+      fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+      const follow = await screen.findByRole("menuitem", { name: "Follow" });
+      act(() => {
+        fireEvent.click(follow);
+        client.setQueryData(query.queryKey, { pages: [empty], pageParams: [undefined] });
+      });
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "Delete notification" }));
+      const dialog = await screen.findByRole("dialog", { name: "Delete notification?" });
+      act(() => {
+        fireEvent.click(within(dialog).getByRole("button", { name: "Delete notification" }));
+        client.setQueryData(query.queryKey, { pages: [empty], pageParams: [undefined] });
+      });
+    }
+    await waitFor(() => expect(services.callServerTool).toHaveBeenCalledOnce());
+    expect(screen.queryByText("Change applied")).toBeNull();
+    expect(screen.queryByText("Notification deleted")).toBeNull();
+    write.resolve(result(contact ? "follow_user" : "delete_notification", { success: true }));
+    expect(
+      await screen.findByText(contact ? "Change applied" : "Notification deleted"),
+    ).toBeVisible();
+  },
+);
 
 it("dims and locks loaded notifications during a bulk read and restores them on rejection", async () => {
   const write = Promise.withResolvers<unknown>();

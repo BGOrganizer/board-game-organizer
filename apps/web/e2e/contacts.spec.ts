@@ -70,7 +70,9 @@ async function sendFriendRequest(page: import("@playwright/test").Page) {
   );
   const response = waitForRelationshipResponse(page, "POST", "friend_request");
   await dialog.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByText("Change applied", { exact: true })).toBeVisible();
   expect((await response).ok()).toBe(true);
+  await expect(page.getByText("Friend request sent", { exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 

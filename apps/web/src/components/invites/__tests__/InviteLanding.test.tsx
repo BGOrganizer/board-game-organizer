@@ -40,7 +40,9 @@ const state = vi.hoisted(() => ({
       | undefined,
   },
   hook: vi.fn(),
+  toast: Object.assign(vi.fn(), { danger: vi.fn() }),
 }));
+vi.mock("@heroui/react/toast", () => ({ toast: state.toast }));
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => state.auth,
   SignInButton: ({ children }: { children: ReactNode }) => children,
@@ -302,6 +304,18 @@ it("lets an unsuccessful final acceptance refresh the authoritative table review
   expect(screen.getByRole("alert").textContent).toContain("Could not accept this invitation");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(state.review.refetch).toHaveBeenCalledOnce();
+});
+it("uses neutral submission feedback and reports invite claim failures", () => {
+  state.review.data = tableReview();
+  renderWithI18n(<InviteLanding token={token} />);
+  const feedback = state.hook.mock.lastCall?.[0]?.feedback;
+  expect(feedback).toBeDefined();
+  feedback.onOptimisticUpdate("claim_invite");
+  feedback.onError(new Error("INVITE_EXPIRED"), "claim_invite");
+  expect(state.toast).toHaveBeenCalledExactlyOnceWith("Invitation response submitted");
+  expect(state.toast.danger).toHaveBeenCalledExactlyOnceWith(
+    "Could not claim this invite. Try again.",
+  );
 });
 it("reviews an existing registration without losing its version or requiring replacement choices", () => {
   const review = tableReview();

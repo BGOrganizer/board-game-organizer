@@ -92,8 +92,10 @@ it("reconciles an acknowledged empty snapshot even when background suggestions c
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Sync" }));
-  await waitFor(() => expect(feedback.onSuccess).toHaveBeenCalledWith("sync_contacts"));
+  await waitFor(() => expect(feedback.onOptimisticUpdate).toHaveBeenCalledWith("sync_contacts"));
   await waitFor(() => expect(client.getQueryState(key)?.status).toBe("error"));
+  expect(feedback.onOptimisticUpdate).toHaveBeenCalledOnce();
+  expect(feedback.onSuccess).not.toHaveBeenCalled();
   expect(screen.getByTestId("has-contacts").textContent).toBe("false");
   expect(screen.queryByRole("alert")).toBeNull();
 });
@@ -127,7 +129,8 @@ it("optimistically marks contact sync and rolls it back on failure", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Sync" }));
 
   await waitFor(() => expect(screen.getByTestId("has-contacts").textContent).toBe("true"));
-  expect(feedback.onOptimisticUpdate).not.toHaveBeenCalledWith("sync_contacts");
+  expect(feedback.onOptimisticUpdate).toHaveBeenCalledWith("sync_contacts");
+  expect(feedback.onOptimisticUpdate).toHaveBeenCalledOnce();
   expect(feedback.onSuccess).not.toHaveBeenCalled();
   failRequest();
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Sync failed"));

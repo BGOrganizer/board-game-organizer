@@ -11,7 +11,10 @@ it("dismisses localized toast with its close button", async () => {
       <button type="button" onClick={() => toast("Saved")}>
         Show toast
       </button>
-      <button type="button" onClick={() => toast.danger("Failed")}>
+      <button
+        type="button"
+        onClick={() => toast.danger("Failed", { description: "Previous state restored." })}
+      >
         Show error
       </button>
     </LinguiClientProvider>,
@@ -26,6 +29,7 @@ it("dismisses localized toast with its close button", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Show error" }));
   expect(await screen.findByText("Failed")).toBeTruthy();
+  expect(screen.getByText("Previous state restored.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
   await waitFor(() => expect(screen.queryByText("Failed")).toBeNull());
 });

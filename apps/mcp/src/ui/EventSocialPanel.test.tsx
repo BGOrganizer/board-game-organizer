@@ -6,10 +6,12 @@ import { I18nProvider } from "@lingui/react";
 import type { App } from "@modelcontextprotocol/ext-apps";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { stubWidgetToastBrowser } from "./__tests__/widgetToastBrowser";
 import { McpEventChat } from "./McpEventChat";
 import { McpEventWall } from "./McpEventWall";
 import { applySocialReceipt, eventSocialKey } from "./useMcpEventSocial";
+import { WidgetToastProvider } from "./WidgetToasts";
 
 const i18n = setupI18n({ locale: "en", messages: { en: {} } });
 const eventId = "event";
@@ -34,6 +36,7 @@ const post = {
 };
 const comment = { id: "comment", author: user, text: "Nice", createdAt: post.createdAt };
 const clients: QueryClient[] = [];
+beforeEach(stubWidgetToastBrowser);
 afterEach(() => {
   cleanup();
   for (const client of clients.splice(0)) client.clear();
@@ -69,7 +72,9 @@ function fixture(
   const view = render(
     <I18nProvider i18n={i18n}>
       <QueryClientProvider client={client}>
-        {kind === "chat" ? <McpEventChat {...props} /> : <McpEventWall {...props} />}
+        <WidgetToastProvider>
+          {kind === "chat" ? <McpEventChat {...props} /> : <McpEventWall {...props} />}
+        </WidgetToastProvider>
       </QueryClientProvider>
     </I18nProvider>,
   );
@@ -109,6 +114,7 @@ it("projects an attenuated chat message until its authorized receipt is cached",
     "opacity-55",
   );
   expect(button).toBeDisabled();
+  expect(await screen.findAllByText("Change applied")).toHaveLength(1);
   expect(mock.mock.calls.filter(([call]) => call.name === "send_event_chat_message")).toHaveLength(
     1,
   );
@@ -126,6 +132,7 @@ it("projects an attenuated chat message until its authorized receipt is cached",
     ),
   );
   expect(input).toHaveValue("");
+  expect(screen.getAllByText("Change applied")).toHaveLength(1);
   expect(mock.mock.calls.filter(([call]) => call.name === "list_event_chat_messages")).toHaveLength(
     1,
   );
@@ -152,6 +159,8 @@ it("reuses the chat request ID after a lost response and keeps the failed draft"
   fireEvent.change(input, { target: { value: "Hello" } });
   fireEvent.submit(form);
   expect(await screen.findByText("Could not send. Try again.")).toBeVisible();
+  expect(await screen.findByText(/Could not verify whether this action was saved/)).toBeVisible();
+  expect(screen.queryByText("Previous state restored.")).toBeNull();
   expect(input).toHaveValue("Hello");
   expect(screen.queryByText("Hello", { selector: "li p" })).toBeNull();
 
@@ -838,6 +847,8 @@ it("loads older chat by cursor, refreshes the conversation and keeps a failed dr
   fireEvent.change(input, { target: { value: "Keep this draft" } });
   fireEvent.submit(form);
   expect(await screen.findByText("Could not send. Try again.")).toBeVisible();
+  expect(screen.getByText("Could not send message")).toBeVisible();
+  expect(screen.getByText("Previous state restored.")).toBeVisible();
   expect(input).toHaveValue("Keep this draft");
 });
 

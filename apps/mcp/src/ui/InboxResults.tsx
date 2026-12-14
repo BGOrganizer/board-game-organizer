@@ -30,6 +30,7 @@ import { PeopleMoreButton } from "./PeopleMoreButton";
 import { callTool } from "./protocol";
 import { internalBgoPath, type PeopleResultProps, usePeoplePages } from "./usePeoplePages";
 import { useWidgetNavigation } from "./WidgetNavigation";
+import { useWidgetToast } from "./WidgetToasts";
 
 const date = z.iso.datetime({ offset: true });
 const notificationSchema = z.object({
@@ -55,6 +56,7 @@ const notificationPage = z.object({
 type Write = { kind: "read" | "delete"; id?: string };
 export function InboxResults(props: PeopleResultProps) {
   const { t } = useLingui();
+  const toast = useWidgetToast();
   const { canOpenPath, openPath, openTool } = useWidgetNavigation(props.app);
   const client = useQueryClient();
   const { pages, queryKey, invalid } = usePeoplePages(props, notificationPage);
@@ -63,9 +65,9 @@ export function InboxResults(props: PeopleResultProps) {
   const [deleting, setDeleting] = useState<Write | null>(null);
   const [openError, setOpenError] = useState(false);
   const mutation = useMutation({
-    onMutate: ({ kind, id }: Write) => {
+    onMutate: async ({ kind, id }: Write) => {
       const now = new Date().toISOString();
-      return beginOptimisticOperation(
+      const operation = await beginOptimisticOperation(
         client,
         id ? [...writeKey, id] : writeKey,
         { queryKey, exact: true },
@@ -91,6 +93,8 @@ export function InboxResults(props: PeopleResultProps) {
           };
         },
       );
+      if (kind === "delete" && operation.active && operation.modified) toast.optimistic();
+      return operation;
     },
     mutationFn: async ({ kind, id }: Write) => {
       const name =
@@ -111,12 +115,24 @@ export function InboxResults(props: PeopleResultProps) {
         props.viewerUserId,
       );
     },
-    onSuccess: (_receipt, _write, operation) => {
+    onSuccess: (_receipt, { kind, id }, operation) => {
       if (!operation.active) return;
       operation.commit();
+      if (kind === "delete" && !operation.modified)
+        toast.success(id ? t`Notification deleted` : t`All notifications deleted`);
       void pages.refetch({ cancelRefetch: false });
     },
-    onError: (error, _write, operation) => operation?.reject(error),
+    onError: async (error, { kind, id }, operation) => {
+      if (!operation?.active) return;
+      await operation.reject(error);
+      if (kind === "delete") {
+        toast.failedWrite(
+          error,
+          id ? t`Could not delete notification` : t`Could not delete all notifications`,
+          operation.modified && !operation.active,
+        );
+      }
+    },
     retry: false,
   });
   const data = pages.data?.pages ?? [];

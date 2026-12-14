@@ -206,7 +206,8 @@ Read [AGENTS.md](AGENTS.md) before changing code.
 ## Client responsiveness defaults
 
 Clients retain cached data while refreshing and use bounded lists. An item being saved appears
-dimmed with its actions disabled. Deletions update the list immediately and roll back on rejection.
+dimmed with its actions disabled. User actions show a toast when applied locally and an error
+if the server rejects them. Deletions update the list immediately and roll back on rejection.
 Server receipts update cached results so they are available when reopening a supported view.
 BGG sync keeps the last published collection available until the next complete snapshot is ready.
 Web pages scroll as documents beneath the persistent main navigation. Secondary-page Back controls

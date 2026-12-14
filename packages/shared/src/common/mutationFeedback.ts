@@ -17,6 +17,12 @@ export type MutationFeedbackAction =
   | "sync_bgg"
   | "refresh_saved_changes"
   | "verify_saved_changes"
+  | "send_event_chat_message"
+  | "publish_event_wall_post"
+  | "react_to_event_wall_post"
+  | "delete_event_wall_post"
+  | "add_event_wall_comment"
+  | "claim_invite"
   | "create_invite"
   | "add_favorite_location"
   | "remove_favorite_location"
@@ -48,5 +54,9 @@ export type MutationFeedbackAction =
 export interface MutationFeedback {
   onOptimisticUpdate?: (action: MutationFeedbackAction) => void;
   onSuccess?: (action: MutationFeedbackAction) => void;
-  onError?: (error: Error, action: MutationFeedbackAction) => void;
+  onError?: (
+    error: Error,
+    action: MutationFeedbackAction,
+    options?: { rolledBack?: boolean },
+  ) => void;
 }

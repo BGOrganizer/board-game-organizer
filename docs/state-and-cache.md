@@ -112,6 +112,12 @@ available to the user. For an ambiguous response verify with an authorized read 
 and reuse the operation's stable request identity for supported retries. Transient errors, request
 payloads and pending projections stay out of the persistent cache.
 
+User-initiated writes show one toast at optimistic application. Acknowledging the same write
+adds no toast. Rejection shows actionable error feedback, and an ambiguous response explains that
+the outcome needs verification. Show receipt-only success when the action depends on a
+server-generated value. A user-initiated BoardGameGeek synchronization announces its start and
+keeps the existing published collection available until the new snapshot arrives.
+
 Do not invent server-authoritative results or bypass validation. Notification reads,
 push-subscription synchronization, logout, profile completion, and background synchronization do not
 show user-action toasts.

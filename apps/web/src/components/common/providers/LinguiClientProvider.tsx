@@ -39,6 +39,9 @@ function LocalizedToastProvider() {
           </Toast.Indicator>
           <Toast.Content>
             <Toast.Title>{item.content?.title}</Toast.Title>
+            {item.content?.description && (
+              <Toast.Description>{item.content.description}</Toast.Description>
+            )}
           </Toast.Content>
           <Toast.CloseButton aria-label={t`Dismiss notification`} />
         </Toast>

@@ -45,3 +45,24 @@ it.each([
       ).toHaveLength(0);
   },
 );
+
+it.each([
+  ["follow", "Change applied"],
+  ["sync_bgg", "Synchronization started"],
+  ["sync_contacts", "Synchronization started"],
+  ["claim_invite", "Invitation response submitted"],
+] as const)("shows optimistic feedback for %s before confirmation", async (action, message) => {
+  const { result } = await renderHook(useMutationFeedback, { wrapper: NativeTestProviders });
+  await act(() => result.current.onOptimisticUpdate?.(action));
+  expect(await screen.findAllByText(message, { includeHiddenElements: true })).not.toHaveLength(0);
+});
+
+it("shows a rollback description when the prior data has been restored", async () => {
+  const { result } = await renderHook(useMutationFeedback, { wrapper: NativeTestProviders });
+  await act(() =>
+    result.current.onError?.(new Error("Could not follow user"), "follow", { rolledBack: true }),
+  );
+  expect(
+    await screen.findAllByText("Previous state restored.", { includeHiddenElements: true }),
+  ).not.toHaveLength(0);
+});

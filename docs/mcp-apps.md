@@ -31,8 +31,10 @@ text without uploading a photo. The widget shows pending messages, posts, photo 
 and reactions immediately. Pending items are dimmed and their actions are disabled. Deletions
 remove the item immediately and restore it on rejection. Chat and wall receipts update the
 widget's Query cache. Contact and inbox writes project known relationship and notification changes
-before the tool responds. Direct tool calls return the authorized server result.
-Failed posts and comments keep their drafts for retry. Photo uploads and reads use
+before the tool responds. Interactive writes show one confirmation when the widget projects the
+change, or when the tool confirms a write that needed a server result first. A rejection provides
+error feedback and explains when the previous view was restored. Reading notifications stays silent.
+Direct tool calls return the authorized server result. Failed posts and comments keep their drafts for retry. Photo uploads and reads use
 app-only tools, and private image bytes are delivered to the widget without embedding them in the
 model-facing response.
 

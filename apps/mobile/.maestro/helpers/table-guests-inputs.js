@@ -21,6 +21,7 @@ function literal(value) {
 var italian = locale === "it";
 var edit = italian ? "Modifica voti dell’ospite" : "Edit guest votes";
 output.tableGuest = {
+  changeApplied: literal(italian ? "Modifica applicata" : "Change applied"),
   name: input.name,
   rosterName: literal(`@${input.name.trim().replace(/^@+/, "")}`),
   help: literal(italian ? "Come funzionano gli ospiti" : "About guests"),

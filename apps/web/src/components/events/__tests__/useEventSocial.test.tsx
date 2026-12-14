@@ -54,6 +54,7 @@ afterEach(() => {
 });
 
 it("loads older chat pages, sends without jumping the poll cursor, and preserves earlier messages", async () => {
+  const feedback = { onOptimisticUpdate: vi.fn(), onSuccess: vi.fn(), onError: vi.fn() };
   const read = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input);
     if (init?.method === "POST") {
@@ -71,7 +72,9 @@ it("loads older chat pages, sends without jumping the poll cursor, and preserves
     return Response.json({ items: [message(1, "Latest")], nextCursor: ids[1] });
   });
   vi.stubGlobal("fetch", read);
-  const model = renderHook(() => useEventChat(options, eventId, true), { wrapper: wrapper() });
+  const model = renderHook(() => useEventChat({ ...options, feedback }, eventId, true), {
+    wrapper: wrapper(),
+  });
   await waitFor(() =>
     expect(model.result.current.messages.map(({ text }) => text)).toEqual(["Latest"]),
   );
@@ -104,6 +107,9 @@ it("loads older chat pages, sends without jumping the poll cursor, and preserves
     `https://api.test/api/events/${eventId}/social/chat/read`,
     expect.objectContaining({ method: "PATCH", body: JSON.stringify({ throughId: ids[3] }) }),
   );
+  expect(feedback.onOptimisticUpdate.mock.calls).toEqual([["send_event_chat_message"]]);
+  expect(feedback.onSuccess).not.toHaveBeenCalled();
+  expect(feedback.onError).not.toHaveBeenCalled();
 });
 
 it("keeps independent chat drafts visible and deduplicates a polled receipt ahead of the send response", async () => {
@@ -170,6 +176,7 @@ it("keeps independent chat drafts visible and deduplicates a polled receipt ahea
 
 it("reuses the chat request identity on an explicit retry after a lost response", async () => {
   const submitted: string[] = [];
+  const feedback = { onError: vi.fn() };
   vi.stubGlobal("fetch", async (_input: string, init?: RequestInit) => {
     if (init?.method !== "POST")
       return Response.json({ items: [message(0, "Previous")], nextCursor: null });
@@ -178,7 +185,9 @@ it("reuses the chat request identity on an explicit retry after a lost response"
     if (submitted.length === 1) throw new TypeError("Connection lost");
     return Response.json({ ...message(1, text), clientId });
   });
-  const model = renderHook(() => useEventChat(options, eventId, true), { wrapper: wrapper() });
+  const model = renderHook(() => useEventChat({ ...options, feedback }, eventId, true), {
+    wrapper: wrapper(),
+  });
   await waitFor(() => expect(model.result.current.lastConfirmedMessageId).toBe(ids[0]));
   await act(async () => {
     await expect(model.result.current.send.mutateAsync("See you")).rejects.toThrow(
@@ -186,6 +195,11 @@ it("reuses the chat request identity on an explicit retry after a lost response"
     );
   });
   expect(model.result.current.messages).toEqual([message(0, "Previous")]);
+  expect(feedback.onError).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ message: "Connection lost" }),
+    "verify_saved_changes",
+    { rolledBack: false },
+  );
   await act(async () => {
     await model.result.current.send.mutateAsync("See you");
   });
@@ -328,6 +342,7 @@ it("abandons a failed chat write if the viewer signs out before its response", a
 });
 
 it("does not dispatch a queued message if the mounted chat changes event before sending", async () => {
+  const feedback = { onOptimisticUpdate: vi.fn(), onError: vi.fn() };
   const preparation = deferred<void>();
   const fetcher = vi.fn(async (_input: string, _init?: RequestInit) =>
     Response.json({ items: [message(0, "Previous")], nextCursor: null }),
@@ -339,7 +354,7 @@ it("does not dispatch a queued message if the mounted chat changes event before 
   const cancelReads = vi
     .spyOn(client, "cancelQueries")
     .mockImplementationOnce(() => preparation.promise);
-  const model = renderHook(({ event }) => useEventChat(options, event, true), {
+  const model = renderHook(({ event }) => useEventChat({ ...options, feedback }, event, true), {
     wrapper: hookWrapper,
     initialProps: { event: eventId },
   });
@@ -355,9 +370,13 @@ it("does not dispatch a queued message if the mounted chat changes event before 
     expect(await failure.promise).toMatchObject({ message: "MUTATION_OWNER_CHANGED" });
   });
   expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+  expect(feedback.onOptimisticUpdate).not.toHaveBeenCalled();
+  expect(feedback.onError).not.toHaveBeenCalled();
 });
 
 it("shows pending wall posts and comments and rolls back only the rejected reaction", async () => {
+  const feedback = { onOptimisticUpdate: vi.fn(), onSuccess: vi.fn(), onError: vi.fn() };
+  const withFeedback = { ...options, feedback };
   const publishing = deferred<Response>();
   const commenting = deferred<Response>();
   const reacting = deferred<Response>();
@@ -397,8 +416,8 @@ it("shows pending wall posts and comments and rolls back only the rejected react
   vi.stubGlobal("fetch", fetcher);
   const model = renderHook(
     () => ({
-      wall: useEventWall(options, eventId, true, author),
-      comments: useEventWallComments(options, eventId, initial.id, true),
+      wall: useEventWall(withFeedback, eventId, true, author),
+      comments: useEventWallComments(withFeedback, eventId, initial.id, true),
     }),
     { wrapper: wrapper() },
   );
@@ -433,6 +452,12 @@ it("shows pending wall posts and comments and rolls back only the rejected react
       text: comment.text,
     });
   });
+  expect(feedback.onOptimisticUpdate.mock.calls.flat().sort()).toEqual([
+    "add_event_wall_comment",
+    "publish_event_wall_post",
+    "react_to_event_wall_post",
+  ]);
+  expect(feedback.onSuccess).not.toHaveBeenCalled();
 
   await act(async () => {
     reacting.resolve(Response.json({ error: "FAILED" }, { status: 409 }));
@@ -453,6 +478,11 @@ it("shows pending wall posts and comments and rolls back only the rejected react
     expect(model.result.current.wall.posts).toEqual(posts);
     expect(model.result.current.comments.comments).toEqual(comments);
   });
+  expect(feedback.onOptimisticUpdate).toHaveBeenCalledTimes(3);
+  expect(feedback.onSuccess).not.toHaveBeenCalled();
+  expect(feedback.onError.mock.calls).toEqual([
+    [expect.objectContaining({ status: 409 }), "react_to_event_wall_post", { rolledBack: true }],
+  ]);
 });
 
 it("uses the authoritative reaction receipt and unlocks the post while the refresh is pending", async () => {
@@ -561,13 +591,16 @@ it("keeps upload and deletion optimistic from dispatch and rolls back only the f
 });
 
 it("withdraws the optimistic post without sending photo bytes after access changes during preparation", async () => {
+  const feedback = { onOptimisticUpdate: vi.fn(), onError: vi.fn() };
   const preparation = deferred<void>();
   const started = vi.fn();
   const fetcher = vi.fn(async (_url: string, _init?: RequestInit) =>
     Response.json({ items: [], nextCursor: null }),
   );
   vi.stubGlobal("fetch", fetcher);
-  const model = renderHook(() => useEventWall(options, eventId, true), { wrapper: wrapper() });
+  const model = renderHook(() => useEventWall({ ...options, feedback }, eventId, true), {
+    wrapper: wrapper(),
+  });
   await waitFor(() => expect(model.result.current.list.isSuccess).toBe(true));
 
   let active = true;
@@ -602,6 +635,8 @@ it("withdraws the optimistic post without sending photo bytes after access chang
   });
   await waitFor(() => expect(model.result.current.posts).toEqual([]));
   expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+  expect(feedback.onOptimisticUpdate.mock.calls).toEqual([["publish_event_wall_post"]]);
+  expect(feedback.onError).not.toHaveBeenCalled();
 });
 
 it("replaces a pending wall row with its receipt before the refreshed wall list returns", async () => {

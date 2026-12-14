@@ -20,6 +20,7 @@ import { GroupLogoField } from "./GroupLogoField";
 import { GroupVenuePicker } from "./GroupVenuePicker";
 import { callTool, RejectedToolCall, record } from "./protocol";
 import { WidgetLink } from "./WidgetLink";
+import { useWidgetToast } from "./WidgetToasts";
 
 export function GroupCreation({
   app,
@@ -31,6 +32,7 @@ export function GroupCreation({
   viewerUserId?: string;
 }) {
   const { t } = useLingui();
+  const toast = useWidgetToast();
   const draft = record(data);
   const [name, setName] = useState(typeof draft?.name === "string" ? draft.name : "");
   const [type, setType] = useState<"PRIVATE" | "PUBLIC">(
@@ -43,6 +45,8 @@ export function GroupCreation({
     mutationKey: ["mcp-group-create", viewerUserId],
     mutationFn: async (body: CreateGroupRecordInput) =>
       groupResult.parse(await callTool(app, "create_group", { body }, undefined, viewerUserId)),
+    onSuccess: () => toast.success(t`Group created`),
+    onError: (error) => toast.failedWrite(error, t`Could not create group`),
     retry: false,
   });
   const pending = create.isPending;

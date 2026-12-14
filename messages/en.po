@@ -8183,3 +8183,58 @@ msgstr "Delete"
 
 msgid "Refresh"
 msgstr "Refresh"
+
+msgid "Change applied"
+msgstr "Change applied"
+
+msgid "Synchronization started"
+msgstr "Synchronization started"
+
+msgid "Previous state restored."
+msgstr "Previous state restored."
+
+msgid "Invitation response submitted"
+msgstr "Invitation response submitted"
+
+msgid "Invite accepted"
+msgstr "Invite accepted"
+
+msgid "Could not claim this invite. Try again."
+msgstr "Could not claim this invite. Try again."
+
+msgid "Message added"
+msgstr "Message added"
+
+msgid "Post added"
+msgstr "Post added"
+
+msgid "Reaction updated"
+msgstr "Reaction updated"
+
+msgid "Post removed"
+msgstr "Post removed"
+
+msgid "Comment added"
+msgstr "Comment added"
+
+msgid "Could not publish post"
+msgstr "Could not publish post"
+
+msgid "Group logo uploaded"
+msgstr "Group logo uploaded"
+
+#. js-lingui-explicit-id
+msgid "invite.responseSubmitted"
+msgstr "Invitation response submitted"
+
+#. js-lingui-explicit-id
+msgid "invite.dismissNotification"
+msgstr "Dismiss notification"
+
+#. js-lingui-explicit-id
+msgid "organization.feedback.add_table_guest.success"
+msgstr "Guest added"
+
+#. js-lingui-explicit-id
+msgid "organization.feedback.add_table_guest.error"
+msgstr "Could not add guest. Try again."
