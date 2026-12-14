@@ -172,7 +172,7 @@ export function useMutationFeedback(): MutationFeedback {
               description && createElement(Toast.Description, null, description),
             ),
             createElement(Toast.Close, {
-              accessibilityLabel: t("Dismiss notification"),
+              "aria-label": t("Dismiss notification"),
               testID: "dismiss-notification",
             }),
           ),
