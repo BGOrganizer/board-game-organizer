@@ -260,10 +260,22 @@ it("limits wall publishing to managers and lets participants open photographs, r
   fireEvent.click(within(viewer).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Like" }));
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Like" })).toHaveAttribute("aria-pressed", "true"),
-  );
+  const like = screen.getByRole("button", { name: "Like" });
+  await waitFor(() => {
+    expect(like).toHaveAttribute("aria-pressed", "true");
+    expect(like).toBeEnabled();
+  });
+  fireEvent.click(like);
+  await waitFor(() => {
+    expect(like).toHaveAttribute("aria-pressed", "false");
+    expect(like).toBeEnabled();
+  });
+  const reactions = fetcher.mock.calls
+    .filter(([url]) => url.endsWith(`/posts/${postId}/reaction`))
+    .map(([, init]) => JSON.parse(String(init?.body)));
+  expect(reactions).toEqual([{ emoji: "like" }, { emoji: null }]);
   fireEvent.click(screen.getByRole("button", { name: "Comments (0)" }));
+  expect(await screen.findByText("No comments yet")).toBeVisible();
   fireEvent.change(screen.getByRole("textbox", { name: "Write a comment" }), {
     target: { value: "Thanks!" },
   });
@@ -337,6 +349,16 @@ it("lets a manager recover failed publication and deletion without duplicating p
   expect(await screen.findByText("Could not publish the post. Try again.")).toBeVisible();
   expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   readerResult.mockRestore();
+  const unreadableFile = vi
+    .spyOn(FileReader.prototype, "readAsDataURL")
+    .mockImplementationOnce(function (this: FileReader) {
+      this.dispatchEvent(new ProgressEvent("error"));
+    });
+  fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+  expect(await screen.findByText("Could not publish the post. Try again.")).toBeVisible();
+  expect(screen.getByLabelText("Caption")).toHaveValue("Friday photo");
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  unreadableFile.mockRestore();
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   expect(await screen.findByText("Could not publish the post. Try again.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));

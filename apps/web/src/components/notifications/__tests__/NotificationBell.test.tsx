@@ -104,6 +104,18 @@ describe("NotificationBell", () => {
     expect(mocks.routerPush).toHaveBeenCalledWith("/contacts?tab=requests");
   });
 
+  it("blocks an open menu item if the same notification starts saving before the tap", async () => {
+    let busy = false;
+    setState({ isBusy: () => busy });
+    renderWithI18n(<NotificationBell />);
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    const notice = await screen.findByText(notification.title);
+    busy = true;
+    fireEvent.click(notice);
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    expect(mocks.markRead).not.toHaveBeenCalled();
+  });
+
   it("shows a single cover beside the game notice and opens its Table Details", async () => {
     const url = "https://example.test/cover.png";
     const href =

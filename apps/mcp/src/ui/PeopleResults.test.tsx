@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { clearSessionQueryCache } from "@board-game-organizer/shared";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import type { App } from "@modelcontextprotocol/ext-apps";
@@ -86,7 +87,7 @@ function open(operation: string, data: unknown, input?: unknown, navigation = fa
   const renderPeople = (destination: ToolOutput, destinationInput: unknown) => (
     <PeopleResults app={app} {...destination} input={destinationInput} />
   );
-  return render(
+  const view = render(
     <QueryClientProvider client={query}>
       <I18nProvider i18n={i18n}>
         {navigation ? (
@@ -97,6 +98,7 @@ function open(operation: string, data: unknown, input?: unknown, navigation = fa
       </I18nProvider>
     </QueryClientProvider>,
   );
+  return { ...view, client: query };
 }
 
 it("opens a contact in the widget and can return before changing to another contact list", async () => {
@@ -447,6 +449,62 @@ it("hides a contact immediately when blocking from the following list", async ()
   await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(2));
   expect(screen.queryByText("Avery")).toBeNull();
 });
+
+it("clears a canceled request on a search result while retaining the person's identity", async () => {
+  const write = Promise.withResolvers<unknown>();
+  services.callServerTool
+    .mockReturnValueOnce(write.promise)
+    .mockResolvedValueOnce(result("search_users", { users: [one], nextCursor: null }));
+  open(
+    "search_users",
+    { users: [{ ...one, friendRequest: "outgoing" }], nextCursor: null },
+    { query: { query: "avery" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Cancel friend request" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel request" }));
+  await waitFor(() =>
+    expect(screen.getByText("Avery").closest('[aria-disabled="true"]')).toHaveClass("opacity-55"),
+  );
+  write.resolve(result("cancel_friend_request", { success: true }));
+  await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+  expect(await screen.findByRole("menuitem", { name: "Follow" })).toBeVisible();
+  expect(screen.queryByRole("menuitem", { name: "Cancel friend request" })).toBeNull();
+});
+
+it.each(["contact", "notices"] as const)(
+  "ignores a successful %s receipt after the widget owner's data is purged",
+  async (kind) => {
+    const write = Promise.withResolvers<unknown>();
+    services.callServerTool.mockReturnValueOnce(write.promise);
+    const contact = kind === "contact";
+    const tool = contact ? "follow_user" : "mark_notification_read";
+    const { client, unmount } = contact
+      ? open("list_relationships", { rows: [{ profile: one }], nextCursor: null })
+      : open("list_notifications", {
+          notifications: [notification],
+          unreadCount: 1,
+          nextCursor: null,
+        });
+    if (contact) {
+      fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Follow" }));
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    }
+    await waitFor(() => expect(services.callServerTool).toHaveBeenCalledOnce());
+    const mutation = client.getMutationCache().getAll().at(-1);
+    expect(mutation?.state.status).toBe("pending");
+    unmount();
+    clearSessionQueryCache(client);
+    write.resolve(result(tool, { success: true }));
+    await waitFor(() => expect(mutation?.state.status).toBe("success"));
+    expect(client.getQueryCache().getAll()).toHaveLength(0);
+    expect(services.callServerTool).toHaveBeenCalledOnce();
+  },
+);
 
 it("displays the profile identity and stats, including an unknown win percentage", () => {
   open("get_my_profile", {

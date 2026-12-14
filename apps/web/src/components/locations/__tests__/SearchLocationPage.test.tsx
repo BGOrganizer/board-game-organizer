@@ -249,6 +249,29 @@ it("preserves edited slot ID, puts map before fields and reuses a favorite", asy
   expect(onSelect).toHaveBeenCalledWith({ ...location, id: edited.id });
 });
 
+it("keeps the existing choice if a favorite starts saving while its menu is open", async () => {
+  const onSelect = vi.fn();
+  const initial = { ...location, name: "Existing choice" };
+  let busy = false;
+  renderWithI18n(
+    <SearchLocationPage
+      apiUrl="https://api.example.com"
+      getToken={async () => "fresh"}
+      initial={initial}
+      favorites={{ ...favorites([location]), isBusy: () => busy }}
+      onSelect={onSelect}
+      onClose={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Favorite locations/ }));
+  const option = await screen.findByRole("option", { name: /Game cafe/ });
+  busy = true;
+  fireEvent.click(option);
+  expect(screen.getByRole("textbox", { name: "Location name" })).toHaveValue(initial.name);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm Location" }));
+  expect(onSelect).toHaveBeenCalledWith(initial);
+});
+
 it("shows empty, loading and failed favorites without hiding search", () => {
   const state = favorites([], true);
   const { unmount } = renderWithI18n(

@@ -8,6 +8,7 @@ import {
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -16,6 +17,34 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("never includes a cached private invite receipt in server-rendered HTML", async () => {
+  const client = new QueryClient();
+  const apiUrl = "https://api.example.com";
+  const userId = "owner";
+  const link = `${apiUrl}/invite/owner-only`;
+  const receipt = { token: "owner-only", link, email: null, expiresAt: "2030-01-01" };
+  await client
+    .getMutationCache()
+    .build(client, {
+      mutationKey: ["invites", apiUrl, userId, "create", undefined],
+      mutationFn: async () => receipt,
+    })
+    .execute(undefined);
+
+  function InviteStatus() {
+    const invitation = useInvites({ apiUrl, userId, token: null });
+    return <span>{invitation.data?.link ?? "No invite in HTML"}</span>;
+  }
+  const markup = renderToString(
+    <QueryClientProvider client={client}>
+      <InviteStatus />
+    </QueryClientProvider>,
+  );
+  expect(markup).toContain("No invite in HTML");
+  expect(markup).not.toContain(link);
+  clearSessionQueryCache(client);
+});
 
 describe("useInvites", () => {
   it("does not announce an uncreated link and reports a failed invite creation", async () => {

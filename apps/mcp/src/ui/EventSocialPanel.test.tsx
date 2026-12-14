@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { clearSessionQueryCache } from "@board-game-organizer/shared";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import type { App } from "@modelcontextprotocol/ext-apps";
@@ -8,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, expect, it, vi } from "vitest";
 import { McpEventChat } from "./McpEventChat";
 import { McpEventWall } from "./McpEventWall";
-import { applySocialReceipt } from "./useMcpEventSocial";
+import { applySocialReceipt, eventSocialKey } from "./useMcpEventSocial";
 
 const i18n = setupI18n({ locale: "en", messages: { en: {} } });
 const eventId = "event";
@@ -36,6 +37,7 @@ const clients: QueryClient[] = [];
 afterEach(() => {
   cleanup();
   for (const client of clients.splice(0)) client.clear();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -64,14 +66,14 @@ function fixture(
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(client);
   const props = { app, eventId, viewerUserId: "owner" };
-  render(
+  const view = render(
     <I18nProvider i18n={i18n}>
       <QueryClientProvider client={client}>
         {kind === "chat" ? <McpEventChat {...props} /> : <McpEventWall {...props} />}
       </QueryClientProvider>
     </I18nProvider>,
   );
-  return mock;
+  return Object.assign(mock, { app, client, unmount: view.unmount });
 }
 
 it("projects an attenuated chat message until its authorized receipt is cached", async () => {
@@ -98,11 +100,18 @@ it("projects an attenuated chat message until its authorized receipt is cached",
   const input = screen.getByRole("textbox", { name: "Write a message" });
   const button = screen.getByRole("button", { name: "Send" });
   fireEvent.change(input, { target: { value: "Hello" } });
-  fireEvent.submit(button.closest("form") as HTMLFormElement);
+  const form = button.closest("form") as HTMLFormElement;
+  act(() => {
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+  });
   expect((await screen.findByText("Hello", { selector: "li p" })).closest("li")).toHaveClass(
     "opacity-55",
   );
   expect(button).toBeDisabled();
+  expect(mock.mock.calls.filter(([call]) => call.name === "send_event_chat_message")).toHaveLength(
+    1,
+  );
   expect(mock).toHaveBeenCalledWith(
     {
       name: "send_event_chat_message",
@@ -393,6 +402,44 @@ it("shows a dimmed photo-only post until publishing returns the confirmed post",
   );
 });
 
+it.each([
+  { type: "image/webp", startsPreview: true },
+  { type: "application/octet-stream", startsPreview: false },
+])(
+  "only reads supported local photos and releases an unfinished preview on unmount: $type",
+  async ({ type, startsPreview }) => {
+    const upload = Promise.withResolvers<{ id: string; width: number; height: number }>();
+    const read = vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (
+      this: FileReader,
+    ) {
+      Object.defineProperty(this, "readyState", { value: FileReader.LOADING });
+    });
+    const abort = vi.spyOn(FileReader.prototype, "abort").mockImplementation(() => {});
+    const mock = fixture("wall", {
+      get_event_social_access: access,
+      list_event_wall_posts: { items: [], nextCursor: null },
+      upload_event_wall_photo: upload.promise,
+      publish_event_wall_post: post,
+    });
+    await screen.findByText("No posts yet");
+    const file = new File(["photo"], "fixture", { type });
+    Object.defineProperty(file, "arrayBuffer", {
+      value: async () => new Uint8Array([1, 2, 3]).buffer,
+    });
+    fireEvent.change(screen.getByLabelText("Photos"), { target: { files: [file] } });
+    const button = screen.getByRole("button", { name: "Publish post" });
+    fireEvent.submit(button.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(read).toHaveBeenCalledTimes(startsPreview ? 1 : 0);
+    expect(screen.queryByRole("img", { name: "From the event wall" })).toBeNull();
+    const mutation = mock.client.getMutationCache().getAll().at(-1);
+    mock.unmount();
+    expect(abort).toHaveBeenCalledTimes(startsPreview ? 1 : 0);
+    upload.resolve({ id: "asset", width: 30, height: 30 });
+    await waitFor(() => expect(mutation?.state.status).toBe("success"));
+  },
+);
+
 it("updates the selected reaction and counts immediately, then rolls back only the rejected change", async () => {
   const saved = {
     ...post,
@@ -515,6 +562,44 @@ it("appends a saved comment after an already paged thread", async () => {
   expect(screen.getAllByText(comment.text, { selector: "p" })).toHaveLength(1);
 });
 
+it("keeps one confirmed comment when its list refresh completes before the write receipt", async () => {
+  const write = Promise.withResolvers<typeof comment>();
+  let refreshed = false;
+  const mock = fixture("wall", ({ name }) => {
+    if (name === "get_event_social_access") return { ...access, canPost: false };
+    if (name === "list_event_wall_posts")
+      return {
+        items: [{ ...post, photos: [], commentCount: refreshed ? 1 : 0 }],
+        nextCursor: null,
+      };
+    if (name === "list_event_wall_comments")
+      return { items: refreshed ? [comment] : [], nextCursor: null };
+    if (name === "add_event_wall_comment") return write.promise;
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Comments 0" }));
+  const input = screen.getByRole("textbox", { name: "Write a comment" });
+  fireEvent.change(input, { target: { value: comment.text } });
+  fireEvent.submit(input.closest("form") as HTMLFormElement);
+  expect((await screen.findByText(comment.text, { selector: "p" })).parentElement).toHaveClass(
+    "opacity-55",
+  );
+  refreshed = true;
+  await act(() =>
+    mock.client.invalidateQueries({
+      queryKey: [
+        ...eventSocialKey({ app: mock.app, eventId, viewerUserId: "owner" }),
+        "list_event_wall_comments",
+        post.id,
+      ],
+      exact: true,
+    }),
+  );
+  await waitFor(() => expect(screen.getAllByText(comment.text, { selector: "p" })).toHaveLength(2));
+  write.resolve(comment);
+  await waitFor(() => expect(input).toHaveValue(""));
+  expect(screen.getAllByText(comment.text, { selector: "p" })).toHaveLength(1);
+});
+
 it("publishes a caption without uploading a photo when storage is unavailable", async () => {
   const mock = fixture("wall", {
     get_event_social_access: { ...access, photoUploadsAvailable: false },
@@ -592,60 +677,124 @@ it("refreshes the unread indicator when a chat read receipt omits the badge stat
   );
 });
 
-it("requires confirmation before removing a wall post and allows an unsuccessful deletion to be retried", async () => {
-  const prototype = HTMLDialogElement.prototype;
-  const originalShow = prototype.showModal;
-  const originalClose = prototype.close;
-  prototype.showModal = function () {
-    this.setAttribute("open", "");
-  };
-  prototype.close = function () {
-    this.removeAttribute("open");
-  };
-  const errors = ["delete_event_wall_post"];
-  const deletion = Promise.withResolvers<{ deleted: true }>();
-  const mock = fixture(
-    "wall",
-    {
-      get_event_social_access: { ...access, photoUploadsAvailable: false },
-      list_event_wall_posts: { items: [{ ...post, photos: [] }], nextCursor: null },
-      list_event_wall_comments: { items: [], nextCursor: null },
-      delete_event_wall_post: deletion.promise,
-    },
-    errors,
-  );
-  try {
-    fireEvent.click(await screen.findByRole("button", { name: "Comments 0" }));
-    expect(await screen.findByRole("textbox", { name: "Write a comment" })).toBeVisible();
-    fireEvent.click(await screen.findByRole("button", { name: "Delete post" }));
-    const firstConfirm = await screen.findByRole("dialog", { name: "Delete post" });
-    expect(screen.getByText(post.caption)).toBeVisible();
-    fireEvent.click(within(firstConfirm).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(mock.mock.calls.map(([call]) => call.name)).not.toContain("delete_event_wall_post");
-    fireEvent.click(await screen.findByRole("button", { name: "Delete post" }));
-    const confirm = await screen.findByRole("dialog", { name: "Delete post" });
-    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
-    expect(await within(confirm).findByText("Could not delete post. Try again.")).toBeVisible();
-    expect(screen.getByText(post.caption)).toBeVisible();
-    errors.length = 0;
-    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(screen.getByText(post.caption)).not.toBeVisible());
+it.each(["cleared", "reset", "cleared during cancellation"] as const)(
+  "does not repopulate the chat badge when the access query is %s during acknowledgment",
+  async (change) => {
+    const acknowledgement = Promise.withResolvers<{ throughId: string; unreadChat: boolean }>();
+    const accessRefresh = Promise.withResolvers<typeof access>();
+    let refreshing = false;
+    const mock = fixture("chat", ({ name }) => {
+      if (name === "get_event_social_access")
+        return refreshing ? accessRefresh.promise : { ...access, unreadChat: true };
+      if (name === "list_event_chat_messages")
+        return {
+          items: [{ id: "latest", author: user, text: "Latest", createdAt: post.createdAt }],
+          nextCursor: null,
+        };
+      return acknowledgement.promise;
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Mark as read" }));
     await waitFor(() =>
-      expect(mock).toHaveBeenCalledWith(
-        { name: "delete_event_wall_post", arguments: { params: { eventId, postId: "post" } } },
-        { signal: undefined },
-      ),
+      expect(mock.mock.calls.map(([call]) => call.name)).toContain("mark_event_chat_read"),
     );
-    deletion.resolve({ deleted: true });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.queryByText(post.caption)).toBeNull();
-  } finally {
-    cleanup();
-    prototype.showModal = originalShow;
-    prototype.close = originalClose;
-  }
-});
+    const { client } = mock;
+    const queryKey = [
+      ...eventSocialKey({ app: mock.app, eventId, viewerUserId: "owner" }),
+      "access",
+    ];
+    const filters = { queryKey, exact: true };
+    const mutation = client.getMutationCache().getAll().at(-1);
+    expect(mutation?.state.status).toBe("pending");
+    mock.unmount();
+
+    let stop = () => {};
+    let reading: Promise<void> | undefined;
+    if (change === "cleared") clearSessionQueryCache(client);
+    if (change === "reset") await client.resetQueries(filters);
+    if (change === "cleared during cancellation") {
+      const entry = client.getQueryCache().find(filters);
+      refreshing = true;
+      reading = client.refetchQueries(filters);
+      await waitFor(() =>
+        expect(
+          mock.mock.calls.filter(([call]) => call.name === "get_event_social_access"),
+        ).toHaveLength(2),
+      );
+      stop = client.getQueryCache().subscribe((event) => {
+        if (event.query === entry && event.type === "updated" && event.action.type === "setState") {
+          client.removeQueries(filters);
+        }
+      });
+    }
+    acknowledgement.resolve({ throughId: "latest", unreadChat: false });
+    await waitFor(() => expect(mutation?.state.status).toBe("success"));
+    stop();
+    accessRefresh.resolve(access);
+    await reading;
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+    if (change !== "reset") expect(client.getQueryState(queryKey)).toBeUndefined();
+  },
+);
+
+it.each([false, true])(
+  "requires confirmation before removing a wall post and allows retry with thread open=%s",
+  async (threadOpen) => {
+    const prototype = HTMLDialogElement.prototype;
+    const originalShow = prototype.showModal;
+    const originalClose = prototype.close;
+    prototype.showModal = function () {
+      this.setAttribute("open", "");
+    };
+    prototype.close = function () {
+      this.removeAttribute("open");
+    };
+    const errors = ["delete_event_wall_post"];
+    const deletion = Promise.withResolvers<{ deleted: true }>();
+    const mock = fixture(
+      "wall",
+      {
+        get_event_social_access: { ...access, photoUploadsAvailable: false },
+        list_event_wall_posts: { items: [{ ...post, photos: [] }], nextCursor: null },
+        list_event_wall_comments: { items: [], nextCursor: null },
+        delete_event_wall_post: deletion.promise,
+      },
+      errors,
+    );
+    try {
+      if (threadOpen) {
+        fireEvent.click(await screen.findByRole("button", { name: "Comments 0" }));
+        expect(await screen.findByRole("textbox", { name: "Write a comment" })).toBeVisible();
+      }
+      fireEvent.click(await screen.findByRole("button", { name: "Delete post" }));
+      const firstConfirm = await screen.findByRole("dialog", { name: "Delete post" });
+      expect(screen.getByText(post.caption)).toBeVisible();
+      fireEvent.click(within(firstConfirm).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(mock.mock.calls.map(([call]) => call.name)).not.toContain("delete_event_wall_post");
+      fireEvent.click(await screen.findByRole("button", { name: "Delete post" }));
+      const confirm = await screen.findByRole("dialog", { name: "Delete post" });
+      fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+      expect(await within(confirm).findByText("Could not delete post. Try again.")).toBeVisible();
+      expect(screen.getByText(post.caption)).toBeVisible();
+      errors.length = 0;
+      fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(screen.getByText(post.caption)).not.toBeVisible());
+      await waitFor(() =>
+        expect(mock).toHaveBeenCalledWith(
+          { name: "delete_event_wall_post", arguments: { params: { eventId, postId: "post" } } },
+          { signal: undefined },
+        ),
+      );
+      deletion.resolve({ deleted: true });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(screen.queryByText(post.caption)).toBeNull();
+    } finally {
+      cleanup();
+      prototype.showModal = originalShow;
+      prototype.close = originalClose;
+    }
+  },
+);
 
 it("loads older chat by cursor, refreshes the conversation and keeps a failed draft", async () => {
   const errors = ["send_event_chat_message", "mark_event_chat_read", "list_event_chat_messages"];
