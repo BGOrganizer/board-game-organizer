@@ -1824,6 +1824,7 @@ jobs:
           DEVELOPMENT_API_URL: ${{ needs.select-development.outputs.api-url }}
           DEVELOPMENT_WEB_URL: ${{ needs.select-development.outputs.web-client-url }}
           BGO_VERCEL_PREVIEW_SCOPE: ${{ vars.BGO_VERCEL_PREVIEW_SCOPE }}
+          EXPECTED_DEVELOPMENT_CLIENT_URL: ${{ needs.select-development.outputs.api-client-url }}
           VERCEL_API_PROJECT_ID: ${{ secrets.VERCEL_API_PROJECT_ID }}
           VERCEL_WEB_PROJECT_ID: ${{ secrets.VERCEL_WEB_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

@@ -51,6 +51,8 @@ export async function activateDevelopmentApi(
   const api = previewUrl(options.apiUrl);
   const web = previewUrl(options.webUrl);
   const alias = developmentApiUrl(options.pr.number, options.previewAliasScope);
+  if (options.expectedClientUrl !== alias)
+    throw new Error("Development alias changed after APK target selection");
   if (
     !options.token ||
     !options.orgId ||
@@ -145,6 +147,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         sourceSha: env.OTA_SOURCE_SHA,
         branch: env.GITHUB_HEAD_REF,
         previewAliasScope: scope,
+        expectedClientUrl: env.EXPECTED_DEVELOPMENT_CLIENT_URL,
         pr: {
           repository: env.GITHUB_REPOSITORY,
           number: env.PR_NUMBER,
