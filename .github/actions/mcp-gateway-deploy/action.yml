@@ -10,6 +10,9 @@ inputs:
   development-pr:
     description: The only pull request allowed to update the Development gateway
     required: false
+  preview-alias-scope:
+    description: Vercel Preview alias scope for the Development API
+    required: false
   base-sha:
     description: The source commit before this change
     required: true
@@ -61,8 +64,10 @@ runs:
         test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
         if git diff --quiet "$BASE_SHA" "$GITHUB_SHA" -- \
           .github/actions/mcp-gateway-deploy \
+          .github/scripts/development-api-alias.mjs \
           apps/mcp/gateway-build.mts apps/mcp/development-gateway.mts \
-          apps/mcp/src/developmentGateway.ts packages/shared/src/common/api.ts; then
+          apps/mcp/src/developmentGateway.ts packages/shared/src/common/api.ts \
+          packages/shared/src/invites/inviteLinks.ts; then
           echo 'No gateway deployment inputs changed.'
         else
           test "$?" = 1
@@ -97,6 +102,7 @@ runs:
         PROJECT_ID: ${{ inputs.project-id }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        BGO_VERCEL_PREVIEW_SCOPE: ${{ inputs.preview-alias-scope }}
         GH_TOKEN: ${{ github.token }}
         VERCEL_ORG_ID: ${{ inputs.vercel-org-id }}
         VERCEL_TOKEN: ${{ inputs.vercel-token }}
@@ -138,7 +144,7 @@ runs:
         export VERCEL_PROJECT_ID="$PROJECT_ID"
 
         if [ "$TARGET" = development ]; then
-          upstream="https://api-development-pr-$PR_NUMBER-board-game-organizers-projects.vercel.app"
+          upstream=$(node .github/scripts/development-api-alias.mjs --print-url)
         else
           upstream=https://api.board-game-organizer.com
         fi

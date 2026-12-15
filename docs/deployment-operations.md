@@ -460,8 +460,8 @@ Until that public deployment is ready, generation returns the original working P
 Existing Preview links retain their explicit app action; newly generated links can use automatic
 native routing once the association and fresh APK are installed.
 
-The public Development route redirects browsers only to an exact `/invite/<same token>` on an
-published `api-development-pr-N-board-game-organizers-projects.vercel.app` HTTPS origin, without
+The public Development route redirects browsers only to an exact `/invite/<same token>` on a
+published Development API HTTPS origin in a supported Vercel alias scope, without
 credentials, ports, query strings or fragments. No token is claimed by that route. Native URL
 rewriting discards all incoming parameters and uses the installed app's configured API/session;
 it never forwards Development authentication to Production or switches API from the link.
@@ -495,6 +495,13 @@ response allows the standard Vercel attempt. A blocked team skips Vercel deploym
 Netlify runs only when Vercel is blocked or a required deployment or smoke check fails. API, Web,
 Site and MCP have separate provider jobs. PRs keep their isolated CI and ordinary Development
 lanes. Main uses the verified merge or its pinned release commit.
+
+Set `BGO_VERCEL_PREVIEW_SCOPE` in the GitHub Development environment to `bgo3` for that Vercel
+team. An unset value selects the existing `board-game-organizers-projects` scope. The CI and
+Development API aliases and the Development MCP upstream use that setting. Development invite
+redirects require the existing publication proof on either supported scope. Changing the API
+origin requires a fresh Development APK. The isolated CI deployment still verifies and binds
+`clerk-preview-api.board-game-organizer.com` to the exact API Preview branch and deployment.
 
 An API and Web pair must come from the same provider. The smoke check verifies API health and a
 reachable Web page on the exact deploys. A verified Vercel pair stays preferred if an auxiliary

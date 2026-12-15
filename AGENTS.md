@@ -441,7 +441,10 @@ to create missing projects in the selected team. Scope tokens through the enviro
 sync and keep existing projects, domain assignments and live credentials under their owner. See
 [Vercel preflight and Netlify fallback](docs/deployment-operations.md#vercel-preflight-and-netlify-fallback).
 
-Every job using local GitHub actions must checkout first. CI/workflow files and
+When moving Vercel teams, use the same [Preview alias scope](docs/deployment-operations.md#vercel-preflight-and-netlify-fallback)
+for the CI API, Development client and MCP upstream.
+
+Every job using local GitHub actions must checkout first. CI/workflow files and the
 [operational gates](docs/deployment-operations.md) govern actual routing, required checks,
 APK provenance, isolated fixture cleanup and publication. Never bypass protection, reuse unverified
 artifacts or treat default-branch controllers as activated by a feature-branch edit.
