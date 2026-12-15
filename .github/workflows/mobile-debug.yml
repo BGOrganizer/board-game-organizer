@@ -43,6 +43,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CLERK_KEY: ${{ vars.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          BGO_VERCEL_PREVIEW_SCOPE: ${{ vars.BGO_VERCEL_PREVIEW_SCOPE }}
         run: |
           node --input-type=module <<'NODE'
           import { appendFileSync } from 'node:fs';
@@ -54,7 +55,7 @@ jobs:
             headers: { Authorization: `Bearer ${e.GH_TOKEN}`, Accept: 'application/vnd.github+json' },
           });
           if (!response.ok) throw new Error(`PR lookup failed (${response.status})`);
-          const context = mobileDebugContext({ repository: e.GITHUB_REPOSITORY, branch: e.GITHUB_REF_NAME, sha: e.GITHUB_SHA, clerkKey: e.CLERK_KEY }, await response.json());
+          const context = mobileDebugContext({ repository: e.GITHUB_REPOSITORY, branch: e.GITHUB_REF_NAME, sha: e.GITHUB_SHA, clerkKey: e.CLERK_KEY, previewAliasScope: e.BGO_VERCEL_PREVIEW_SCOPE || undefined }, await response.json());
           appendFileSync(e.GITHUB_OUTPUT, `api-url=${context.apiUrl}\n`);
           NODE
 

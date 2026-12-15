@@ -14,7 +14,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireCurrentPr } from "./ci-current-pr.mjs";
 import { requireClerkTarget } from "./clerk-target.mjs";
-import { developmentApiUrl } from "./development-api-alias.mjs";
+import { isDevelopmentApiUrl } from "./development-api-alias.mjs";
 import { requireEquivalentDevelopmentApk } from "./development-apk-reuse.mjs";
 import { withProductionBuildEnvironment } from "./mobile-build-environment.mjs";
 import { mobileBuildInputs } from "./mobile-build-inputs.mjs";
@@ -71,7 +71,7 @@ async function publishPreparedMobileUpdate(
         apkSource !== source ||
         env.EXPO_PUBLIC_API_URL !== "https://api.board-game-organizer.com"
       : channel !== "development" ||
-        (env.EXPO_PUBLIC_API_URL !== developmentApiUrl(env.PR_NUMBER) &&
+        (!isDevelopmentApiUrl(env.EXPO_PUBLIC_API_URL, env.PR_NUMBER) &&
           !netlifyMobileApiAttempt(env)))
   )
     throw new Error("Verified OTA publication target required");

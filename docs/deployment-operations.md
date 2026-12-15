@@ -500,7 +500,8 @@ Set `BGO_VERCEL_PREVIEW_SCOPE` in the GitHub Development environment to `bgo3` f
 team. An unset value selects the existing `board-game-organizers-projects` scope. The CI and
 Development API aliases and the Development MCP upstream use that setting. Development invite
 redirects require the existing publication proof on either supported scope. Changing the API
-origin requires a fresh Development APK. The isolated CI deployment still verifies and binds
+origin requires a fresh Development APK artifact for publication. Installed builds can receive
+the OTA if their native runtime matches. The isolated CI deployment still verifies and binds
 `clerk-preview-api.board-game-organizer.com` to the exact API Preview branch and deployment.
 
 An API and Web pair must come from the same provider. The smoke check verifies API health and a

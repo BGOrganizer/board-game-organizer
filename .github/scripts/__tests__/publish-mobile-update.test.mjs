@@ -382,6 +382,8 @@ test("environment drift, a CI channel and cross-environment keys cannot publish"
         EXPO_PUBLIC_API_URL:
           "https://api-development-pr-23-board-game-organizers-projects.vercel.app",
       },
+      { EXPO_PUBLIC_API_URL: "https://api-development-pr-23-bgo3.vercel.app" },
+      { EXPO_PUBLIC_API_URL: "https://api-development-pr-22-foreign-team.vercel.app" },
     ])
       await assert.rejects(
         publishMobileUpdate({ ...f.env, ...change }, { root: f.root, run: f.run, merged: true }),
@@ -393,13 +395,15 @@ test("environment drift, a CI channel and cross-environment keys cannot publish"
 });
 
 test("successive PRs publish their own verified API endpoint on the same Development channel", async () => {
-  for (const number of ["22", "23"]) {
-    const f = fixture();
+  for (const [number, scope] of [
+    ["22", "board-game-organizers-projects"],
+    ["23", "bgo3"],
+  ]) {
+    const f = fixture(false, undefined, {
+      PR_NUMBER: number,
+      EXPO_PUBLIC_API_URL: `https://api-development-pr-${number}-${scope}.vercel.app`,
+    });
     try {
-      f.env.PR_NUMBER = number;
-      f.env.EXPO_PUBLIC_API_URL = `https://api-development-pr-${number}-board-game-organizers-projects.vercel.app`;
-      writeFileSync(join(f.folder, "api-url.txt"), f.env.EXPO_PUBLIC_API_URL);
-      writeFileSync(join(f.folder, "build-inputs.sha256"), mobileBuildInputs(f.env));
       await publishMobileUpdate(f.env, { root: f.root, run: f.run, merged: true, current() {} });
       const update = f.calls.at(-1);
       assert.equal(update.args[update.args.indexOf("--channel") + 1], "development");

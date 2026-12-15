@@ -26,6 +26,10 @@ test("uses the canonical Development API for exactly the current PR", () => {
     number: 27,
     apiUrl: "https://api-development-pr-27-board-game-organizers-projects.vercel.app",
   });
+  assert.deepEqual(mobileDebugContext({ ...context, previewAliasScope: "bgo3" }, [pull]), {
+    number: 27,
+    apiUrl: "https://api-development-pr-27-bgo3.vercel.app",
+  });
 });
 
 test("rejects Production, untrusted repositories and malformed build inputs", () => {
@@ -37,6 +41,7 @@ test("rejects Production, untrusted repositories and malformed build inputs", ()
     { sha: "invalid" },
     { clerkKey: undefined },
     { clerkKey: "pk_live_fixture" },
+    { previewAliasScope: "foreign-team" },
   ])
     assert.throws(() => mobileDebugContext({ ...context, ...patch }, [pull]));
   for (const input of [undefined, null, {}])

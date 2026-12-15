@@ -6,16 +6,20 @@ import { withProtectionBypass } from "../../packages/shared/src/common/api.ts";
 import { requireCurrentPr } from "./ci-current-pr.mjs";
 
 const legacyScope = "board-game-organizers-projects";
+const previewAliasScopes = [legacyScope, "bgo3"];
 
 function previewApiHost(number, name, scope = legacyScope) {
   if (!/^[1-9][0-9]*$/.test(String(number))) throw new Error("Verified PR number required");
-  if (scope !== legacyScope && scope !== "bgo3")
-    throw new Error("Unrecognized Preview alias scope");
+  if (!previewAliasScopes.includes(scope)) throw new Error("Unrecognized Preview alias scope");
   return `${name}-pr-${number}-${scope}.vercel.app`;
 }
 
 export function developmentApiUrl(number, scope) {
   return `https://${previewApiHost(number, "api-development", scope)}`;
+}
+
+export function isDevelopmentApiUrl(value, number) {
+  return previewAliasScopes.some((scope) => value === developmentApiUrl(number, scope));
 }
 
 function previewUrl(value) {
