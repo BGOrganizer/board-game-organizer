@@ -25,7 +25,8 @@ the Web app and Android releases.
   and private Group Events can seat guests and enter their votes when needed.
 - Record whole-event results, see rating changes, and browse global or group OpenSkill rankings by game.
 - Chat with participants while planning an event and after confirmation. Incoming messages appear on the left
-  with a small avatar. Your messages appear on the right. In confirmed and finished events, managers
+  with a small avatar. Your messages appear on the right. On web the chat composer stays at the bottom
+  of the visible panel while messages scroll above it. In confirmed and finished events, managers
   can publish text and photos, and participants can add comments and reactions.
   The wall shows changes immediately, including local photo previews during upload. On mobile,
   post controls stay above the keyboard and comments scroll separately from the reply field.

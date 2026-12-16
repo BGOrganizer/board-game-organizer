@@ -50,6 +50,7 @@ export function installInputBehavior() {
     cancelAnimationFrame(frame);
   }
   const originalHeight = document.documentElement.style.getPropertyValue("--app-visible-height");
+  const originalTop = document.documentElement.style.getPropertyValue("--app-visible-top");
   let frame = 0,
     resultsFrame = 0,
     version = 0;
@@ -201,7 +202,11 @@ export function installInputBehavior() {
   function focus(event: FocusEvent) {
     if (settingFocus) return;
     cancelErrors();
-    if (event.target instanceof HTMLElement && event.target.matches(textInput)) {
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.matches(textInput) &&
+      !event.target.closest('[data-input-reveal="off"]')
+    ) {
       pinned = event.target;
       resultsTarget = pinned;
       reveal(event.target);
@@ -274,10 +279,12 @@ export function installInputBehavior() {
     cancelErrors();
   }
   function viewport() {
+    const visual = window.visualViewport;
     document.documentElement.style.setProperty(
       "--app-visible-height",
-      `${window.visualViewport?.height ?? window.innerHeight}px`,
+      `${visual?.height ?? window.innerHeight}px`,
     );
+    document.documentElement.style.setProperty("--app-visible-top", `${visual?.offsetTop ?? 0}px`);
     if (pinned?.isConnected && document.activeElement === pinned) reveal(pinned);
     else if (resultsTarget?.isConnected) fitResults(resultsTarget);
   }
@@ -371,5 +378,7 @@ export function installInputBehavior() {
     if (originalHeight)
       document.documentElement.style.setProperty("--app-visible-height", originalHeight);
     else document.documentElement.style.removeProperty("--app-visible-height");
+    if (originalTop) document.documentElement.style.setProperty("--app-visible-top", originalTop);
+    else document.documentElement.style.removeProperty("--app-visible-top");
   };
 }

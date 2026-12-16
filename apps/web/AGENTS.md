@@ -18,6 +18,8 @@ inside popups and selects. Put icon-only Back on the left and contextual actions
 the page's inline HeaderActions row, preserving draft/close handlers. The global header owns only
 main navigation, notifications, Profile and authorized moderation controls. Root-owned focus reveal
 must account for the actual sticky header height.
+The event chat drawer follows the visual viewport with a footer-mounted composer. Its message
+list owns scrolling, and the composer opts out of automatic focus scrolling.
 
 HeroUI v3 uses React Aria composition:
 
