@@ -48,7 +48,10 @@ tags: [manual, cards]
       id: card-controls
 - assertVisible: ${output.cardGroupRoleHelp}
 - back
-- tapOn: ${output.cardGroup}
+# Exercise the physical artwork area beside the action buttons.
+- tapOn:
+    text: ${output.cardGroup}
+    point: "15%,80%"
 - extendedWaitUntil:
     visible: ${output.cardGroupTitle}
     timeout: 120000
@@ -114,7 +117,9 @@ tags: [manual, cards]
       text: ${output.cardGroupParent}
 - takeScreenshot: card-event-planning-readiness
 - back
-- tapOn: ${output.cardEvent}
+- tapOn:
+    text: ${output.cardEvent}
+    point: "15%,80%"
 - extendedWaitUntil:
     visible: ${output.cardEventTitle}
     timeout: 120000
@@ -159,7 +164,9 @@ tags: [manual, cards]
 - assertNotVisible: ${output.cardLocationsPopover}
 - assertNotVisible: ${output.cardGamesPopover}
 - takeScreenshot: card-table-planning-metadata
-- tapOn: ${output.cardTable}
+- tapOn:
+    text: ${output.cardTable}
+    point: "15%,80%"
 - extendedWaitUntil:
     visible: ${output.cardTableTitle}
     timeout: 120000

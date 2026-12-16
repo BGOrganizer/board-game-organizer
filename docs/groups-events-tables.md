@@ -885,8 +885,9 @@ author name.
 The chat read marker advances only through a visible message and owns its unread dot independently
 of Event notices. Reading through the known latest message clears the dot during the write. The
 receipt restores the dot if the server still has unread messages. On Android and iOS, the message
-field and send button sit above the open keyboard
-and return to the bottom of the chat when it closes. The mobile post and comment sheets are
+field and send button sit above the open keyboard and return to the bottom of the chat when it
+closes. On the web, the drawer and its backdrop follow the visible viewport. The composer stays
+in the drawer footer while its message list scrolls. The mobile post and comment sheets are
 anchored to the bottom of the visible screen. The post's text and actions stay accessible while
 its text field grows with the draft and scrolls internally for long posts. Cropping or cancelling a
 photo from either source returns to the same draft. Draft photo removal controls sit slightly inside the

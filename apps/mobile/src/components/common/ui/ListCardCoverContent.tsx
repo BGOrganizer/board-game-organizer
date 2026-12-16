@@ -7,12 +7,14 @@ export function ListCardCoverContent({
   artwork,
   heading,
   children,
+  navigation,
   controls,
   controlsDisabled = false,
 }: {
   artwork: ReactNode;
   heading?: ReactNode;
   children: ReactNode;
+  navigation?: ReactNode;
   controls?: ReactNode;
   controlsDisabled?: boolean;
 }) {
@@ -21,6 +23,7 @@ export function ListCardCoverContent({
       pointerEvents="box-none"
       style={{ flexDirection: "column", alignItems: "stretch", gap: 12, padding: 16 }}
     >
+      {navigation}
       {heading ? (
         <View pointerEvents="none" style={{ minWidth: 0 }}>
           {heading}
@@ -59,7 +62,22 @@ export function ListCardCoverContent({
             {children}
           </View>
         </View>
-        {controls ? (
+      </View>
+      {controls ? (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: "absolute",
+            left: 16,
+            right: 16,
+            bottom: 16,
+            height: 48,
+            flexDirection: "row",
+            justifyContent: "flex-end",
+            zIndex: 2,
+          }}
+        >
+          {/* Limit the native scroll viewport to the width of the actions. */}
           <ScrollView
             testID="card-controls"
             horizontal
@@ -68,28 +86,19 @@ export function ListCardCoverContent({
             pointerEvents={controlsDisabled ? "none" : "box-none"}
             accessibilityElementsHidden={controlsDisabled}
             importantForAccessibility={controlsDisabled ? "no-hide-descendants" : "auto"}
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 48,
-              flexGrow: 0,
-              zIndex: 1,
-            }}
+            style={{ flexGrow: 0, flexShrink: 1 }}
             contentContainerStyle={{
-              flexGrow: 1,
+              pointerEvents: "box-none",
               flexDirection: "row",
               alignItems: "center",
-              justifyContent: "flex-end",
               gap: 4,
               paddingVertical: 2,
             }}
           >
             {controls}
           </ScrollView>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
     </Card.Body>
   );
 }

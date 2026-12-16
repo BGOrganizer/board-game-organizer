@@ -286,6 +286,29 @@ describe("installInputBehavior local owners and first blocking errors", () => {
     dispose = undefined;
     expect(scope.querySelector("[data-form-error]")?.hasAttribute("tabindex")).toBe(false);
   });
+  it("updates the visible viewport without scrolling a dialog that positions its own input", () => {
+    const { scope, input } = autoDialog();
+    scope.dataset.inputReveal = "off";
+    dispose = installInputBehavior();
+    input.focus();
+    flush();
+    viewport.height = 300;
+    viewport.offsetTop = 42;
+    viewport.dispatchEvent(new Event("scroll"));
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    expect(document.activeElement).toBe(input);
+    expect(scope.style.paddingBottom).toBe("4px");
+    expect(scope.style.maxHeight).toBe("");
+    expect(scope.style.overflowY).toBe("");
+    expect(scope.scrollTo).not.toHaveBeenCalled();
+    expect(document.documentElement.scrollTo).not.toHaveBeenCalled();
+    expect(document.documentElement.style.getPropertyValue("--app-visible-height")).toBe("300px");
+    expect(document.documentElement.style.getPropertyValue("--app-visible-top")).toBe("42px");
+    dispose();
+    dispose = undefined;
+    expect(document.documentElement.style.getPropertyValue("--app-visible-top")).toBe("");
+  });
   it.each(["location", "game"])(
     "focuses the corrective %s selector after ancillary help without activating it",
     (selector) => {
@@ -543,6 +566,7 @@ describe("installInputBehavior local owners and first blocking errors", () => {
     if (!results) throw Error("Missing search results");
     geometry(results, 100, 100);
     document.documentElement.style.setProperty("--app-visible-height", "700px");
+    document.documentElement.style.setProperty("--app-visible-top", "16px");
     dispose = installInputBehavior();
     input.focus();
     flush();
@@ -551,11 +575,14 @@ describe("installInputBehavior local owners and first blocking errors", () => {
     flush();
     expect(scope.style.getPropertyValue("--input-results-height")).toBe("480px");
     expect(document.documentElement.style.getPropertyValue("--app-visible-height")).toBe("800px");
+    expect(document.documentElement.style.getPropertyValue("--app-visible-top")).toBe("0px");
     dispose();
     dispose = undefined;
     expect(scope.style.getPropertyValue("--input-results-height")).toBe("");
     expect(document.documentElement.style.getPropertyValue("--app-visible-height")).toBe("700px");
+    expect(document.documentElement.style.getPropertyValue("--app-visible-top")).toBe("16px");
     document.documentElement.style.removeProperty("--app-visible-height");
+    document.documentElement.style.removeProperty("--app-visible-top");
   });
   it("ignores document-level submit/invalid events and non-text focus without acquiring a scroll owner", () => {
     const { button } = form("<input>");

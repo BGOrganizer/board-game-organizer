@@ -103,6 +103,10 @@ Android's horizontal native binding to the runner's existing scroll host so RNTL
 It preserves React Native/HeroUI JavaScript, horizontal props, public refs and command axes; it does
 not alter the device binding. Run `NativeHorizontalScrollAdapter.native.test.tsx` after tool updates.
 
+The [native card metadata flow](../apps/mobile/.maestro/flows/15-card-metadata.yaml) taps the
+artwork inside group, event and table cards. This checks native hit testing across the artwork
+beside the overlapping action strip.
+
 ## Native cache and builds
 
 - Native cache-first restart: authoritative TanStack Query data persists in account/API-scoped,

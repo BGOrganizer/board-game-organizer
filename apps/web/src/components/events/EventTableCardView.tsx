@@ -1,7 +1,7 @@
 "use client";
 
 import { notificationItemId, type PlannedTableResponse } from "@board-game-organizer/schemas";
-import { useNotificationAttentionContext } from "@board-game-organizer/shared";
+import { type ClientRecord, useNotificationAttentionContext } from "@board-game-organizer/shared";
 import { Skeleton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { CalendarDays, Dices, UsersRound } from "lucide-react";
@@ -21,7 +21,7 @@ export function EventTableCardView({
   indicators,
   renderNavigation,
 }: {
-  table: PlannedTableResponse;
+  table: ClientRecord<PlannedTableResponse>;
   context?: "personal" | "event";
   indicators: ReactNode;
   renderNavigation: CardNavigation;
@@ -52,6 +52,7 @@ export function EventTableCardView({
       href={`/events/${table.eventId}/tables/${table.id}${context === "event" ? `?fromEvent=${encodeURIComponent(table.eventId)}` : ""}`}
       label={`${t`Open table`}: ${title}`}
       notificationCount={count}
+      pending={table.pending}
       artworkLayout="cover"
       artwork={<AnimatedDicebearArtwork seed={table.id} variant="tables" presentation="cover" />}
       leadingActions={indicators}

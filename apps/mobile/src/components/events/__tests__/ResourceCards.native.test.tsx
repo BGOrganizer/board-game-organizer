@@ -203,6 +203,25 @@ it.each(["group", "event", "table"] as const)(
     expect(screen.queryByText(kind === "table" ? "Table #1" : "Resource 1")).toBeNull();
     if (kind === "table") expect(screen.queryByText("Updated name")).toBeNull();
     expectSameHosts(navigationHosts(kind), originalNavigation);
+    await act(() => f.client.setQueryData(f.queryKey, f.snapshot()));
+    await waitFor(() => expect(screen.queryByLabelText("Unread updates")).toBeNull());
+    await userEvent.setup().press(navigationHosts(kind)[0]);
+    expect(navigation.push).toHaveBeenCalledOnce();
+    const pending = changed.map((record, index) =>
+      index ? record : { ...record, pending: true as const },
+    );
+    await view.rerender(<f.Harness rows={pending} />);
+    const blocked = navigationHosts(kind)[0];
+    expect(blocked).toBe(originalNavigation[0]);
+    expect(blocked).toBeDisabled();
+    expect(blocked.parent?.parent).toHaveStyle({ opacity: 0.55 });
+    expect(navigationHosts(kind)[1]).toBeEnabled();
+    await userEvent.setup().press(blocked);
+    expect(navigation.push).toHaveBeenCalledOnce();
+    await view.rerender(<f.Harness rows={changed} />);
+    expect(navigationHosts(kind)[0]).toBeEnabled();
+    await userEvent.setup().press(navigationHosts(kind)[0]);
+    expect(navigation.push).toHaveBeenCalledTimes(2);
     await pressMeasuredPopover(indicatorHosts(kind)[0]);
     expect(
       await screen.findByRole("heading", {

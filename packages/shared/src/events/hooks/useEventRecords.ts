@@ -32,7 +32,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { mergeCreationIntents } from "../../common/clientMutation";
+import { type ClientRecord, mergeCreationIntents } from "../../common/clientMutation";
 import { useOptimisticBusy } from "../../common/hooks/useOptimisticBusy";
 import { useOptimisticCreations } from "../../common/hooks/useOptimisticCreations";
 import { optimisticBaseData } from "../../common/optimisticOperation";
@@ -420,7 +420,7 @@ export function useRecordTables(
     fetchNextPage: () => q.fetchNextPage({ cancelRefetch: false }),
   });
   const statusFilter = filters.statuses?.join(",");
-  const items = useMemo(() => {
+  const records = useMemo(() => {
     const statuses = statusFilter?.split(",");
     return window.items.filter(
       (row) =>
@@ -431,6 +431,13 @@ export function useRecordTables(
             : isPersonalHistoryTable(row, o.userId ?? ""))),
     );
   }, [window.items, id, o.userId, filters.section, statusFilter]);
+  const resource = eventRecordKeys.root(o);
+  const writing = useOptimisticBusy(resource);
+  const items: ClientRecord<PlannedTableResponse>[] = writing()
+    ? records.map((row) =>
+        writing([...resource, row.eventId, "write"]) ? { ...row, pending: true } : row,
+      )
+    : records;
   return { ...q, ...window, items };
 }
 export function recordTableQuery(o: CommunityApiOptions, id: string, table: string) {

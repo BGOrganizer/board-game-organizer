@@ -43,6 +43,18 @@ async function closePopover() {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 }
 
+it("dims and disables navigation only while the saved Table has a blocking write", () => {
+  const view = renderWithI18n(<EventTableCard table={{ ...plannedTable, pending: true }} />);
+  const disabled = screen.getByRole("link");
+  expect(disabled).toHaveAttribute("aria-disabled", "true");
+  expect(disabled).not.toHaveAttribute("href");
+  expect(disabled.closest(".opacity-55")).not.toBeNull();
+  view.rerender(<EventTableCard table={plannedTable} />);
+  const link = screen.getByRole("link");
+  expect(link).toHaveAttribute("href");
+  expect(link.closest(".opacity-55")).toBeNull();
+});
+
 it("uses the same normal-flow horizontal artwork, identity and controls in both lists; only Back context changes", async () => {
   const table = {
     ...plannedTable,

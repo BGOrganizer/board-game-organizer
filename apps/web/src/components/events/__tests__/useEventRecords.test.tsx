@@ -33,6 +33,47 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+
+it("projects a pending Table only for a blocking write to its Event and releases it on acknowledgement", async () => {
+  const { client, options, wrapper } = setup();
+  const queryKey = recordTablesQuery(options, eventId).queryKey;
+  const cached = { pages: [{ items: [plannedTable], nextCursor: null }], pageParams: [""] };
+  client.setQueryData(queryKey, cached);
+  const { result } = renderHook(() => useRecordTables({ ...options, enabled: false }, eventId), {
+    wrapper,
+  });
+  const canonical = result.current.items[0];
+  let notice!: Awaited<ReturnType<typeof beginOptimisticOperation>>;
+  let vote!: Awaited<ReturnType<typeof beginOptimisticOperation>>;
+  await act(async () => {
+    notice = await beginOptimisticOperation(
+      client,
+      ["notifications", options.apiUrl, options.userId, "changes-read"],
+      { queryKey: ["notifications", options.apiUrl, options.userId] },
+    );
+    vote = await beginOptimisticOperation(
+      client,
+      [...eventRecordKeys.root(options), eventId, "vote", "game", tableId, 1],
+      { queryKey },
+    );
+  });
+  expect(result.current.items[0]).toBe(canonical);
+  let write!: Awaited<ReturnType<typeof beginOptimisticOperation>>;
+  await act(async () => {
+    notice.commit();
+    vote.commit();
+    write = await beginOptimisticOperation(
+      client,
+      [...eventRecordKeys.root(options), eventId, "write"],
+      { queryKey },
+    );
+  });
+  expect(result.current.items[0]).toEqual({ ...canonical, pending: true });
+  expect(client.getQueryData(queryKey)).toBe(cached);
+  act(() => write.commit());
+  expect(result.current.items[0]).toBe(canonical);
+});
+
 it("hides excluded Tables from personal cache immediately but keeps the full Event table list", () => {
   const { client, options, wrapper } = setup();
   const included = {

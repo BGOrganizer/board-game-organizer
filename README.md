@@ -25,7 +25,8 @@ the Web app and Android releases.
   and private Group Events can seat guests and enter their votes when needed.
 - Record whole-event results, see rating changes, and browse global or group OpenSkill rankings by game.
 - Chat with participants while planning an event and after confirmation. Incoming messages appear on the left
-  with a small avatar. Your messages appear on the right. In confirmed and finished events, managers
+  with a small avatar. Your messages appear on the right. On web the chat composer stays at the bottom
+  of the visible panel while messages scroll above it. In confirmed and finished events, managers
   can publish text and photos, and participants can add comments and reactions.
   The wall shows changes immediately, including local photo previews during upload. On mobile,
   post controls stay above the keyboard and comments scroll separately from the reply field.
@@ -209,6 +210,8 @@ Clients retain cached data while refreshing and use bounded lists. An item being
 dimmed with its actions disabled. User actions show a toast when applied locally and an error
 if the server rejects them. Deletions update the list immediately and roll back on rejection.
 Server receipts update cached results so they are available when reopening a supported view.
+On mobile, tapping a saved card's title, artwork or details opens the resource. The action
+buttons on the card remain independently tappable.
 BGG sync keeps the last published collection available until the next complete snapshot is ready.
 Web pages scroll as documents beneath the persistent main navigation. Secondary-page Back controls
 and contextual actions share a page toolbar; game collections and pickers retain windowed rendering

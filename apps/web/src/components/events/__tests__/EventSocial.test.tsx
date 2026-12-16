@@ -209,6 +209,11 @@ it("opens from the event header, acknowledges visible chat and retains the selec
   expect(launch.parentElement?.querySelectorAll("button")[1]).toHaveAccessibleName("New changes");
   fireEvent.click(launch);
   const chat = await screen.findByRole("dialog", { name: "Event chat" });
+  const content = chat.closest('[data-slot="drawer-content"]');
+  const backdrop = content?.closest('[data-slot="drawer-backdrop"]');
+  expect(chat).toHaveAttribute("data-input-reveal", "off");
+  expect(content).toHaveClass("top-[var(--app-visible-top,0px)]");
+  expect(backdrop).toHaveClass("top-[var(--app-visible-top,0px)]");
   expect(await within(chat).findByText("See you at the event!")).toBeVisible();
   expect(within(chat).getByText("@friend")).toBeVisible();
   expect(within(chat).getByText("fr")).toBeVisible();

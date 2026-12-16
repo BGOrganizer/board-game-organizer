@@ -86,14 +86,15 @@ export function EventChatDrawer({
   return (
     <Drawer.Backdrop
       isOpen
+      className="top-[var(--app-visible-top,0px)]"
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
-      <Drawer.Content placement="right">
+      <Drawer.Content placement="right" className="top-[var(--app-visible-top,0px)]">
         <Drawer.Dialog
-          className="w-full max-w-[100vw] rounded-none sm:max-w-lg"
-          style={{ height: "var(--app-visible-height, 100dvh)" }}
+          data-input-reveal="off"
+          className="w-full max-w-[100vw] overflow-hidden rounded-none sm:max-w-lg"
         >
           <Drawer.Header className="pr-10">
             <Drawer.Heading>{t`Event chat`}</Drawer.Heading>
