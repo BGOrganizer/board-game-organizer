@@ -701,8 +701,10 @@ it("keeps guest name and optional email after refusal and fences duplicate submi
   expect(io.back).not.toHaveBeenCalled();
   expect(writes).toHaveLength(1);
   await act(() => resolve());
-  const errorMessages = await screen.findAllByText("Could not add guest. Try again.");
-  expect(errorMessages.map(({ props }) => props.accessibilityRole)).toContain("alert");
+  await waitFor(() => {
+    const errorMessages = screen.getAllByText("Could not add guest. Try again.");
+    expect(errorMessages.map(({ props }) => props.accessibilityRole)).toContain("alert");
+  });
   expect(name).toHaveDisplayValue(" Guest Volunteer ");
   expect(email).toHaveDisplayValue(" volunteer@example.test ");
   expect(io.back).not.toHaveBeenCalled();
