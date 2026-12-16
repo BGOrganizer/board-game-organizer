@@ -7,12 +7,14 @@ export function ListCardCoverContent({
   artwork,
   heading,
   children,
+  navigation,
   controls,
   controlsDisabled = false,
 }: {
   artwork: ReactNode;
   heading?: ReactNode;
   children: ReactNode;
+  navigation?: ReactNode;
   controls?: ReactNode;
   controlsDisabled?: boolean;
 }) {
@@ -21,6 +23,7 @@ export function ListCardCoverContent({
       pointerEvents="box-none"
       style={{ flexDirection: "column", alignItems: "stretch", gap: 12, padding: 16 }}
     >
+      {navigation}
       {heading ? (
         <View pointerEvents="none" style={{ minWidth: 0 }}>
           {heading}
@@ -59,37 +62,38 @@ export function ListCardCoverContent({
             {children}
           </View>
         </View>
-        {controls ? (
-          <ScrollView
-            testID="card-controls"
-            horizontal
-            bounces={false}
-            alwaysBounceHorizontal={false}
-            pointerEvents={controlsDisabled ? "none" : "box-none"}
-            accessibilityElementsHidden={controlsDisabled}
-            importantForAccessibility={controlsDisabled ? "no-hide-descendants" : "auto"}
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 48,
-              flexGrow: 0,
-              zIndex: 1,
-            }}
-            contentContainerStyle={{
-              flexGrow: 1,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "flex-end",
-              gap: 4,
-              paddingVertical: 2,
-            }}
-          >
-            {controls}
-          </ScrollView>
-        ) : null}
       </View>
+      {controls ? (
+        <ScrollView
+          testID="card-controls"
+          horizontal
+          bounces={false}
+          alwaysBounceHorizontal={false}
+          pointerEvents={controlsDisabled ? "none" : "box-none"}
+          accessibilityElementsHidden={controlsDisabled}
+          importantForAccessibility={controlsDisabled ? "no-hide-descendants" : "auto"}
+          style={{
+            position: "absolute",
+            left: 16,
+            right: 16,
+            bottom: 16,
+            height: 48,
+            flexGrow: 0,
+            zIndex: 2,
+          }}
+          contentContainerStyle={{
+            pointerEvents: "box-none",
+            flexGrow: 1,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: 4,
+            paddingVertical: 2,
+          }}
+        >
+          {controls}
+        </ScrollView>
+      ) : null}
     </Card.Body>
   );
 }

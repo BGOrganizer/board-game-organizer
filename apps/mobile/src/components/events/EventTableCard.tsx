@@ -1,5 +1,5 @@
 import { notificationItemId, type PlannedTableResponse } from "@board-game-organizer/schemas";
-import { useNotificationAttentionContext } from "@board-game-organizer/shared";
+import { type ClientRecord, useNotificationAttentionContext } from "@board-game-organizer/shared";
 import { useLingui } from "@lingui/react";
 import { useRouter } from "expo-router";
 import { useThemeColor } from "heroui-native/hooks";
@@ -16,7 +16,7 @@ import { useT } from "@/lib/i18n";
 import { EventTableCardIndicators } from "./EventTableCardIndicators";
 
 type Props = {
-  table: PlannedTableResponse;
+  table: ClientRecord<PlannedTableResponse>;
   context?: "personal" | "event";
 };
 
@@ -55,6 +55,7 @@ const EventTableCardContent = memo(function EventTableCardContent({
       }
       label={`${t("Open table")}: ${title}`}
       notificationCount={count}
+      pending={table.pending}
       onPress={() =>
         router.push({
           pathname: "/event/table",

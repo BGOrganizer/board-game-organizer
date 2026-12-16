@@ -174,13 +174,22 @@ it("keeps a cover title full-width above bottom-aligned artwork and one overlapp
     paddingBottom: 56,
   });
   expect(screen.getByTestId("card-controls")).toHaveProp("horizontal", true);
-  expect(screen.getByTestId("card-controls")).toHaveStyle({
+  const controls = screen.getByTestId("card-controls");
+  const navigation = screen.getByRole("button", { name: "Open resource" });
+  expect(navigation.parent).toBe(screen.getByTestId("card-body-row").parent);
+  expect(controls.parent).toBe(navigation.parent);
+  expect(navigation).toHaveStyle({ position: "absolute", top: 0, bottom: 0, zIndex: 1 });
+  expect(controls).toHaveProp(
+    "contentContainerStyle",
+    expect.arrayContaining([expect.objectContaining({ pointerEvents: "box-none" })]),
+  );
+  expect(controls).toHaveStyle({
     position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
+    left: 16,
+    right: 16,
+    bottom: 16,
     height: 48,
-    zIndex: 1,
+    zIndex: 2,
   });
   await view.rerender(fixture(false));
   expect(screen.queryByTestId("card-controls")).toBeNull();
