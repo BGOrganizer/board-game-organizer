@@ -104,8 +104,8 @@ It preserves React Native/HeroUI JavaScript, horizontal props, public refs and c
 not alter the device binding. Run `NativeHorizontalScrollAdapter.native.test.tsx` after tool updates.
 
 The [native card metadata flow](../apps/mobile/.maestro/flows/15-card-metadata.yaml) taps the
-artwork inside group and event cards after dismissing an action. This checks native hit testing
-across the artwork and the overlapping action strip.
+artwork inside group, event and table cards. This checks native hit testing across the artwork
+beside the overlapping action strip.
 
 ## Native cache and builds
 

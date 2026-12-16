@@ -164,7 +164,9 @@ tags: [manual, cards]
 - assertNotVisible: ${output.cardLocationsPopover}
 - assertNotVisible: ${output.cardGamesPopover}
 - takeScreenshot: card-table-planning-metadata
-- tapOn: ${output.cardTable}
+- tapOn:
+    text: ${output.cardTable}
+    point: "15%,80%"
 - extendedWaitUntil:
     visible: ${output.cardTableTitle}
     timeout: 120000

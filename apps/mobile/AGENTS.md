@@ -49,8 +49,8 @@ HeroUI Native Skeleton has no intrinsic size. Give each skeleton explicit width,
 radius, and keep parent rows stretched to full width.
 
 Linked cover cards put the navigation hit area above the artwork and below the action strip.
-Keep the strip's empty space touch-transparent so scrolling and its individual buttons coexist
-with taps anywhere else on the card.
+Keep the native horizontal scroll viewport right-aligned and limited to the controls' width.
+Its surrounding space stays touch-transparent so the rest of the card opens the detail.
 
 A restored public event draft can have a day without a start time. Keep the native date control
 usable while the form still requires a valid time before submission.

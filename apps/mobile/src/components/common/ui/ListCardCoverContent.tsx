@@ -64,35 +64,40 @@ export function ListCardCoverContent({
         </View>
       </View>
       {controls ? (
-        <ScrollView
-          testID="card-controls"
-          horizontal
-          bounces={false}
-          alwaysBounceHorizontal={false}
-          pointerEvents={controlsDisabled ? "none" : "box-none"}
-          accessibilityElementsHidden={controlsDisabled}
-          importantForAccessibility={controlsDisabled ? "no-hide-descendants" : "auto"}
+        <View
+          pointerEvents="box-none"
           style={{
             position: "absolute",
             left: 16,
             right: 16,
             bottom: 16,
             height: 48,
-            flexGrow: 0,
+            flexDirection: "row",
+            justifyContent: "flex-end",
             zIndex: 2,
           }}
-          contentContainerStyle={{
-            pointerEvents: "box-none",
-            flexGrow: 1,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "flex-end",
-            gap: 4,
-            paddingVertical: 2,
-          }}
         >
-          {controls}
-        </ScrollView>
+          {/* Limit the native scroll viewport to the width of the actions. */}
+          <ScrollView
+            testID="card-controls"
+            horizontal
+            bounces={false}
+            alwaysBounceHorizontal={false}
+            pointerEvents={controlsDisabled ? "none" : "box-none"}
+            accessibilityElementsHidden={controlsDisabled}
+            importantForAccessibility={controlsDisabled ? "no-hide-descendants" : "auto"}
+            style={{ flexGrow: 0, flexShrink: 1 }}
+            contentContainerStyle={{
+              pointerEvents: "box-none",
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              paddingVertical: 2,
+            }}
+          >
+            {controls}
+          </ScrollView>
+        </View>
       ) : null}
     </Card.Body>
   );
