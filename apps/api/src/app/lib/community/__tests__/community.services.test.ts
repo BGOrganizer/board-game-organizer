@@ -10,7 +10,6 @@ vi.mock("../../locations/community-location", () => ({
 vi.mock("../../organizations/community-role", () => ({
   requireBgoModerator: vi.fn(async () => undefined),
 }));
-vi.mock("../../events/event-deadlines", () => ({ deadlineServiceConfigured: () => true }));
 const now = "2026-10-10T12:00:00.000Z";
 const organization = {
   id: "organization",
@@ -278,9 +277,5 @@ describe("community transaction service invariants", () => {
     const { eventService, events } = services();
     await eventService.membershipDeparted("organization", "member");
     expect(events.lock).not.toHaveBeenCalled();
-  });
-  it("rejects stale deadline messages without touching tables", async () => {
-    const { eventService } = services();
-    await expect(eventService.close("event", 2)).resolves.toEqual({ closed: false });
   });
 });

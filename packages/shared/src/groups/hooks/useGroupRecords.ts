@@ -226,6 +226,8 @@ export function useGroupRecords(
     isFetching: paging.isFetching,
     fetchNextPage: () => paging.fetchNextPage({ cancelRefetch: false }),
   });
+  const resource = groupRecordKeys.root(options);
+  const writing = useOptimisticBusy(resource);
   const creations = useOptimisticCreations<CreateGroupVariables, GroupRecordResponse>(
     groupRecordKeys.mutation(options, "", "create"),
   );
@@ -240,9 +242,18 @@ export function useGroupRecords(
               row.name.toLowerCase().includes(query.trim().toLowerCase()),
           )
       : [];
-  const items: ClientGroupRecord[] = local.length
+  const rows: ClientGroupRecord[] = local.length
     ? mergeCreationIntents(window.items, local)
     : window.items;
+  const items = writing()
+    ? rows.map(
+        (row): ClientGroupRecord =>
+          writing([...resource, row.id, "write"]) ||
+          writing([...resource, row.id, "person", options.userId])
+            ? { ...row, pending: true }
+            : row,
+      )
+    : rows;
   return { ...paging, ...window, isPending: paging.isPending && !items.length, items };
 }
 export function useGroupCreationDraft(options: CommunityApiOptions, draftId?: string) {

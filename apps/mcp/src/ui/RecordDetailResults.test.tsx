@@ -5,7 +5,7 @@ import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import type { App } from "@modelcontextprotocol/ext-apps";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { eventId, groupRecord, plannedEvent, plannedTable } from "@/test-fixtures/eventRecords";
 import { RecordDetailResults } from "./RecordDetailResults";
@@ -132,6 +132,8 @@ it("does not fetch public readonly participants and restricts an ordinary member
     "participants",
   );
   expect(screen.getByText(/Public event. Group membership/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Event chat" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Wall" })).toBeNull();
   expect(callServerTool).not.toHaveBeenCalled();
   publicView.unmount();
   callServerTool.mockResolvedValueOnce(
@@ -240,3 +242,120 @@ it("reports a refused host link without abandoning the current table", async () 
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   expect(openLink).toHaveBeenCalledTimes(2);
 });
+
+it("opens authorized planning chat, preserves a pending draft and goes back to Participants", async () => {
+  const pendingMessage = Promise.withResolvers<Awaited<ReturnType<App["callServerTool"]>>>();
+  const author = { id: viewerUserId, username: "viewer", role: "participant" };
+  const event = { ...plannedEvent, canManage: false };
+  callServerTool.mockImplementation((call) => {
+    switch (call.name) {
+      case "list_event_participants":
+        return Promise.resolve(result(call.name, { items: [], nextCursor: null }));
+      case "get_event_social_access":
+        return Promise.resolve(
+          result(call.name, {
+            canChat: true,
+            canReadWall: false,
+            canPost: false,
+            unreadChat: false,
+            photoUploadsAvailable: false,
+          }),
+        );
+      case "list_event_chat_messages":
+        return Promise.resolve(
+          result(call.name, {
+            items: [
+              {
+                id: "first-message",
+                author,
+                text: "See you at the event",
+                createdAt: "2030-06-01T10:00:00Z",
+              },
+            ],
+            nextCursor: null,
+          }),
+        );
+      case "send_event_chat_message":
+        return pendingMessage.promise;
+      default:
+        throw new Error(`Unexpected tool: ${call.name}`);
+    }
+  });
+  show({ kind: "event", data: event }, "participants");
+  expect(await screen.findByText("No participants yet")).toBeVisible();
+  expect(screen.queryByRole("tab", { name: "Wall" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Event chat" }));
+  expect(await screen.findByText("See you at the event")).toBeVisible();
+  expect(screen.queryByRole("tablist")).toBeNull();
+
+  const draft = screen.getByRole("textbox", { name: "Write a message" });
+  const send = screen.getByRole("button", { name: "Send" });
+  fireEvent.change(draft, { target: { value: "I will be there" } });
+  fireEvent.submit(send.closest("form") as HTMLFormElement);
+  await waitFor(() => {
+    expect(send).toBeDisabled();
+    expect(callServerTool).toHaveBeenCalledWith(
+      {
+        name: "send_event_chat_message",
+        arguments: {
+          params: { eventId },
+          body: { text: "I will be there", clientId: expect.any(String) },
+        },
+      },
+      { signal: undefined },
+    );
+  });
+  fireEvent.change(draft, { target: { value: "Bringing snacks as well" } });
+  await act(() => pendingMessage.resolve(result("send_event_chat_message", {})));
+  await waitFor(() => expect(send).toBeEnabled());
+  expect(draft).toHaveValue("Bringing snacks as well");
+
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(await screen.findByText("No participants yet")).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Participants" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.queryByText("See you at the event")).toBeNull();
+  expect(openLink).not.toHaveBeenCalled();
+});
+
+it.each([true, false])(
+  "checks confirmed wall access before reading posts (allowed: %s)",
+  async (allowed) => {
+    callServerTool.mockResolvedValueOnce(
+      result("get_event_social_access", {
+        canChat: allowed,
+        canReadWall: allowed,
+        canPost: false,
+        unreadChat: false,
+        photoUploadsAvailable: false,
+      }),
+    );
+    if (allowed) {
+      callServerTool.mockResolvedValueOnce(
+        result("list_event_wall_posts", { items: [], nextCursor: null }),
+      );
+    }
+    const event = {
+      ...plannedEvent,
+      status: "CONFIRMED" as const,
+      confirmed: {
+        dateId: plannedEvent.dates[0].id,
+        locationId: plannedEvent.locations[0].id,
+        at: "2030-06-01T10:00:00Z",
+      },
+    };
+    show({ kind: "event", data: event });
+    expect(callServerTool).not.toHaveBeenCalled();
+    const wall = screen.getByRole("tab", { name: "Wall" });
+    fireEvent.click(wall);
+    expect(wall).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByText(allowed ? "No posts yet" : "Event wall is unavailable."),
+    ).toBeVisible();
+    expect(callServerTool.mock.calls.map(([call]) => call.name)).toEqual(
+      allowed ? ["get_event_social_access", "list_event_wall_posts"] : ["get_event_social_access"],
+    );
+  },
+);

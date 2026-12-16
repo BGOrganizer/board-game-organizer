@@ -12,6 +12,7 @@ export * from "./contacts/models/friendRequests";
 export * from "./events/dto/eventList";
 export * from "./events/dto/eventProposals";
 export * from "./events/dto/eventRecords";
+export * from "./events/dto/eventSocial";
 export * from "./events/dto/events";
 export * from "./events/models/eventProposal";
 export * from "./events/models/eventRecord";

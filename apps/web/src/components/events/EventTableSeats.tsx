@@ -15,7 +15,7 @@ import {
 } from "@board-game-organizer/shared";
 import { Button, Skeleton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { ArrowUpDown, Clock3, LogOut, Mail, UserRoundX, Vote } from "lucide-react";
+import { ArrowUpDown, Clock3, LogOut, UserRoundX, Vote } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { floatingActionPositionStyle } from "@/components/common/layout/floatingActionStyles";
@@ -24,7 +24,6 @@ import { ContactConfirmDialog } from "@/components/common/ui/ContactConfirmDialo
 import { EmptyList } from "@/components/common/ui/EmptyList";
 import { GroupedList } from "@/components/common/ui/GroupedList";
 import { GuestAvatar } from "@/components/common/ui/GuestAvatar";
-import { IconBadge } from "@/components/common/ui/IconBadge";
 import { UserListRow } from "@/components/common/ui/UserListRow";
 import { UserRoleBadge } from "@/components/common/ui/UserRoleBadge";
 import { NotificationAttentionScope } from "@/components/notifications/NotificationAttentionScope";
@@ -118,26 +117,13 @@ export function EventTableSeats({
           <GroupedList>
             {section.rows.map((item) => {
               if (item.kind === "pending") {
-                const label =
-                  item.phase === "verifying"
-                    ? t`Checking saved changes`
-                    : item.action === "join"
-                      ? t`Joining table`
-                      : item.action === "accept"
-                        ? t`Accepting invitation`
-                        : t`Sending invitation`;
-                const Icon = item.action ? Clock3 : Mail;
                 return (
                   <UserListRow
                     key={item.key}
                     name={formatUsername(item.username, item.name || t`You`)}
                     avatarUrl={item.avatarUrl}
-                    secondary={label}
-                    badge={
-                      <IconBadge icon={Icon} label={label} title={label} color="warning">
-                        <p>{label}</p>
-                      </IconBadge>
-                    }
+                    avatarContent={item.guest ? <GuestAvatar name={item.name} /> : undefined}
+                    pending
                   />
                 );
               }
@@ -203,6 +189,7 @@ export function EventTableSeats({
                     ) : undefined
                   }
                   name={guest ? formatUsername(row.guestName, name) : name}
+                  pending={item.pending}
                   avatarUrl={guest ? null : row.avatarUrl}
                   avatarContent={guest ? <GuestAvatar name={name} /> : undefined}
                   secondary={guest ? t`Guest` : status}

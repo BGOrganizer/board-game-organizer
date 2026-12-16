@@ -28,9 +28,11 @@ it("keeps private native inputs in app-only tool declarations", () => {
       .map(({ name }) => name)
       .toSorted(),
   ).toEqual([
+    "read_event_wall_photo",
     "register_push_subscription",
     "remove_push_subscription",
     "sync_contacts",
+    "upload_event_wall_photo",
     "upload_group_logo_chunk",
   ]);
 });

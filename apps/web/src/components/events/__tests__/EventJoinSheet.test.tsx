@@ -206,8 +206,8 @@ it("renders an unknown join as intent, not an accepted seat, and offers reads wi
       },
     }),
   );
-  await screen.findByRole("button", { name: "Checking saved changes" });
-  expect(screen.getByText("You")).toBeTruthy();
+  expect((await screen.findByText("You")).closest(".opacity-55")).not.toBeNull();
+  expect(screen.queryByRole("button", { name: "Checking saved changes" })).toBeNull();
   const editor = mount(client);
   const reads = fetcher.mock.calls.filter(
     ([, init]) => !init?.method || init.method === "GET",
@@ -318,13 +318,16 @@ it.each(["accept", "invite"] as const)(
         });
     });
     const label = action === "accept" ? "Accepting invitation" : "Sending invitation";
-    await screen.findByRole("button", { name: label });
+    const preview = () => roster.container.querySelector("li.opacity-55");
+    await waitFor(() => expect(preview()).not.toBeNull());
+    expect(preview()).toHaveTextContent(action === "invite" ? "@friend" : "@owner");
+    expect(screen.queryByRole("button", { name: label })).toBeNull();
     await waitFor(() => expect(release).toBeDefined());
     expect(driver.result.current.table.data?.myRegistration?.status).not.toBe("ACCEPTED");
     const respond = release;
     if (!respond) throw new Error("Missing held roster request");
     await act(async () => respond(Response.json({ error: "REJECTED" }, { status: 409 })));
-    await waitFor(() => expect(screen.queryByRole("button", { name: label })).toBeNull());
+    await waitFor(() => expect(preview()).toBeNull());
     roster.unmount();
     driver.unmount();
     clearSessionQueryCache(client);

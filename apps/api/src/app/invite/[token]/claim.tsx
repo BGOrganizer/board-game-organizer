@@ -105,7 +105,7 @@ export default function ClaimInvite({
   }
 
   return (
-    <InviteShell title={i18n._(messages.title)}>
+    <InviteShell title={i18n._(messages.title)} pending={busy}>
       <p>{i18n._(messages.claimHint)}</p>
       <Button
         type="button"
@@ -113,7 +113,7 @@ export default function ClaimInvite({
         onPress={() => void completeClaim()}
         isDisabled={busy || result}
       >
-        {i18n._(busy ? messages.claiming : messages.claim)}
+        {i18n._(messages.claim)}
       </Button>
       {result && (
         <p role="status" style={{ color: "var(--success)" }}>

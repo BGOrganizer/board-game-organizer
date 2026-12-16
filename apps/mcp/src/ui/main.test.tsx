@@ -4,6 +4,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { stubWidgetToastBrowser } from "./__tests__/widgetToastBrowser";
 
 const { bridge, roots } = vi.hoisted(() => ({
   bridge: {
@@ -38,6 +39,7 @@ const originalConfig = { ...z.config() };
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
+  stubWidgetToastBrowser();
 });
 
 afterEach(async () => {
@@ -45,6 +47,7 @@ afterEach(async () => {
     for (const root of roots.splice(0)) root.unmount();
   });
   document.getElementById("root")?.remove();
+  vi.unstubAllGlobals();
   z.config({ ...originalConfig, jitless: originalConfig.jitless });
 });
 

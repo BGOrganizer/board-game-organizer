@@ -66,6 +66,18 @@ export function useMutationFeedback(): MutationFeedback {
         success: t`BoardGameGeek disconnected`,
         error: t`Could not disconnect BoardGameGeek`,
       },
+      send_event_chat_message: { success: t`Message added`, error: t`Could not send message` },
+      publish_event_wall_post: { success: t`Post added`, error: t`Could not publish post` },
+      react_to_event_wall_post: {
+        success: t`Reaction updated`,
+        error: t`Could not update reaction`,
+      },
+      delete_event_wall_post: { success: t`Post removed`, error: t`Could not delete post` },
+      add_event_wall_comment: { success: t`Comment added`, error: t`Could not send comment` },
+      claim_invite: {
+        success: t`Invite accepted`,
+        error: t`Could not claim this invite. Try again.`,
+      },
       create_invite: { success: t`Invite link created`, error: t`Could not create invite link` },
       add_favorite_location: {
         success: t`Location added to favorites`,
@@ -129,14 +141,21 @@ export function useMutationFeedback(): MutationFeedback {
       },
     };
 
-    const success = (action: MutationFeedbackAction) =>
-      toast(messages[action].success, {
+    const success = (message: string) =>
+      toast(message, {
         indicator: createElement(CircleCheck, { className: "h-5 w-5 text-success" }),
       });
     return {
-      onOptimisticUpdate: success,
-      onSuccess: success,
-      onError: (error, action) =>
+      onOptimisticUpdate: (action) =>
+        success(
+          action === "sync_bgg" || action === "sync_contacts"
+            ? t`Synchronization started`
+            : action === "claim_invite"
+              ? t`Invitation response submitted`
+              : t`Change applied`,
+        ),
+      onSuccess: (action) => success(messages[action].success),
+      onError: (error, action, options) =>
         toast.danger(
           action === "ban_group_member" && error.message === "BAN_FROZEN_PARTICIPATION"
             ? t`This user is involved in a frozen public event and cannot be excluded.`
@@ -145,6 +164,7 @@ export function useMutationFeedback(): MutationFeedback {
               : messages[action].error,
           {
             indicator: createElement(CircleX, { className: "h-5 w-5" }),
+            description: options?.rolledBack ? t`Previous state restored.` : undefined,
           },
         ),
     };

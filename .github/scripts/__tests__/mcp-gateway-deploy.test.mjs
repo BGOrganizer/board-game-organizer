@@ -49,6 +49,10 @@ test("each gateway job is dedicated, scoped, and independent from API, APK and r
     "${{ vars.BGO_MCP_GATEWAY_PR_NUMBER }}",
   );
   assert.equal(production.steps[1].with["development-pr"], undefined);
+  assert.equal(
+    development.steps[1].with["preview-alias-scope"],
+    "${{ vars.BGO_VERCEL_PREVIEW_SCOPE }}",
+  );
   for (const [id, job] of [...Object.entries(pr.jobs), ...Object.entries(main.jobs)]) {
     for (const key of ["deploy-development-mcp-gateway", "deploy-production-mcp-gateway"]) {
       if ((job.needs ?? []).includes(key)) assert.match(id, /^deploy-netlify-.*-(api|mcp)$/);
@@ -142,6 +146,10 @@ test("promotion checks source twice, verifies the linked Vercel project, and pin
       git() { echo "$CHECKOUT_HEAD"; }
       sleep() { :; }
       node() {
+        if [[ "$1" == .github/scripts/development-api-alias.mjs ]]; then
+          command node "$@"
+          return
+        fi
         printf 'verify\n' >> "$STAGE/calls"
         local checked=$(grep -c '^verify$' "$STAGE/calls")
         if [[ "$RETRY_ONCE" == "$checked" ]]; then return 1; fi
@@ -190,8 +198,8 @@ test("promotion checks source twice, verifies the linked Vercel project, and pin
           REMOTE_NAME: "bgo-mcp-development",
           REMOTE_SOURCE: source,
           REMOTE_RUN: "72-3",
-          EXPECTED_UPSTREAM:
-            "https://api-development-pr-33-board-game-organizers-projects.vercel.app",
+          BGO_VERCEL_PREVIEW_SCOPE: "bgo3",
+          EXPECTED_UPSTREAM: "https://api-development-pr-33-bgo3.vercel.app",
           STALE: "0",
           STALE_CODE: "1",
           RETRY_ONCE: "0",

@@ -2,7 +2,7 @@
 export const inviteAppOrigin = "https://api.board-game-organizer.com";
 const tokenPattern = "[A-Za-z0-9_-]{22}";
 const developmentOrigin =
-  /^https:\/\/api-development-pr-[1-9][0-9]*-board-game-organizers-projects\.vercel\.app$/;
+  /^https:\/\/api-development-pr-[1-9][0-9]*-(?:board-game-organizers-projects|bgo3)\.vercel\.app$/;
 export function isDevelopmentInviteOrigin(origin: string) {
   return developmentOrigin.test(origin);
 }

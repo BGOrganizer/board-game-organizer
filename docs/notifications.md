@@ -5,7 +5,7 @@ Push delivery follows the device or browser settings. The catalog covers the typ
 current features. Message placeholders stand for the actor, resource or option displayed in the
 app. A link can open the first unread item within the destination tab when the item is still visible.
 Actions through MCP use the same domain writes and produce the same inbox notices as Web and
-Mobile. MCP can also read and update the signed-in user’s Event reminder preference. Each recipient gets the applicable message and destination.
+Mobile. Each recipient gets the applicable message and destination.
 
 ## Contacts
 
@@ -89,8 +89,8 @@ new time and previous time when available. `event_participation_removed` and
 `event_booking_access_lost` describe administrative or access-related removals for the affected
 user and link to an accessible Event or Scheduled. Confirmation includes the recipient's
 confirmed Table names or demonstration assignments. `event_reminder` appears in the global
-inbox for opted-in users about 24 hours before the first confirmed assignment and opens
-Event → Details. Open **Event reminders** in the Notifications toolbar to opt in or out.
+inbox automatically about 24 hours before the first confirmed Table assignment for each eligible
+player or demonstrator. Each person receives one reminder per Event. It opens Event → Details.
 
 ## Tables
 

@@ -44,15 +44,19 @@ export function ProfileBggCard({ bgg }: { bgg: ReturnType<typeof useBggAccount> 
   };
   return (
     <>
-      <ListCard>
-        <View style={{ padding: 16, gap: 12 }}>
+      <ListCard style={busy ? { opacity: 0.55 } : undefined}>
+        <View
+          style={{ padding: 16, gap: 12 }}
+          accessibilityState={{ busy }}
+          testID="profile-bgg-card"
+        >
           <Typography accessibilityRole="header" className="font-semibold text-foreground">
             {t("Your BGG collection")}
           </Typography>
           <Typography className="text-sm text-muted">
             {t("Link your BGG username to use your collection when choosing games.")}
           </Typography>
-          {bgg.account.isPending && !data ? (
+          {bgg.account.isPending && !data && !busy ? (
             <Skeleton style={{ width: "100%", height: 44, borderRadius: 8 }} />
           ) : null}
           {active ? (
@@ -92,11 +96,7 @@ export function ProfileBggCard({ bgg }: { bgg: ReturnType<typeof useBggAccount> 
               <DateTimeInfo startsAt={active.syncedAt} dateStyle="medium" />
             </>
           ) : null}
-          {busy ? (
-            <Typography className="text-sm text-muted">
-              {t("Syncing BoardGameGeek collection")}
-            </Typography>
-          ) : data?.lastAttempt?.status === "success" ? (
+          {!busy && data?.lastAttempt?.status === "success" ? (
             <Typography className="text-sm text-success">{t("Collection up to date")}</Typography>
           ) : null}
           {failed ? (
@@ -116,12 +116,12 @@ export function ProfileBggCard({ bgg }: { bgg: ReturnType<typeof useBggAccount> 
             <RefreshCw size={18} color={accentForeground} accessible={false} />
             <Button.Label>{t("Sync collection")}</Button.Label>
           </Button>
-          {bgg.account.isError ? (
+          {bgg.account.isError && !busy ? (
             <Button variant="secondary" onPress={() => void bgg.account.refetch()}>
               <Button.Label>{t("Try again")}</Button.Label>
             </Button>
           ) : null}
-          <ProfileBggAttribution />
+          <ProfileBggAttribution disabled={busy} />
         </View>
       </ListCard>
       {open ? (

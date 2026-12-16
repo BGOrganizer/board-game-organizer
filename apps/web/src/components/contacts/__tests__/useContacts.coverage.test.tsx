@@ -323,6 +323,7 @@ it.each([0, 2])(
       await task;
     });
     expect(client.getQueryData(key)).toMatchObject({ pages: [{ hasContacts: stored > 0 }] });
+    expect(feedback.onOptimisticUpdate).not.toHaveBeenCalled();
     expect(feedback.onSuccess).not.toHaveBeenCalled();
     expect(feedback.onError).not.toHaveBeenCalled();
   },
@@ -351,8 +352,13 @@ it.each([false, true])(
     expect(client.getQueryData(key)).toEqual(before);
     await waitFor(() => expect(hook.result.current.syncContacts.isError).toBe(true));
     expect(feedback.onSuccess).not.toHaveBeenCalled();
-    if (silent) expect(feedback.onError).not.toHaveBeenCalled();
-    else expect(feedback.onError).toHaveBeenCalledWith(expect.any(Error), "sync_contacts");
+    if (silent) {
+      expect(feedback.onOptimisticUpdate).not.toHaveBeenCalled();
+      expect(feedback.onError).not.toHaveBeenCalled();
+    } else {
+      expect(feedback.onOptimisticUpdate).toHaveBeenCalledWith("sync_contacts");
+      expect(feedback.onError).toHaveBeenCalledWith(expect.any(Error), "sync_contacts");
+    }
   },
 );
 

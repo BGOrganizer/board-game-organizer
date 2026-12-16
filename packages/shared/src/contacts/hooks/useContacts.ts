@@ -664,19 +664,19 @@ export function useContactActions(
         optimisticOperationSignal(queryClient, ["contacts-sync", apiUrl, currentUserId ?? token]),
       ),
     // New contacts → refresh suggestions (which read contactLinks from the DB).
-    onMutate: async () => {
+    onMutate: async ({ silent }) => {
       const operation = await beginOptimisticOperation(
         queryClient,
         ["contacts-sync", apiUrl, currentUserId ?? token],
         { queryKey: contactSuggestionsKey(apiUrl, currentUserId ?? token) },
         (data) => contactSnapshotPresence(data, true),
       );
+      if (!silent && operation.active) feedback?.onOptimisticUpdate?.("sync_contacts");
       return operation;
     },
-    onSuccess: (data, { silent }, operation) => {
+    onSuccess: (data, _variables, operation) => {
       if (!operation?.active) return;
       operation.commit((current) => contactSnapshotPresence(current, data.stored > 0));
-      if (!silent) feedback?.onSuccess?.("sync_contacts");
     },
     onError: async (error, { silent }, operation) => {
       if (operation && !operation.active) return;

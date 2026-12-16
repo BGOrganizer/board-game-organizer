@@ -265,14 +265,17 @@ measureWebFeature(
         expect(url.pathname).toBe(
           `/api/events/${plannedEvent.id}/tables/${plannedTable.id}/guests`,
         );
-        expect(JSON.parse(String(init.body))).toEqual({
+        const input = JSON.parse(String(init.body));
+        expect(input).toEqual({
           name: "Guest Alice",
           email: "alice@example.test",
           requestId: expect.stringMatching(/^[a-f\d-]{36}$/),
         });
         return Response.json({
-          ...seat("guest:4a6bd36e-a27b-4b44-84df-8a4e36ee5f4e"),
+          ...seat(`guest:${input.requestId}`),
+          id: input.requestId,
           kind: "GUEST",
+          seatIndex: 0,
           guestName: "Guest Alice",
           status: "ACCEPTED",
           eventVersion: 2,

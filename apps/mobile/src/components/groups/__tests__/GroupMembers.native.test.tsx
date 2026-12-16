@@ -520,10 +520,9 @@ it("keeps a target busy during an authoritative role write while another member 
   await openManagement("Make moderator");
   await confirm("Make moderator");
   await waitFor(() => expect(writes).toHaveLength(1));
-  const target = screen.getByRole("button", { name: "Manage member: guest" });
-  expect(target).toBeDisabled();
+  expect(screen.getByText("@guest")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Manage member: guest" })).toBeNull();
   expect(screen.getByRole("button", { name: "Manage member: other" })).toBeEnabled();
-  await userEvent.setup().press(target);
   expect(writes).toHaveLength(1);
   await act(() => gate.resolve());
   await waitFor(() =>
@@ -740,7 +739,7 @@ it("keeps an in-flight invitation distinct from an authorized pending member aft
   await mount();
   await ready();
   expect(await screen.findByText("@local-pending")).toBeVisible();
-  expect(screen.getByText("Sending invitation")).toBeVisible();
+  expect(screen.queryByText("Sending invitation")).toBeNull();
   expect(screen.queryByRole("button", { name: "Manage member: local-pending" })).toBeNull();
   await act(() => client.getMutationCache().remove(pending));
   await waitFor(() => expect(screen.queryByText("@local-pending")).toBeNull());

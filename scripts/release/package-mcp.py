@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WEBSITE = "https://board-game-organizer.com"
 REPOSITORY = "https://github.com/BGOrganizer/board-game-organizer"
 ENDPOINTS = {
-    "development": "https://bgo-mcp-development.vercel.app/mcp",
+    "development": "https://bgo-mcp-development-three.vercel.app/mcp",
     "production": "https://api.board-game-organizer.com/mcp",
 }
 LOGO = "./assets/bgo.webp"

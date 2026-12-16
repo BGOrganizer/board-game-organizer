@@ -1,7 +1,7 @@
 "use client";
 
 import { useInvites } from "@board-game-organizer/shared";
-import { Button, Skeleton } from "@heroui/react";
+import { Button } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Copy, UserPlus, UserRoundPlus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -10,8 +10,11 @@ import { useCommunityApi } from "@/lib/useCommunityApi";
 
 export function TableInviteLinkRow({ tableId, disabled }: { tableId: string; disabled: boolean }) {
   const { t } = useLingui();
-  const create = useInvites({ ...useCommunityApi(), token: null, tableId });
-  const data = create.data;
+  const options = useCommunityApi();
+  const create = useInvites({ ...options, token: null, tableId });
+  const signedIn = options.enabled !== false && Boolean(options.userId);
+  const unavailable = disabled || !signedIn || create.isPending;
+  const data = signedIn ? create.data : undefined;
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -27,7 +30,7 @@ export function TableInviteLinkRow({ tableId, disabled }: { tableId: string; dis
     }
   };
   return (
-    <GroupedRow className="flex-wrap">
+    <GroupedRow className={create.isPending ? "flex-wrap opacity-55" : "flex-wrap"}>
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-default">
         <UserRoundPlus className="size-5 text-muted" aria-hidden />
       </span>
@@ -37,7 +40,7 @@ export function TableInviteLinkRow({ tableId, disabled }: { tableId: string; dis
         size="sm"
         variant="primary"
         aria-label={t`Generate invite`}
-        isDisabled={disabled || create.isPending}
+        isDisabled={unavailable}
         onPress={() => {
           setCopied(false);
           create.mutate();
@@ -54,15 +57,12 @@ export function TableInviteLinkRow({ tableId, disabled }: { tableId: string; dis
             isIconOnly
             size="sm"
             variant="outline"
+            isDisabled={unavailable}
             aria-label={copied ? t`Copied!` : t`Copy`}
             onPress={() => void copy(data.link)}
           >
             <Copy className="size-4" aria-hidden />
           </Button>
-        </div>
-      ) : create.isPending ? (
-        <div className="w-full pl-12" role="status" aria-label={t`Creating invite`}>
-          <Skeleton className="h-8 w-full rounded-lg" />
         </div>
       ) : null}
       {create.isError ? (

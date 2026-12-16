@@ -11,15 +11,17 @@ export function ExpandableGroupedRow({
   disclosure,
   summary,
   actions,
+  pending = false,
 }: {
   disclosure: GroupedRowDisclosure;
   summary: ReactNode;
   actions?: ReactNode;
+  pending?: boolean;
 }) {
   const muted = useThemeColor("muted");
   return (
-    <Accordion hideSeparator>
-      <Accordion.Item value="details">
+    <Accordion hideSeparator style={pending ? { opacity: 0.55 } : undefined}>
+      <Accordion.Item value="details" isDisabled={pending}>
         <GroupedRow>
           <View
             style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}
@@ -47,7 +49,10 @@ export function ExpandableGroupedRow({
             </Accordion.Trigger>
           </View>
         </GroupedRow>
-        <Accordion.Content style={{ paddingTop: 0, paddingRight: 12, paddingLeft: 16 }}>
+        <Accordion.Content
+          pointerEvents={pending ? "none" : undefined}
+          style={{ paddingTop: 0, paddingRight: 12, paddingLeft: 16 }}
+        >
           {disclosure.content}
         </Accordion.Content>
       </Accordion.Item>

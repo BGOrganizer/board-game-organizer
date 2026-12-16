@@ -114,6 +114,7 @@ test("group and match lifecycle notifications appear in inbox", async ({ page })
     return route.fulfill({ json: { success: true } });
   });
   await page.goto("/notifications");
+  await expect(page.getByRole("button", { name: "Event reminders" })).toHaveCount(0);
   for (const [kind, title, href] of titles)
     await expect(
       page.getByText(title, { exact: true }).locator("xpath=ancestor::a"),

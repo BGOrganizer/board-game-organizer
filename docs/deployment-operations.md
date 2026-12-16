@@ -65,10 +65,23 @@ These logs do not relax any consent, membership, transaction, duplicate or overl
 ## Event deadlines
 
 The API enforces registration cutoffs on each relevant request. Event confirmation requires an
-explicit manager action. `/api/inngest` verifies provider requests and registers the opted-in
-confirmed Event reminder job. It uses the current deployment's Inngest environment and MongoDB
-database. Verify the canonical API registration and scheduler before verifying reminder delivery.
-The legacy automatic booking and confirmation workers remain retired.
+explicit manager action. `/api/inngest` verifies provider requests and registers the confirmed
+Event reminder job, scheduled every 15 minutes. It uses `INNGEST_SIGNING_KEY`, `INNGEST_ENV` and
+the deployment's `MONGODB_DB_NAME`. Verify the canonical API registration and scheduler before
+verifying reminder delivery.
+
+## Event wall storage
+
+Configure a private Vercel Blob store for each environment. Bind it to the API project for managed
+OIDC, or sync its server-only `BLOB_READ_WRITE_TOKEN` from Infisical. The Netlify API fallback uses
+the token for the same environment. Upload availability is included in the authorized Event social
+access response. Chat and text interactions require only the API and MongoDB.
+
+The API strips image metadata and bounds the original upload and resulting WebP files. Only
+authorized users receive a thumbnail or full photo from the API. Unclaimed uploads expire, and
+linked photos remain available with their post. A signed Inngest maintenance function sweeps up to
+40 expired uploads or pending Blob deletions every six hours. Apply the standard database migration to establish
+the Event chat and wall indexes before enabling them against an existing database.
 
 ## Infisical and deployment isolation
 
@@ -447,8 +460,8 @@ Until that public deployment is ready, generation returns the original working P
 Existing Preview links retain their explicit app action; newly generated links can use automatic
 native routing once the association and fresh APK are installed.
 
-The public Development route redirects browsers only to an exact `/invite/<same token>` on an
-published `api-development-pr-N-board-game-organizers-projects.vercel.app` HTTPS origin, without
+The public Development route redirects browsers only to an exact `/invite/<same token>` on a
+published Development API HTTPS origin in a supported Vercel alias scope, without
 credentials, ports, query strings or fragments. No token is claimed by that route. Native URL
 rewriting discards all incoming parameters and uses the installed app's configured API/session;
 it never forwards Development authentication to Production or switches API from the link.
@@ -482,6 +495,14 @@ response allows the standard Vercel attempt. A blocked team skips Vercel deploym
 Netlify runs only when Vercel is blocked or a required deployment or smoke check fails. API, Web,
 Site and MCP have separate provider jobs. PRs keep their isolated CI and ordinary Development
 lanes. Main uses the verified merge or its pinned release commit.
+
+Set `BGO_VERCEL_PREVIEW_SCOPE` in the GitHub Development environment to `bgo3` for that Vercel
+team. An unset value selects the existing `board-game-organizers-projects` scope. The CI and
+Development API aliases and the Development MCP upstream use that setting. Development invite
+redirects require the existing publication proof on either supported scope. Changing the API
+origin requires a fresh Development APK artifact for publication. Installed builds can receive
+the OTA if their native runtime matches. The isolated CI deployment still verifies and binds
+`clerk-preview-api.board-game-organizer.com` to the exact API Preview branch and deployment.
 
 An API and Web pair must come from the same provider. The smoke check verifies API health and a
 reachable Web page on the exact deploys. A verified Vercel pair stays preferred if an auxiliary

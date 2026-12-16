@@ -72,3 +72,31 @@ it("keeps only the action authorized by the host and removes it after the read r
   expect(card.queryByRole("button", { name: "Mark as read" })).toBeNull();
   expect(card.getByRole("link")).toBeVisible();
 });
+
+it("keeps the notification text and disables its actions and destination during a pending write", () => {
+  const markRead = vi.fn();
+  const remove = vi.fn();
+  renderWithI18n(
+    <NotificationCard
+      notification={unread}
+      busy
+      onRead={markRead}
+      onDelete={remove}
+      renderDestination={(content, className) => (
+        <a href="/events/friday" className={className}>
+          {content}
+        </a>
+      )}
+    />,
+  );
+  const card = screen.getByRole("article");
+  expect(card).toHaveClass("opacity-55");
+  expect(within(card).getByText(unread.title)).toBeVisible();
+  expect(within(card).queryByRole("link")).toBeNull();
+  for (const action of within(card).getAllByRole("button")) {
+    expect(action).toBeDisabled();
+    fireEvent.click(action);
+  }
+  expect(markRead).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
+});

@@ -29,6 +29,7 @@ export type GameListRowProps = {
   children?: ReactNode;
   onPress?: () => void;
   disclosure?: GroupedRowDisclosure;
+  pending?: boolean;
 };
 
 export function GameListRowView({
@@ -42,6 +43,7 @@ export function GameListRowView({
   children,
   onPress,
   disclosure,
+  pending = false,
   renderMetadata,
 }: GameListRowProps & { renderMetadata: (props: MetadataProps) => ReactNode }) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
@@ -49,7 +51,7 @@ export function GameListRowView({
   const [visibleId, setVisibleId] = useState<number>();
   const id = game?.id;
   const expandable = disclosure !== undefined;
-  const needsMetadata = Boolean(game && gameMetadataMissing(game) && visibleId !== id);
+  const needsMetadata = Boolean(!pending && game && gameMetadataMissing(game) && visibleId !== id);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Switching row layouts replaces the observed cover.
   useEffect(() => {
     if (
@@ -105,9 +107,10 @@ export function GameListRowView({
       {children}
     </div>
   );
-  const coverBadge = game
-    ? renderMetadata({ name, game, visible: id === visibleId, size: disclosure ? "md" : "sm" })
-    : null;
+  const coverBadge =
+    !pending && game
+      ? renderMetadata({ name, game, visible: id === visibleId, size: disclosure ? "md" : "sm" })
+      : null;
   const coverWithBadge = (
     <div className="relative shrink-0">
       {image}
@@ -118,6 +121,7 @@ export function GameListRowView({
     return (
       <ExpandableGroupedRow
         disclosure={disclosure}
+        pending={pending}
         summary={
           <>
             {coverWithBadge}
@@ -128,9 +132,9 @@ export function GameListRowView({
       />
     );
   return (
-    <GroupedRow className="w-full flex-wrap">
+    <GroupedRow className="w-full flex-wrap" pending={pending}>
       <div className="relative flex min-w-0 flex-1">
-        {onPress ? (
+        {onPress && !pending ? (
           <Button
             data-form-control
             variant="ghost"

@@ -98,6 +98,7 @@ export function EventSeatOrderEditor({
                   <UserListRow
                     as="div"
                     name={guest ? formatUsername(row.guestName, name) : name}
+                    pending={model.busy}
                     avatarUrl={guest ? null : row.avatarUrl}
                     avatarContent={guest ? <GuestAvatar name={name} /> : undefined}
                     badge={guest ? <EventGuestBadge /> : <UserRoleBadge roles={roles} />}

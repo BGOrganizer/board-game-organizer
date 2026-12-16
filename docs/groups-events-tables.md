@@ -862,6 +862,41 @@ mandatory derived metadata; private Groups without a venue retain local-clock ti
 Old immutable instants are never reinterpreted, and legacy planning clocks change only through an
 explicit edit. The time-zone change never migrates or deletes historical documents.
 
+## Event chat and wall
+
+The Event header opens one chat for managers, demonstrators and participants with an accepted or
+waiting-list registration. Confirmed and finished assignments also grant access while the
+event and parent group remain accessible. An open invitation or visibility of a public Event alone
+does not grant social access. Event lists and details return the recipient's social capabilities
+with the Event. Opening an Event from a cached list shows the chat button and Wall tab at first
+render for the eligible viewer, using the freshest authorized Event data. Chat unread state is
+fetched and updated independently. The API checks the audience on every operation.
+
+The Wall is available for confirmed and finished Events. Admins and moderators publish posts with
+text, photos or both. On mobile, both camera and library photos can be cropped before upload.
+Text-only posts also work when photo storage is unavailable. The eligible audience can comment
+and toggle one reaction per post. Comments from the same user on the same post are spaced by at
+least two seconds. The send action becomes available again without closing the editor or waiting
+for the comments list to refresh. Managers can remove posts. Photo requests verify current
+membership and post visibility.
+Compact chat bubbles show the username and time. Incoming messages align left beside a 24 px
+avatar. Outgoing messages align right without an avatar. Posts and comments show roles under the
+author name.
+The chat read marker advances only through a visible message and owns its unread dot independently
+of Event notices. Reading through the known latest message clears the dot during the write. The
+receipt restores the dot if the server still has unread messages. On Android and iOS, the message
+field and send button sit above the open keyboard
+and return to the bottom of the chat when it closes. The mobile post and comment sheets are
+anchored to the bottom of the visible screen. The post's text and actions stay accessible while
+its text field grows with the draft and scrolls internally for long posts. Cropping or cancelling a
+photo from either source returns to the same draft. Draft photo removal controls sit slightly inside the
+top-right corner of each thumbnail. Attachments scroll independently. In the comment sheet, the list scrolls above the fixed
+reply field. Pending messages, posts and comments appear immediately, dimmed until confirmation.
+A pending post shows local photo previews. Its actions stay disabled during publication. A reaction
+updates the selected emoji and count immediately and disables actions on that post until the server
+responds. Confirming a deletion hides the post immediately. Receipts update the owned Query cache
+before background revalidation, and a failure rolls back only that change.
+
 ## Notification attention
 
 See [Notifications](notifications.md) for current types, messages, icons and inbox destinations.
@@ -869,7 +904,7 @@ See [Notifications](notifications.md) for current types, messages, icons and inb
 Event confirmation and final results are personalized per recipient. Finalized tables share a
 single results notice per Event, with item-level attention for the recipient's tables. Access
 loss and deletion keep recipient-owned informational notices while links fall back to an
-authorized list. Event reminders are opt-in and use the first confirmed assignment for that user.
+authorized list. Event reminders are automatic and use the first confirmed assignment for that user.
 
 - Bell alone retains its numerical unread count and `99+`; navigation retains accessible 8px
   numberless dots. All unread dots use stock HeroUI `danger`, never accent. Card/item dots remain

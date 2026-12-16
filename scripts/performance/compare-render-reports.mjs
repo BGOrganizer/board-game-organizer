@@ -4,7 +4,9 @@ import { hostname } from "node:os";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { confirmedResultRowReplay } from "./confirmed-result-row-replay.mjs";
+import { mobileProfileOwnerReplay } from "./mobile-profile-owner-replay.mjs";
 import { withinRenderCommitBudget } from "./render-commit-counts.mjs";
+import { webMainListsReplay } from "./web-main-lists-replay.mjs";
 
 const initialMain = "466220e26f672ad8de644e0a2c2ce223f02879df";
 // Same-runtime hosted comparisons saw sub-millisecond noise and up to 12.35% phase drift.
@@ -125,6 +127,21 @@ function provenanceFor(options) {
       proof.baseline.reportSha256 === hash(options.baseline),
       "Baseline report digest mismatch",
     );
+    for (const replay of [webMainListsReplay, mobileProfileOwnerReplay]) {
+      const required = options.app === replay.app && options["baseline-ref"] === replay.baseline;
+      const baselineFixture = proof.baseline[replay.fixtureDigest];
+      const currentFixture = proof.current[replay.fixtureDigest];
+      if (required || baselineFixture !== undefined || currentFixture !== undefined) {
+        ensure(
+          required &&
+            proof.baseline[replay.originalDigest] === replay.originalSha256 &&
+            digest.test(baselineFixture ?? "") &&
+            baselineFixture === currentFixture &&
+            hash(resolve(dirname(options.provenance), replay.archive)) === baselineFixture,
+          `Missing matched ${replay.label} replay or its fixture provenance`,
+        );
+      }
+    }
     ensure(
       proof.baseline.instrumentationSha256 === proof.current.instrumentationSha256 &&
         JSON.stringify([...proof.baseline.runner.flags].sort()) ===

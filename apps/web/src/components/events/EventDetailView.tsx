@@ -3,7 +3,7 @@
 import type { ClientEventRecord } from "@board-game-organizer/shared";
 import { Tabs } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { Dices, Info, UsersRound } from "lucide-react";
+import { Dices, Info, MessagesSquare, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { TabBar } from "@/components/common/ui/TabBar";
 import { TabTrigger } from "@/components/common/ui/TabTrigger";
@@ -21,6 +21,7 @@ export function EventDetailView({
   details,
   participants,
   tables,
+  wall,
   tableSearchActive,
 }: {
   event: ClientEventRecord;
@@ -33,12 +34,15 @@ export function EventDetailView({
   details: ReactNode;
   participants: ReactNode;
   tables: ReactNode;
+  wall?: ReactNode;
   tableSearchActive?: boolean;
 }) {
   const { t } = useLingui();
   const showParticipants = !event.sharedResultsOnly && !event.personalAccessOnly;
   const tab =
-    selectedKey === "tables" || (showParticipants && selectedKey === "participants")
+    selectedKey === "tables" ||
+    (showParticipants && selectedKey === "participants") ||
+    (wall && selectedKey === "wall")
       ? selectedKey
       : "details";
   return (
@@ -65,6 +69,7 @@ export function EventDetailView({
               {t`Tables`}
               {tablesBadge}
             </TabTrigger>
+            {wall ? <TabTrigger icon={MessagesSquare} id="wall">{t`Wall`}</TabTrigger> : null}
           </TabBar>
         </div>
         <Tabs.Panel id="details" className="space-y-4 pt-4">
@@ -82,6 +87,11 @@ export function EventDetailView({
             {tables}
           </section>
         </Tabs.Panel>
+        {wall ? (
+          <Tabs.Panel id="wall" className="space-y-4 pt-4">
+            {wall}
+          </Tabs.Panel>
+        ) : null}
       </Tabs>
     </>
   );

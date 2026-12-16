@@ -1,7 +1,10 @@
 import { developmentApiUrl } from "./development-api-alias.mjs";
 
 /** Debug binaries stay on the current, same-repository Development PR. */
-export function mobileDebugContext({ repository, branch, sha, clerkKey }, pulls) {
+export function mobileDebugContext(
+  { repository, branch, sha, clerkKey, previewAliasScope },
+  pulls,
+) {
   if (
     repository !== "BGOrganizer/board-game-organizer" ||
     !branch ||
@@ -20,5 +23,8 @@ export function mobileDebugContext({ repository, branch, sha, clerkKey }, pulls)
       pr.head?.sha === sha,
   );
   if (matches.length !== 1) throw new Error("Exactly one current Development PR required");
-  return { number: matches[0].number, apiUrl: developmentApiUrl(matches[0].number) };
+  return {
+    number: matches[0].number,
+    apiUrl: developmentApiUrl(matches[0].number, previewAliasScope),
+  };
 }

@@ -5,9 +5,21 @@ import { fileURLToPath } from "node:url";
 import { withProtectionBypass } from "../../packages/shared/src/common/api.ts";
 import { requireCurrentPr } from "./ci-current-pr.mjs";
 
-export function developmentApiUrl(number) {
+const legacyScope = "board-game-organizers-projects";
+const previewAliasScopes = [legacyScope, "bgo3"];
+
+function previewApiHost(number, name, scope = legacyScope) {
   if (!/^[1-9][0-9]*$/.test(String(number))) throw new Error("Verified PR number required");
-  return `https://api-development-pr-${number}-board-game-organizers-projects.vercel.app`;
+  if (!previewAliasScopes.includes(scope)) throw new Error("Unrecognized Preview alias scope");
+  return `${name}-pr-${number}-${scope}.vercel.app`;
+}
+
+export function developmentApiUrl(number, scope) {
+  return `https://${previewApiHost(number, "api-development", scope)}`;
+}
+
+export function isDevelopmentApiUrl(value, number) {
+  return previewAliasScopes.some((scope) => value === developmentApiUrl(number, scope));
 }
 
 function previewUrl(value) {
@@ -42,7 +54,9 @@ export async function activateDevelopmentApi(
 ) {
   const api = previewUrl(options.apiUrl);
   const web = previewUrl(options.webUrl);
-  const alias = developmentApiUrl(options.pr.number);
+  const alias = developmentApiUrl(options.pr.number, options.previewAliasScope);
+  if (options.expectedClientUrl !== alias)
+    throw new Error("Development alias changed after APK target selection");
   if (
     !options.token ||
     !options.orgId ||
@@ -116,9 +130,14 @@ export async function activateDevelopmentApi(
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const env = process.env;
+  const scope = env.BGO_VERCEL_PREVIEW_SCOPE || undefined;
   try {
     if (process.argv[2] === "--url") {
-      appendFileSync(env.GITHUB_OUTPUT, `url=${developmentApiUrl(env.PR_NUMBER)}\n`);
+      appendFileSync(env.GITHUB_OUTPUT, `url=${developmentApiUrl(env.PR_NUMBER, scope)}\n`);
+    } else if (process.argv[2] === "--ci-host") {
+      console.log(previewApiHost(env.PR_NUMBER, "api", scope));
+    } else if (process.argv[2] === "--print-url") {
+      console.log(developmentApiUrl(env.PR_NUMBER, scope));
     } else {
       await activateDevelopmentApi({
         apiUrl: env.DEVELOPMENT_API_URL,
@@ -131,6 +150,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         clerkKey: env.CLERK_SECRET_KEY,
         sourceSha: env.OTA_SOURCE_SHA,
         branch: env.GITHUB_HEAD_REF,
+        previewAliasScope: scope,
+        expectedClientUrl: env.EXPECTED_DEVELOPMENT_CLIENT_URL,
         pr: {
           repository: env.GITHUB_REPOSITORY,
           number: env.PR_NUMBER,

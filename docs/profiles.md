@@ -136,7 +136,10 @@ invalidate affected authenticated profile caches without fetching inactive queri
 
 BGG uses the existing real server link/sync/unlink endpoints. The client requests a username, never
 a BGG password or application token. Last-success metadata is distinct from the latest attempt;
-failed publication preserves a previous active snapshot. Explicit synchronization fetches complete
+failed publication preserves a previous active snapshot. While sync runs, the account card is
+dimmed and its controls are disabled. The previous confirmed collection remains usable. A receipt
+that publishes a new snapshot immediately updates the owning profile's cached collection metadata.
+Explicit synchronization fetches complete
 owned (`own=1`) base-game and expansion partitions before publishing either, because BGG can label expansions as
 `boardgame` in a combined collection. The parser also rejects items without explicit `own="1"`;
 wishlist status is retained only for owned games, including owned wishlist entries. Snapshot publication stores personal ratings/wishlist and

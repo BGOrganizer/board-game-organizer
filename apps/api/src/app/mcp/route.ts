@@ -166,7 +166,19 @@ export async function POST(request: Request): Promise<Response> {
       }
       const operation = operationsByName.get(tool.name);
       if (!operation) return Promise.resolve(new Response(null, { status: 404 }));
-      return withMcpActor(identity.userId, () => operation.run(apiOrigin, args, signal));
+      return withMcpActor(identity.userId, async () => {
+        const result = await operation.run(apiOrigin, args, signal);
+        if (operation.name !== "read_event_wall_photo" || !result.ok) return result;
+        if (result.headers.get("content-type") !== "image/webp")
+          return Response.json({ error: "INVALID_EVENT_PHOTO" }, { status: 502 });
+        const bytes = Buffer.from(await result.arrayBuffer());
+        if (bytes.length > 2_000_000)
+          return Response.json({ error: "EVENT_PHOTO_TOO_LARGE" }, { status: 502 });
+        return {
+          summary: { count: 1, hasMore: false },
+          view: { base64: bytes.toString("base64") },
+        };
+      });
     },
     readWidget: () =>
       readFile(resolve(process.cwd(), "../mcp/dist/widget.html"), "utf8").catch(() =>

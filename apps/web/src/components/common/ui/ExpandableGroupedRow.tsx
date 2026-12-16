@@ -10,20 +10,22 @@ export function ExpandableGroupedRow({
   disclosure,
   summary,
   actions,
+  pending = false,
 }: {
   disclosure: GroupedRowDisclosure;
   summary: ReactNode;
   actions?: ReactNode;
+  pending?: boolean;
 }) {
   return (
-    <li>
+    <li className={pending ? "opacity-55" : undefined} aria-disabled={pending || undefined}>
       <Accordion hideSeparator>
-        <Accordion.Item>
+        <Accordion.Item isDisabled={pending}>
           {({ isExpanded }) => (
             <>
               <GroupedRow as="div">
                 <div className="flex min-w-0 flex-1 items-center gap-2">{summary}</div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5" inert={pending}>
                   {actions}
                   <Accordion.Heading>
                     <Accordion.Trigger
@@ -38,7 +40,7 @@ export function ExpandableGroupedRow({
                   </Accordion.Heading>
                 </div>
               </GroupedRow>
-              <Accordion.Panel>
+              <Accordion.Panel inert={pending}>
                 {isExpanded ? (
                   <Accordion.Body className="pt-0 pr-3 pb-3 pl-4">
                     {disclosure.content}

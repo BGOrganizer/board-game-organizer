@@ -1,7 +1,9 @@
 import type { EventVote, OptionVoteVoters } from "@board-game-organizer/schemas";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { plannedEvent } from "@/test-fixtures/eventRecords";
 import { renderWithI18n } from "@/test-utils";
+import { EventOverview } from "../EventOverview";
 import { EventVoteButtons } from "../EventVoteButtons";
 import { OptionVoteVoters as VoterList } from "../OptionVoteVoters";
 
@@ -96,6 +98,50 @@ const voters: OptionVoteVoters = {
   IF_NEEDED: [],
   NO: [{ userId: "unknown", name: null, username: null, avatarUrl: null }],
 };
+
+it("dims and locks only the date or location being saved", () => {
+  const date = plannedEvent.dates[0];
+  const location = plannedEvent.locations[0];
+  const event = {
+    ...plannedEvent,
+    canVote: true,
+    dateVoteRequired: true,
+    locationVoteRequired: true,
+  };
+  const onVote = vi.fn();
+  const overview = (isVoting?: (kind: "date" | "location", id: string) => boolean) => (
+    <EventOverview
+      event={event}
+      namedVotes={{ dates: { [date.id]: voters }, locations: {} }}
+      onVote={onVote}
+      isVoting={isVoting}
+    />
+  );
+  const view = renderWithI18n(overview());
+  const dateButton = () =>
+    screen.getByRole("button", { name: "2030-06-03 20:00: Choose your vote" });
+  const locationButton = () => screen.getByRole("button", { name: "Club venue: Choose your vote" });
+  expect(dateButton()).toBeEnabled();
+  expect(locationButton()).toBeEnabled();
+  view.rerender(overview((kind, id) => kind === "date" && id === date.id));
+  expect(dateButton()).toBeDisabled();
+  expect(dateButton().closest("li")).toHaveClass("opacity-55");
+  expect(
+    screen.getByRole("button", { name: "Vote summary: 2030-06-03 20:00" }).closest("[inert]"),
+  ).not.toBeNull();
+  expect(locationButton()).toBeEnabled();
+  view.rerender(overview((kind, id) => kind === "location" && id === location.id));
+  expect(locationButton()).toBeDisabled();
+  expect(locationButton().closest("li")).toHaveClass("opacity-55");
+  expect(dateButton()).toBeEnabled();
+  fireEvent.click(dateButton());
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Choose your vote" })).getByRole("button", {
+      name: "Yes",
+    }),
+  );
+  expect(onVote).toHaveBeenCalledExactlyOnceWith("date", date.id, "YES");
+});
 
 it("overlaps decorative avatars and separates only the choices that have votes", () => {
   const view = renderWithI18n(<VoterList label="Game" voters={voters} />);

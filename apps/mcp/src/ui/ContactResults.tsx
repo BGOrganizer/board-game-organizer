@@ -1,7 +1,15 @@
-import { formatUsername, hasContactRelationship } from "@board-game-organizer/shared";
+import {
+  beginOptimisticOperation,
+  type ContactAction,
+  formatUsername,
+  hasContactRelationship,
+  optimisticContactUser,
+  optimisticOperationSignal,
+  useOptimisticBusy,
+} from "@board-game-organizer/shared";
 import { Button, Dropdown } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { useMutation } from "@tanstack/react-query";
+import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
@@ -15,6 +23,7 @@ import { PeopleMoreButton } from "./PeopleMoreButton";
 import { callTool, record } from "./protocol";
 import { type PeopleResultProps, usePeoplePages } from "./usePeoplePages";
 import { useWidgetNavigation } from "./WidgetNavigation";
+import { useWidgetToast } from "./WidgetToasts";
 
 const person = z.object({
   id: z.string(),
@@ -27,6 +36,7 @@ const person = z.object({
   isFriend: z.boolean().optional(),
   isFollowing: z.boolean().optional(),
   isFollower: z.boolean().optional(),
+  friendRequest: z.enum(["incoming", "outgoing"]).optional(),
 });
 const relationship = z.object({ profile: person.nullable() });
 const contactPage = z.union([
@@ -53,11 +63,63 @@ const contactOperations = new Map<
   ["cancel_friend_request", "cancel_friend_request"],
 ]);
 
+type ContactPage = z.infer<typeof contactPage>;
+type ContactWrite = { action: ContactAction; targetUserId: string };
+const removedFromList: Partial<Record<ContactAction, string>> = {
+  unfollow: "following",
+  unfriend: "friends",
+  unblock: "blocked",
+  reject_friend_request: "pending",
+  accept_friend_request: "pending",
+  cancel_friend_request: "sent",
+};
+const resolvedRequest = new Set<ContactAction>([
+  "accept_friend_request",
+  "reject_friend_request",
+  "cancel_friend_request",
+  "block",
+]);
+
+function projectContactPage(
+  previous: unknown,
+  { action, targetUserId }: ContactWrite,
+  listType?: string,
+) {
+  const data = previous as InfiniteData<ContactPage> | undefined;
+  if (!data) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      rows: page.rows.flatMap((row) => {
+        if (row.profile?.id !== targetUserId) return [row];
+        if (
+          (action === "block" && listType !== "blocked") ||
+          (removedFromList[action] && removedFromList[action] === listType)
+        )
+          return [];
+        const user = optimisticContactUser(row.profile, action);
+        const friendRequest =
+          action === "friend_request"
+            ? ("outgoing" as const)
+            : resolvedRequest.has(action)
+              ? undefined
+              : user.friendRequest;
+        return [{ ...row, profile: { ...user, friendRequest } }];
+      }),
+    })),
+  };
+}
+
 export function ContactResults(props: PeopleResultProps) {
   const { t } = useLingui();
+  const toast = useWidgetToast();
   const [profileError, setProfileError] = useState(false);
   const { canOpenPath, openPath, openTool } = useWidgetNavigation(props.app);
-  const { pages, invalid } = usePeoplePages(props, contactPage);
+  const client = useQueryClient();
+  const { pages, queryKey, invalid } = usePeoplePages(props, contactPage);
+  const contactKey = ["mcp-contact-write", props.viewerUserId] as const;
+  const busy = useOptimisticBusy(contactKey);
   const query = record(record(props.input)?.query);
   const relationshipType = query?.type;
   const direction = query?.direction;
@@ -85,24 +147,50 @@ export function ContactResults(props: PeopleResultProps) {
       (type === "blocked" && props.operation === "list_blocked_users"),
   );
   const mutation = useMutation({
-    mutationFn: async ({
-      action,
-      targetUserId,
-    }: {
-      action: Exclude<UserActionKey, "profile">;
-      targetUserId: string;
-    }) => {
+    onMutate: async (write: ContactWrite) => {
+      const operation = await beginOptimisticOperation(
+        client,
+        [...contactKey, write.targetUserId],
+        { queryKey, exact: true },
+        (previous) => projectContactPage(previous, write, selectedList?.type),
+      );
+      if (operation.active && operation.modified) toast.optimistic();
+      return operation;
+    },
+    mutationFn: async ({ action, targetUserId }: ContactWrite) => {
       const params = { targetUserId };
+      const signal = optimisticOperationSignal(client, [...contactKey, targetUserId]);
+      signal.throwIfAborted();
       if (action === "accept_friend_request" || action === "reject_friend_request") {
-        await callTool(props.app, "respond_to_friend_request", {
-          params,
-          body: { decision: action === "accept_friend_request" ? "accept" : "reject" },
-        });
+        await callTool(
+          props.app,
+          "respond_to_friend_request",
+          {
+            params,
+            body: { decision: action === "accept_friend_request" ? "accept" : "reject" },
+          },
+          signal,
+          props.viewerUserId,
+        );
       } else {
         const tool = contactOperations.get(action);
-        if (tool) await callTool(props.app, tool, { params });
+        if (tool) await callTool(props.app, tool, { params }, signal, props.viewerUserId);
       }
-      await pages.refetch({ cancelRefetch: false });
+    },
+    onSuccess: (_receipt, _write, operation) => {
+      if (!operation.active) return;
+      operation.commit();
+      if (!operation.modified) toast.success(t`Change applied`);
+      void pages.refetch({ cancelRefetch: false });
+    },
+    onError: async (error, _write, operation) => {
+      if (!operation?.active) return;
+      await operation.reject(error);
+      toast.failedWrite(
+        error,
+        t`Could not complete the action. Try again.`,
+        operation.modified && !operation.active,
+      );
     },
     retry: false,
   });
@@ -128,7 +216,7 @@ export function ContactResults(props: PeopleResultProps) {
         action={
           openTool ? (
             <Dropdown>
-              <Button size="sm" variant="secondary" isDisabled={mutation.isPending}>
+              <Button size="sm" variant="secondary">
                 {selectedList?.label ?? t`Connections`}
                 <ChevronDown className="size-4" aria-hidden />
               </Button>
@@ -160,35 +248,39 @@ export function ContactResults(props: PeopleResultProps) {
         <EmptyList icon={<UsersRound className="size-7" />}>{t`No users found`}</EmptyList>
       ) : null}
       <GroupedList>
-        {Array.from(users.values(), (user) => (
-          <UserListRow
-            key={user.id}
-            name={user.name}
-            avatarUrl={user.avatarUrl}
-            online={user.presence?.online}
-            secondary={formatUsername(user.username, "")}
-            onPress={
-              user.blockedByMe || user.blockedMe ? undefined : () => void openProfile(user.id)
-            }
-            isDisabled={mutation.isPending}
-            badge={hasContactRelationship(user) ? <UserRelationshipBadge user={user} /> : undefined}
-            actions={
-              <UserMenuActions
-                user={user}
-                busy={mutation.isPending || pages.isFetching}
-                friendRequest={friendRequest}
-                onProfile={() => void openProfile(user.id)}
-                onAction={(action) =>
-                  action === "profile"
-                    ? void openProfile(user.id)
-                    : mutation.mutate({ action, targetUserId: user.id })
-                }
-              />
-            }
-          />
-        ))}
+        {Array.from(users.values(), (user) => {
+          const pending = busy([...contactKey, user.id]);
+          return (
+            <UserListRow
+              key={user.id}
+              pending={pending}
+              name={user.name}
+              avatarUrl={user.avatarUrl}
+              online={user.presence?.online}
+              secondary={formatUsername(user.username, "")}
+              onPress={
+                user.blockedByMe || user.blockedMe ? undefined : () => void openProfile(user.id)
+              }
+              badge={
+                hasContactRelationship(user) ? <UserRelationshipBadge user={user} /> : undefined
+              }
+              actions={
+                <UserMenuActions
+                  user={user}
+                  friendRequest={user.friendRequest ?? friendRequest}
+                  onProfile={() => void openProfile(user.id)}
+                  onAction={(action) =>
+                    action === "profile"
+                      ? void openProfile(user.id)
+                      : mutation.mutate({ action, targetUserId: user.id })
+                  }
+                />
+              }
+            />
+          );
+        })}
       </GroupedList>
-      <PeopleMoreButton pages={pages} busy={mutation.isPending} />
+      <PeopleMoreButton pages={pages} />
     </section>
   );
 }

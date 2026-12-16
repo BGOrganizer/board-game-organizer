@@ -5,8 +5,14 @@ export * from "./common/clientMutation";
 export * from "./common/hooks/listFilters";
 export * from "./common/hooks/useClientMutationDraft";
 export * from "./common/hooks/useListSearch";
+export { useOptimisticBusy } from "./common/hooks/useOptimisticBusy";
 export * from "./common/mutationFeedback";
-export { clearSessionQueryCache, optimisticBaseData } from "./common/optimisticOperation";
+export {
+  beginOptimisticOperation,
+  clearSessionQueryCache,
+  optimisticBaseData,
+  optimisticOperationSignal,
+} from "./common/optimisticOperation";
 export * from "./common/recordUserRoles";
 export * from "./common/startupQueries";
 export * from "./common/types";
@@ -43,6 +49,13 @@ export * from "./events/eventTablePeople";
 export * from "./events/eventTableRoster";
 export * from "./events/eventTableSeats";
 export * from "./events/eventVotes";
+export {
+  insertWallReceipt,
+  postChange,
+  removeWallPost,
+  setViewerReaction,
+  updatePages,
+} from "./events/eventWallCache";
 export * from "./events/eventWizardForm";
 export * from "./events/hooks/useEventCutoff";
 export * from "./events/hooks/useEventJoinForm";
@@ -56,12 +69,14 @@ export * from "./events/hooks/useEventRecordActions";
 export * from "./events/hooks/useEventRecordForm";
 export * from "./events/hooks/useEventRecords";
 export * from "./events/hooks/useEventResultsForm";
+export * from "./events/hooks/useEventSocial";
 export * from "./events/hooks/useEventTableRoster";
 export * from "./events/hooks/useRecordListWindow";
 export * from "./events/hooks/useTableGuestActions";
 export * from "./events/hooks/useTableGuestVoteForm";
 export * from "./events/hooks/useTableLeaderboard";
 export * from "./events/hooks/useTableSeatOrder";
+export { useWallCommentCooldown } from "./events/hooks/useWallCommentCooldown";
 export * from "./events/tablePlayerRating";
 export * from "./events/tableScoreForm";
 export * from "./events/tableTitle";
@@ -98,7 +113,6 @@ export * from "./matches/matchCard";
 export * from "./matches/matchContactState";
 export * from "./matches/matchParticipants";
 export * from "./matches/matchResults";
-export * from "./notifications/hooks/useEventReminderPreference";
 export * from "./notifications/hooks/useNotificationAttention";
 export * from "./notifications/hooks/useNotificationChanges";
 export * from "./notifications/hooks/useNotifications";
@@ -108,6 +122,7 @@ export { notificationChangesReadEffect } from "./notifications/notificationChang
 export * from "./notifications/notificationChanges";
 export * from "./notifications/notificationDestination";
 export * from "./notifications/notificationItemChanges";
+export { optimisticNotificationData } from "./notifications/notificationOptimistic";
 export * from "./organizations/organizationActions";
 export * from "./organizations/organizationLogoUpload";
 export * from "./profile/activityFeed";

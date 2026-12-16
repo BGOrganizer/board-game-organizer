@@ -3,7 +3,15 @@
 import { Card } from "@heroui/react";
 import type { ReactNode } from "react";
 
-export function InviteShell({ title, children }: { title: string; children: ReactNode }) {
+export function InviteShell({
+  title,
+  children,
+  pending,
+}: {
+  title: string;
+  children: ReactNode;
+  pending?: boolean;
+}) {
   return (
     <main
       style={{
@@ -14,7 +22,7 @@ export function InviteShell({ title, children }: { title: string; children: Reac
         padding: 24,
       }}
     >
-      <Card>
+      <Card aria-busy={pending} style={pending ? { opacity: 0.55 } : undefined}>
         <Card.Header>
           <h1 style={{ fontSize: 24, fontWeight: 600 }}>{title}</h1>
         </Card.Header>

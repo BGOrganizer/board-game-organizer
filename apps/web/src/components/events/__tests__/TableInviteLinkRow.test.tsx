@@ -11,6 +11,8 @@ const state = vi.hoisted(() => ({
   mutate: vi.fn(),
   useInvites: vi.fn(),
   getToken: vi.fn(),
+  userId: "owner" as string | null,
+  enabled: true,
 }));
 vi.mock("@board-game-organizer/shared", () => ({
   useInvites: (options: unknown) => {
@@ -21,7 +23,8 @@ vi.mock("@board-game-organizer/shared", () => ({
 vi.mock("@/lib/useCommunityApi", () => ({
   useCommunityApi: () => ({
     apiUrl: "https://api.test",
-    userId: "owner",
+    userId: state.userId,
+    enabled: state.enabled,
     getToken: state.getToken,
     protectionBypass: "bypass",
   }),
@@ -30,6 +33,8 @@ beforeEach(() => {
   state.data = undefined;
   state.isPending = false;
   state.isError = false;
+  state.userId = "owner";
+  state.enabled = true;
   vi.clearAllMocks();
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
@@ -70,7 +75,7 @@ it.each(["pending", "disabled"])("does not generate while %s", (mode) => {
   fireEvent.click(button);
   expect(state.mutate).not.toHaveBeenCalled();
   if (mode === "pending")
-    expect(screen.getByRole("status", { name: "Creating invite" })).toBeTruthy();
+    expect(screen.queryByRole("status", { name: "Creating invite" })).toBeNull();
 });
 it("retains the row and retry action after a creation failure", () => {
   state.isError = true;
@@ -86,7 +91,28 @@ it("keeps the existing link visible during regeneration", () => {
   state.isPending = true;
   mount();
   expect(screen.getByText(link)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy" })).toBeDisabled();
   expect(screen.queryByRole("status", { name: "Creating invite" })).toBeNull();
+});
+it.each([
+  { userId: "owner", enabled: false },
+  { userId: null, enabled: true },
+])("conceals the cached link without an active session: %j", (session) => {
+  state.data = { token: "token", link, email: null, expiresAt: "2030-06-01" };
+  const view = mount();
+  expect(screen.getByText(link)).toBeVisible();
+  Object.assign(state, session);
+  view.rerender(
+    <ul>
+      <TableInviteLinkRow tableId="table-id" disabled={false} />
+    </ul>,
+  );
+  expect(screen.queryByText(link)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+  const generate = screen.getByRole("button", { name: "Generate invite" });
+  expect(generate).toBeDisabled();
+  fireEvent.click(generate);
+  expect(state.mutate).not.toHaveBeenCalled();
 });
 it("copies the complete link and resets copied feedback", async () => {
   vi.useFakeTimers();

@@ -20,6 +20,13 @@ describe("isolated Development invite links", () => {
     expect(developmentInviteWebTarget("different-token", web)).toBeNull();
     expect(developmentInviteWebTarget(token, null)).toBeNull();
   });
+  it("accepts the exact Development origin on bgo3", () => {
+    const bgo3Web = `https://api-development-pr-25-bgo3.vercel.app/invite/${token}`;
+    expect(developmentInviteAppLink(bgo3Web)).toBe(
+      `${inviteAppOrigin}${path}?web=${encodeURIComponent(bgo3Web)}`,
+    );
+    expect(developmentInviteWebTarget(token, bgo3Web)).toBe(bgo3Web);
+  });
   it.each([
     "not a URL",
     "https://[",
@@ -41,6 +48,7 @@ describe("isolated Development invite links", () => {
     web.replace("api-development-pr-25", "api-abcdefghi"),
     web.replace("api-development-pr-25", "api-ci-pr-25"),
     web.replace("api-development-pr-25", "api-production"),
+    web.replace("board-game-organizers-projects", "foreign-team"),
     web.replace(".app/", ".app.evil.test/"),
     web.replace("api-development-pr", "API-DEVELOPMENT-PR"),
     web.replace("/invite/a", "/invite/%61"),

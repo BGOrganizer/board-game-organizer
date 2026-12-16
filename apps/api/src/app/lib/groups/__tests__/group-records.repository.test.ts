@@ -55,6 +55,9 @@ function mongoCollection(
     updateOne: vi.fn(async (_filter: Document, _update: Document, _options: Document) => ({
       modifiedCount: 1,
     })),
+    updateMany: vi.fn(async (_filter: Document, _update: Document, _options: Document) => ({
+      modifiedCount: 1,
+    })),
     replaceOne: vi.fn(async (_filter: Document, _replacement: Document, _options: Document) => ({
       modifiedCount: 1,
     })),
@@ -201,6 +204,11 @@ describe("GroupRecordsRepository actual lifecycle and Mongo transaction boundary
             COLLECTIONS.TABLE_REGISTRATIONS,
             COLLECTIONS.EVENT_VOTES,
             COLLECTIONS.EVENT_PROPOSALS,
+            COLLECTIONS.EVENT_CHAT_MESSAGES,
+            COLLECTIONS.EVENT_CHAT_READS,
+            COLLECTIONS.EVENT_WALL_POSTS,
+            COLLECTIONS.EVENT_WALL_COMMENTS,
+            COLLECTIONS.EVENT_WALL_REACTIONS,
             COLLECTIONS.EVENT_TABLES,
           ].map((collection) => ({ collection, filter: { eventId }, options: { session } })),
           {
@@ -247,6 +255,14 @@ describe("GroupRecordsRepository actual lifecycle and Mongo transaction boundary
         },
       ];
       expect(fixture.operations).toEqual(expected);
+      const updatedPhotos = fixture.collection(COLLECTIONS.EVENT_WALL_PHOTOS).updateMany;
+      expect(updatedPhotos.mock.calls).toEqual(
+        events.map(({ id: eventId }) => [
+          { eventId },
+          { $unset: { postId: "" }, $set: { ready: false, expiresAt: new Date(now) } },
+          { session },
+        ]),
+      );
     },
   );
 

@@ -86,7 +86,11 @@ export function TableInviteReview({
     );
   };
   return (
-    <View className="bg-background" style={{ flex: 1 }}>
+    <View
+      className="bg-background"
+      style={{ flex: 1, opacity: pending ? 0.55 : 1 }}
+      accessibilityState={{ busy: pending }}
+    >
       <InputSectionList
         sections={sections}
         stickySectionHeadersEnabled={false}
@@ -216,7 +220,7 @@ export function TableInviteReview({
           isDisabled={disabled || !form.settingsReady || !form.complete}
           onPress={() => void form.submit()}
         >
-          <Button.Label>{t(pending ? "Accepting invitation…" : "Accept invitation")}</Button.Label>
+          <Button.Label>{t("Accept invitation")}</Button.Label>
         </Button>
       </View>
     </View>

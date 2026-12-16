@@ -328,6 +328,7 @@ function Editor({
                     name={location?.name ?? t("Choose a location")}
                     accessibilityLabel={t("Choose a location")}
                     address={location?.address}
+                    pending={Boolean(location && favorites.isBusy?.(location))}
                     onPress={submitting || uploading ? undefined : () => setPicking(true)}
                     leading={
                       location ? (
@@ -341,7 +342,9 @@ function Editor({
                           size="sm"
                           variant="danger-soft"
                           accessibilityLabel={t("Remove location")}
-                          isDisabled={submitting}
+                          isDisabled={
+                            submitting || Boolean(location && favorites.isBusy?.(location))
+                          }
                           onPress={() => setLocation(undefined)}
                         >
                           <X size={18} color={danger} />

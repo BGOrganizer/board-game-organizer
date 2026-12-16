@@ -15,6 +15,7 @@ const options = {
   sourceSha,
   branch: "feature/owned",
   pr: { number: "22" },
+  expectedClientUrl: developmentApiUrl("22"),
 };
 function fixture(fault) {
   const calls = [];
@@ -84,6 +85,8 @@ test("Development client URL is stable per PR and cannot name a CI/production de
     developmentApiUrl("22"),
     "https://api-development-pr-22-board-game-organizers-projects.vercel.app",
   );
+  assert.equal(developmentApiUrl("22", "bgo3"), "https://api-development-pr-22-bgo3.vercel.app");
+  assert.throws(() => developmentApiUrl("22", "foreign-team"), /Unrecognized Preview alias scope/);
   for (const value of ["", "0", "01", "22\nGH_TOKEN=private", "main", "22.vercel.app"])
     assert.throws(() => developmentApiUrl(value));
 });
@@ -105,6 +108,15 @@ test("alias activation follows immutable project/source verification, smoke, non
       .some((args) => args[0] === "get" && args[1] === `${options.apiUrl}/api/admin/sync-user`),
   );
   assert.deepEqual(calls.at(-1), ["get", `${developmentApiUrl("22")}/api/admin/sync-user`]);
+});
+
+test("refuses publication when the configured alias scope changes after selecting the APK URL", async () => {
+  const { calls, dependencies } = fixture();
+  await assert.rejects(
+    activateDevelopmentApi({ ...options, previewAliasScope: "bgo3" }, dependencies),
+    /alias changed after APK target selection/,
+  );
+  assert.deepEqual(calls, []);
 });
 
 test("authenticated deployment metadata can identify its project through project.id", async () => {

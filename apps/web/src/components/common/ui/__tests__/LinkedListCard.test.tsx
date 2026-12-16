@@ -171,9 +171,7 @@ it("shares match/group card padding, keeps actions outside link and blocks optim
   expect(link.closest(".card")?.querySelector(".card__content")?.className).toContain("p-4");
   expect(link.getAttribute("aria-disabled")).toBe("true");
   expect(link.contains(screen.getByRole("button", { name: "Accept" }))).toBe(false);
-  const click = new MouseEvent("click", { bubbles: true, cancelable: true });
-  fireEvent(link, click);
-  expect(click.defaultPrevented).toBe(true);
+  expect(link).not.toHaveAttribute("href");
   fireEvent.click(screen.getByRole("button", { name: "Accept" }));
   expect(onAction).toHaveBeenCalledOnce();
   const legend = screen.getByRole("button", { name: "Legend" });

@@ -76,8 +76,7 @@ it.each(["cover", "thumbnail"] as const)(
         <LinkedListCard
           label="Open resource"
           onPress={navigation}
-          disabled={saving}
-          controlsDisabled={saving}
+          pending={saving}
           artworkLayout={artworkLayout}
           heading={<Text>Resource title</Text>}
           artwork={<View testID="uploaded-artwork" />}
@@ -115,6 +114,12 @@ it.each(["cover", "thumbnail"] as const)(
     );
     expect(screen.queryByRole("button", { name: "Information" })).toBeNull();
     expect(screen.getByText("Cached resource facts")).toBeVisible();
+    expect(
+      screen.container.queryAll((node) => StyleSheet.flatten(node.props.style)?.opacity === 0.55)
+        .length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByLabelText("Saving")).toBeNull();
+    expect(screen.queryByLabelText("Verifying")).toBeNull();
     expect(screen.getByRole("button", { name: "Open resource" })).toBeDisabled();
     await userEvent.setup().press(screen.getByRole("button", { name: "Open resource" }));
     expect(navigation).not.toHaveBeenCalled();
@@ -190,7 +195,7 @@ it("keeps complete artwork behind a naturally wrapping detail heading and contro
         title={title}
         icon={Dices}
         background={<View testID="detail-background" />}
-        titleAccessory={<ClientRecordBadge iconOnly phase="saving" />}
+        titleAccessory={<ClientRecordBadge iconOnly phase="failed" />}
         titleAction={
           <Button accessibilityLabel="Notifications">
             <Button.Label>Notices</Button.Label>

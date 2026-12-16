@@ -10,13 +10,11 @@ export function GroupMemberActions({
   person,
   busy,
   onAction,
-  onOpenChange,
 }: {
   group: GroupRecordResponse;
   person: GroupPersonResponse;
   busy: boolean;
   onAction: (action: GroupPersonAction) => void;
-  onOpenChange: (open: boolean) => void;
 }) {
   const t = useT(),
     foreground = useThemeColor("foreground");
@@ -49,7 +47,6 @@ export function GroupMemberActions({
       busy={busy}
       items={items.filter((item) => allowed.includes(item.action))}
       onAction={onAction}
-      onOpenChange={onOpenChange}
     />
   );
 }

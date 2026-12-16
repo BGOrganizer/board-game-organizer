@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { eventId, seat, tableId } from "@/test-fixtures/eventRecords";
+import { eventId, optionId, plannedTable, seat, tableId } from "@/test-fixtures/eventRecords";
 
 const options = {
   apiUrl: "https://guest-host.test",
@@ -16,7 +16,13 @@ const options = {
   getToken: async () => "event-manager",
 };
 const collection = `/api/events/${eventId}/tables/${tableId}/guests`;
-const guest = { ...seat("guest"), eventVersion: 2 };
+const guest = {
+  ...seat("guest"),
+  kind: "GUEST",
+  guestName: "Guest Alice",
+  seatIndex: 0,
+  eventVersion: 2,
+};
 const clients: QueryClient[] = [];
 const details = { name: "Guest Alice" };
 
@@ -28,9 +34,13 @@ function setup() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
+  const feedback = { onOptimisticUpdate: vi.fn(), onSuccess: vi.fn(), onError: vi.fn() };
   return {
     client,
-    ...renderHook(() => useTableGuestActions(options, eventId, tableId), { wrapper }),
+    feedback,
+    ...renderHook(() => useTableGuestActions({ ...options, feedback }, eventId, tableId), {
+      wrapper,
+    }),
   };
 }
 
@@ -51,7 +61,7 @@ afterEach(() => {
 });
 
 it("keeps one registration in flight, retries with the same receipt ID, and starts a new request after success", async () => {
-  const { result } = setup();
+  const { result, feedback } = setup();
   const responses: ((response: Response) => void)[] = [];
   const send = transport(() => new Promise<Response>((resolve) => responses.push(resolve)));
   const onSaved = vi.fn();
@@ -62,18 +72,34 @@ it("keeps one registration in flight, retries with the same receipt ID, and star
     result.current.addGuest({ name: "Another guest" }, untouched);
   });
   await waitFor(() => expect(responses).toHaveLength(1));
+  expect(feedback.onOptimisticUpdate).toHaveBeenCalledExactlyOnceWith("add_table_guest");
+  expect(feedback.onSuccess).not.toHaveBeenCalled();
   await act(() => responses[0](Response.json({ error: "UNAVAILABLE" }, { status: 503 })));
   await waitFor(() => expect(result.current.add.isError).toBe(true));
+  expect(feedback.onError).toHaveBeenCalledExactlyOnceWith(
+    expect.any(Error),
+    "verify_saved_changes",
+  );
 
   act(() => result.current.addGuest(details, onSaved));
   await waitFor(() => expect(responses).toHaveLength(2));
-  await act(() => responses[1](Response.json(guest)));
+  await act(() =>
+    responses[1](
+      Response.json({ ...guest, id: JSON.parse(String(send.mock.calls[1][1]?.body)).requestId }),
+    ),
+  );
   await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
 
   act(() => result.current.addGuest(details, onSaved));
   await waitFor(() => expect(responses).toHaveLength(3));
-  await act(() => responses[2](Response.json(guest)));
+  await act(() =>
+    responses[2](
+      Response.json({ ...guest, id: JSON.parse(String(send.mock.calls[2][1]?.body)).requestId }),
+    ),
+  );
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+  expect(feedback.onOptimisticUpdate).toHaveBeenCalledTimes(3);
+  expect(feedback.onSuccess).not.toHaveBeenCalled();
 
   const bodies = send.mock.calls.map(([url, init]) => {
     expect(new URL(url).pathname).toBe(collection);
@@ -133,10 +159,227 @@ it("writes only preferences and invalidates related owned records after an ackno
   for (const key of other) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
 });
 
+it("projects guest preferences during the request and keeps the accepted server receipt", async () => {
+  const { client, result, feedback } = setup();
+  const registrationId = "guest/one";
+  const { queryKey } = tableGuestVotesQuery(options, eventId, tableId, registrationId);
+  const initial = { guestName: details.name, dateVotes: {}, locationVotes: {}, gameVotes: {} };
+  client.setQueryData(queryKey, initial);
+  let reply!: (response: Response) => void;
+  transport(
+    () =>
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+  );
+  act(() =>
+    result.current.vote.mutate({
+      registrationId,
+      votes: [
+        { kind: "game", tableId, gameId: 1, vote: "YES" },
+        { kind: "date", optionId, vote: "IF_NEEDED" },
+        { kind: "location", optionId, vote: "NO" },
+      ],
+    }),
+  );
+  await waitFor(() =>
+    expect(client.getQueryData(queryKey)).toEqual({
+      ...initial,
+      gameVotes: { "1": "YES" },
+      dateVotes: { [optionId]: "IF_NEEDED" },
+      locationVotes: { [optionId]: "NO" },
+    }),
+  );
+  expect(feedback.onOptimisticUpdate).toHaveBeenCalledExactlyOnceWith("set_event_vote");
+  const saved = { ...initial, gameVotes: { "1": "IF_NEEDED" } };
+  await act(() => reply(Response.json(saved)));
+  await waitFor(() => expect(result.current.vote.isSuccess).toBe(true));
+  expect(client.getQueryData(queryKey)).toEqual(saved);
+  expect(feedback.onSuccess).not.toHaveBeenCalled();
+});
+
+const managed = { ...plannedTable, canManage: true };
+const rosterKey = [...eventRecordKeys.root(options), "seats", eventId, tableId, false, ""];
+const guestRequestId = "00000000-0000-4000-8000-000000000001";
+const guestReceipt = { ...guest, id: guestRequestId, userId: `guest:${guestRequestId}` };
+const initialSeat = { ...seat("first"), seatIndex: 1 };
+const firstPage = { items: [initialSeat], nextCursor: null };
+const roster = { pages: [firstPage], pageParams: [undefined] };
+
+it.each([0, null])(
+  "hydrates a complete manager roster after a guest receipt with seat %s",
+  async (seatIndex) => {
+    const { client, result } = setup();
+    const tableKey = eventRecordKeys.table(options, eventId, tableId);
+    const filteredKey = [...rosterKey.slice(0, -1), "first"];
+    client.setQueryData(tableKey, managed);
+    client.setQueryData(rosterKey, roster);
+    client.setQueryData(filteredKey, roster);
+    const receipt = { ...guestReceipt, seatIndex };
+    transport(() => Response.json(receipt));
+
+    await act(async () => {
+      await result.current.add.mutateAsync({ ...details, requestId: guestRequestId });
+    });
+    expect(client.getQueryData(rosterKey)).toEqual({
+      ...roster,
+      pages: [
+        {
+          ...firstPage,
+          items: [
+            initialSeat,
+            expect.objectContaining({
+              id: receipt.id,
+              position: seatIndex === null ? "WAITING" : "SEATED",
+              seatIndex,
+              name: details.name,
+              username: null,
+              avatarUrl: null,
+            }),
+          ],
+        },
+      ],
+    });
+    expect(client.getQueryData(filteredKey)).toEqual(roster);
+  },
+);
+
+it.each([
+  ["missing table", undefined, roster],
+  ["lost manager access", { ...managed, canManage: false }, roster],
+  ["already confirmed table", { ...managed, eventStatus: "CONFIRMED" }, roster],
+  ["more recent table", { ...managed, eventVersion: 3 }, roster],
+  ["cold roster", managed, undefined],
+  [
+    "partially loaded roster",
+    managed,
+    { ...roster, pages: [{ ...firstPage, nextCursor: "more" }] },
+  ],
+  [
+    "multi-page roster",
+    managed,
+    { pages: [firstPage, firstPage], pageParams: [undefined, "more"] },
+  ],
+  [
+    "matching guest",
+    managed,
+    { ...roster, pages: [{ ...firstPage, items: [{ ...initialSeat, id: guestRequestId }] }] },
+  ],
+  [
+    "occupied seat",
+    managed,
+    { ...roster, pages: [{ ...firstPage, items: [{ ...initialSeat, seatIndex: 0 }] }] },
+  ],
+])("keeps the authoritative snapshot with %s", async (_label, table, cached) => {
+  const { client, result } = setup();
+  client.setQueryData(eventRecordKeys.table(options, eventId, tableId), table);
+  client.setQueryData(rosterKey, cached);
+  transport(() => Response.json(guestReceipt));
+  await act(async () => {
+    await result.current.add.mutateAsync({ ...details, requestId: guestRequestId });
+  });
+  expect(client.getQueryData(rosterKey)).toEqual(cached);
+});
+
+it.each([
+  { id: optionId },
+  { eventId: optionId },
+  { tableId: optionId },
+  { kind: "SELF" },
+  { status: "PENDING" },
+  { guestName: "Another guest" },
+  { seatIndex: undefined },
+])("rejects an invalid guest receipt without replacing the roster (%j)", async (invalid) => {
+  const { client, result } = setup();
+  client.setQueryData(eventRecordKeys.table(options, eventId, tableId), managed);
+  client.setQueryData(rosterKey, roster);
+  transport(() => Response.json({ ...guestReceipt, ...invalid }));
+  await act(async () => {
+    await expect(
+      result.current.add.mutateAsync({ ...details, requestId: guestRequestId }),
+    ).rejects.toThrow("MUTATION_READ_UNVERIFIED");
+  });
+  expect(client.getQueryData(rosterKey)).toEqual(roster);
+});
+
+it("rolls back a rejected guest ballot and preserves other guest preferences", async () => {
+  const { client, result, feedback } = setup();
+  const registrationId = "guest/one";
+  const { queryKey } = tableGuestVotesQuery(options, eventId, tableId, registrationId);
+  const otherKey = tableGuestVotesQuery(options, eventId, tableId, "guest/two").queryKey;
+  const initial = { guestName: details.name, dateVotes: {}, locationVotes: {}, gameVotes: {} };
+  const other = { ...initial, guestName: "Guest Bea" };
+  client.setQueryData(queryKey, initial);
+  client.setQueryData(otherKey, other);
+  feedback.onError.mockImplementation(() => expect(client.getQueryData(queryKey)).toEqual(initial));
+  let reply!: (response: Response) => void;
+  transport(
+    () =>
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+  );
+  act(() =>
+    result.current.vote.mutate({
+      registrationId,
+      votes: [{ kind: "game", tableId, gameId: 1, vote: "YES" }],
+    }),
+  );
+  await waitFor(() =>
+    expect(client.getQueryData(queryKey)).toEqual({ ...initial, gameVotes: { 1: "YES" } }),
+  );
+  expect(client.getQueryData(otherKey)).toEqual(other);
+  await act(() => reply(Response.json({ error: "INVALID_VOTE" }, { status: 400 })));
+  await waitFor(() => expect(result.current.vote.isError).toBe(true));
+  expect(client.getQueryData(queryKey)).toEqual(initial);
+  expect(client.getQueryData(otherKey)).toEqual(other);
+  expect(feedback.onError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), "set_event_vote", {
+    rolledBack: true,
+  });
+});
+
+it("reports a rejected guest vote without claiming a cold cache was restored", async () => {
+  const { result, feedback } = setup();
+  transport(() => Response.json({ error: "INVALID_VOTE" }, { status: 400 }));
+  await act(async () => {
+    await expect(
+      result.current.vote.mutateAsync({
+        registrationId: "guest/one",
+        votes: [{ kind: "game", tableId, gameId: 1, vote: "YES" }],
+      }),
+    ).rejects.toThrow("INVALID_VOTE");
+  });
+  expect(feedback.onOptimisticUpdate).toHaveBeenCalledExactlyOnceWith("set_event_vote");
+  expect(feedback.onError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), "set_event_vote");
+});
+
+it("reports an authentication failure without claiming the removed guest data was restored", async () => {
+  const { client, result, feedback } = setup();
+  const registrationId = "guest/one";
+  const { queryKey } = tableGuestVotesQuery(options, eventId, tableId, registrationId);
+  client.setQueryData(queryKey, {
+    guestName: details.name,
+    dateVotes: {},
+    locationVotes: {},
+    gameVotes: {},
+  });
+  transport(() => Response.json({ error: "UNAUTHORIZED" }, { status: 401 }));
+  await act(async () => {
+    await expect(
+      result.current.vote.mutateAsync({
+        registrationId,
+        votes: [{ kind: "game", tableId, gameId: 1, vote: "YES" }],
+      }),
+    ).rejects.toThrow("UNAUTHORIZED");
+  });
+  expect(client.getQueryData(queryKey)).toBeUndefined();
+  expect(feedback.onError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), "set_event_vote");
+});
+
 it.each(["add", "vote"] as const)(
   "drops a delayed %s receipt after the session owner has been cleared",
   async (kind) => {
-    const { client, result } = setup();
+    const { client, result, feedback } = setup();
     let respond: (response: Response) => void = () => {};
     const send = transport(
       () =>
@@ -157,6 +400,8 @@ it.each(["add", "vote"] as const)(
     await waitFor(() => expect(result.current[kind].error?.message).toBe("MUTATION_OWNER_CHANGED"));
     expect(client.getQueryCache().getAll()).toEqual([]);
     expect(onSaved).not.toHaveBeenCalled();
+    expect(feedback.onError).not.toHaveBeenCalled();
+    expect(feedback.onSuccess).not.toHaveBeenCalled();
   },
 );
 

@@ -3,7 +3,6 @@ import {
   BGG_COLLECTION_INDEXES,
   BLOCK_INDEXES,
   EVENT_BOOKING_INDEXES,
-  EVENT_DEADLINE_DELIVERY_INDEXES,
   EVENT_INDEXES,
   EVENT_PROPOSAL_INDEXES,
   EVENT_RECORD_INDEXES,
@@ -82,8 +81,29 @@ export async function migrate(db: Db) {
     [COLLECTIONS.TABLE_GUEST_CONTACTS, [{ key: { eventId: 1 } }, { key: { tableId: 1 } }]],
     [COLLECTIONS.EVENT_VOTES, EVENT_VOTER_INDEXES],
     [COLLECTIONS.EVENT_PROPOSALS, EVENT_PROPOSAL_INDEXES],
+    [
+      COLLECTIONS.EVENT_CHAT_MESSAGES,
+      [
+        { key: { eventId: 1, sequence: -1 }, unique: true },
+        { key: { eventId: 1, authorId: 1, clientId: 1 }, unique: true },
+        { key: { eventId: 1, authorId: 1, createdAt: 1 } },
+      ],
+    ],
+    [COLLECTIONS.EVENT_CHAT_READS, [{ key: { eventId: 1 } }]],
+    [COLLECTIONS.EVENT_WALL_POSTS, [{ key: { eventId: 1, _id: -1 } }]],
+    [
+      COLLECTIONS.EVENT_WALL_COMMENTS,
+      [
+        { key: { eventId: 1, postId: 1, _id: 1 } },
+        { key: { eventId: 1, authorId: 1, createdAt: 1 } },
+      ],
+    ],
+    [COLLECTIONS.EVENT_WALL_REACTIONS, [{ key: { eventId: 1, postId: 1 } }]],
+    [
+      COLLECTIONS.EVENT_WALL_PHOTOS,
+      [{ key: { eventId: 1, postId: 1 } }, { key: { expiresAt: 1, _id: 1 } }],
+    ],
     [COLLECTIONS.EVENT_BOOKINGS, EVENT_BOOKING_INDEXES],
-    [COLLECTIONS.EVENT_DEADLINE_DELIVERIES, EVENT_DEADLINE_DELIVERY_INDEXES],
     [COLLECTIONS.PLAYER_RATINGS, PLAYER_RATING_INDEXES],
     [COLLECTIONS.RATING_EVENTS, RATING_EVENT_INDEXES],
     [COLLECTIONS.NOTIFICATIONS, NOTIFICATION_INDEXES],

@@ -42,7 +42,7 @@ it("keeps leave/removal destructive, confirmed and target-pending-disabled; view
   expect(table).toMatch(/version:\s*confirm\.version/);
   expect(source("events/EventInvitationPicker")).toMatch(/event\??\.canInvite/);
 });
-it("uses grouped games, virtualized user places, avatar badges and one explicit preference chooser", () => {
+it("uses grouped games, virtualized user places and one explicit preference chooser", () => {
   const table = source("events/EventTableOverview"),
     roster = source("events/EventTableSeats"),
     vote = source("events/EventVoteButtons");
@@ -55,7 +55,6 @@ it("uses grouped games, virtualized user places, avatar badges and one explicit 
   expect(roster).toContain("roster.waitingRows");
   expect(roster).toContain("<UserListRow");
   expect(roster).toContain("<AddUserRow");
-  expect(roster).toContain("badge={{");
   expect(roster).toContain('t("Seats list")');
   expect(roster).toContain("<EventSeatListHeading");
   expect(source("events/EventSeatListHeading")).not.toContain("<HelpPopover");

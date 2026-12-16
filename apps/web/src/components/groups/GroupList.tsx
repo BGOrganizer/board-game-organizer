@@ -117,16 +117,7 @@ export function GroupList({
           </div>
         ) : null}
         {items.map((group) => (
-          <GroupCard
-            key={group.id}
-            group={group}
-            checking={group.optimistic?.phase === "verifying" && list.isFetching}
-            onVerify={
-              group.optimistic?.phase === "verifying"
-                ? () => void list.refetch({ cancelRefetch: false })
-                : undefined
-            }
-          />
+          <GroupCard key={group.id} group={group} />
         ))}
         {!list.isPending && !list.isError && !list.hasNextPage && !list.items.length ? (
           <EmptyList icon={<UsersRound className="size-7" />}>{t`No groups found`}</EmptyList>

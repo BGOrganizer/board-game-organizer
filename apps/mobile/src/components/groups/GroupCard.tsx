@@ -3,13 +3,12 @@ import type { ClientGroupRecord } from "@board-game-organizer/shared";
 import { useNotificationAttentionContext } from "@board-game-organizer/shared";
 import { useLingui } from "@lingui/react";
 import { type Href, useRouter } from "expo-router";
-import { Button } from "heroui-native/button";
 import { useThemeColor } from "heroui-native/hooks";
 import { Typography } from "heroui-native/text";
-import { CalendarDays, RefreshCw, UsersRound } from "lucide-react-native";
+import { CalendarDays, UsersRound } from "lucide-react-native";
 import { memo } from "react";
 import { View } from "react-native";
-import { ClientRecordBadge, useClientRecordStatus } from "@/components/common/ui/ClientRecordBadge";
+import { ClientRecordBadge } from "@/components/common/ui/ClientRecordBadge";
 import { LinkedListCard } from "@/components/common/ui/LinkedListCard";
 import { ListCardBody } from "@/components/common/ui/ListCardBody";
 import { useT } from "@/lib/i18n";
@@ -20,8 +19,6 @@ type Props = {
   group: ClientGroupRecord;
   attentionTarget?: NotificationAttentionTarget;
   href?: Href;
-  onVerify?: () => void;
-  checking?: boolean;
 };
 
 export const GroupCard = memo(function GroupCard(props: Props) {
@@ -35,16 +32,15 @@ export const GroupCard = memo(function GroupCard(props: Props) {
 const GroupCardContent = memo(function GroupCardContent({
   group,
   href,
-  onVerify,
-  checking = false,
   notificationCount: count,
 }: Props & { notificationCount?: number }) {
   const t = useT(),
     router = useRouter(),
     muted = useThemeColor("muted");
   const { i18n } = useLingui();
-  const local = group.optimistic,
-    status = useClientRecordStatus(local?.phase);
+  const local = group.optimistic;
+  const failed = local?.phase === "failed";
+  const awaiting = group.pending || Boolean(local && local.phase !== "failed");
   const events = group.canViewEvents && group.eventCount !== null;
   return (
     <LinkedListCard
@@ -52,36 +48,21 @@ const GroupCardContent = memo(function GroupCardContent({
         <ListCardBody
           title={group.name}
           titleIcon={<UsersRound size={16} color={muted} accessible={false} />}
+          titleAccessory={failed ? <ClientRecordBadge phase="failed" iconOnly /> : undefined}
           unread={Boolean(count)}
-          titleAccessory={<ClientRecordBadge phase={local?.phase} iconOnly />}
         />
       }
-      label={`${status || t("Open group")}: ${group.name}`}
+      label={`${failed ? t("Not saved. Edit draft") : t("Open group")}: ${group.name}`}
       notificationCount={count}
       artworkLayout="cover"
       artwork={<GroupArtwork group={group} status="none" presentation="cover" />}
       leadingActions={<GroupCardIndicators group={group} />}
-      controlsDisabled={local?.phase === "saving"}
-      disabled={Boolean(local && local.phase !== "failed")}
       onPress={() =>
         local
           ? router.push({ pathname: "/group/wizard", params: { draftId: local.draftId } })
           : router.push(href ?? { pathname: "/group/[groupId]", params: { groupId: group.id } })
       }
-      actions={
-        local?.phase === "verifying" && onVerify ? (
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            accessibilityLabel={t("Check saved changes")}
-            isDisabled={checking}
-            onPress={onVerify}
-          >
-            <RefreshCw size={18} color={muted} />
-          </Button>
-        ) : undefined
-      }
+      pending={awaiting}
     >
       <View
         style={{

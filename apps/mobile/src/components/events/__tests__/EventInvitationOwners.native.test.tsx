@@ -181,6 +181,7 @@ async function http(input: RequestInfo | URL, init?: RequestInit) {
         kind: "GUEST",
         guestName: body.name,
         status: "ACCEPTED",
+        seatIndex: 0,
         eventVersion: event.version + 1,
       });
     }
@@ -689,6 +690,10 @@ it("keeps guest name and optional email after refusal and fences duplicate submi
     path: `/api/events/${event.id}/tables/${table.id}/guests`,
     body: { name: "Guest Volunteer", email: "volunteer@example.test" },
   });
+  // HeroUI also exposes the toast copy it uses for layout measurement.
+  expect(await screen.findAllByRole("button", { name: "Dismiss notification" })).not.toHaveLength(
+    0,
+  );
   const close = screen.getByRole("button", { name: "Close" });
   expect(close).toBeDisabled();
   await user.press(close);
@@ -696,7 +701,8 @@ it("keeps guest name and optional email after refusal and fences duplicate submi
   expect(io.back).not.toHaveBeenCalled();
   expect(writes).toHaveLength(1);
   await act(() => resolve());
-  expect(await screen.findByText("Could not add guest. Try again.")).toBeOnTheScreen();
+  const errorMessages = await screen.findAllByText("Could not add guest. Try again.");
+  expect(errorMessages.map(({ props }) => props.accessibilityRole)).toContain("alert");
   expect(name).toHaveDisplayValue(" Guest Volunteer ");
   expect(email).toHaveDisplayValue(" volunteer@example.test ");
   expect(io.back).not.toHaveBeenCalled();

@@ -652,10 +652,11 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
           EXPECTED_BRANCH: ${{ github.head_ref }}
-          CI_ALIAS: api-pr-${{ github.event.pull_request.number }}-board-game-organizers-projects.vercel.app
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BGO_VERCEL_PREVIEW_SCOPE: ${{ vars.BGO_VERCEL_PREVIEW_SCOPE }}
         run: |
           set -euo pipefail
-          [[ "$CI_ALIAS" =~ ^api-pr-[1-9][0-9]*-board-game-organizers-projects[.]vercel[.]app$ ]] || exit 1
+          CI_ALIAS=$(node .github/scripts/development-api-alias.mjs --ci-host)
           info=$(vercel inspect "$DEPLOYMENT_URL" --json --token="$VERCEL_TOKEN")
           deployment_id=$(jq -er '.id' <<< "$info")
           vercel api "/v13/deployments/$deployment_id" --raw --token="$VERCEL_TOKEN" |
@@ -1323,6 +1324,7 @@ jobs:
           target: development
           project-id: ${{ vars.VERCEL_MCP_GATEWAY_PROJECT_ID }}
           development-pr: ${{ vars.BGO_MCP_GATEWAY_PR_NUMBER }}
+          preview-alias-scope: ${{ vars.BGO_VERCEL_PREVIEW_SCOPE }}
           base-sha: ${{ github.event.pull_request.base.sha }}
           vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
@@ -1383,6 +1385,7 @@ jobs:
         id: client-url
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          BGO_VERCEL_PREVIEW_SCOPE: ${{ vars.BGO_VERCEL_PREVIEW_SCOPE }}
         run: node .github/scripts/development-api-alias.mjs --url
 
       - name: Mark verified Vercel candidate
@@ -1820,6 +1823,8 @@ jobs:
           OTA_SOURCE_SHA: ${{ github.sha }}
           DEVELOPMENT_API_URL: ${{ needs.select-development.outputs.api-url }}
           DEVELOPMENT_WEB_URL: ${{ needs.select-development.outputs.web-client-url }}
+          BGO_VERCEL_PREVIEW_SCOPE: ${{ vars.BGO_VERCEL_PREVIEW_SCOPE }}
+          EXPECTED_DEVELOPMENT_CLIENT_URL: ${{ needs.select-development.outputs.api-client-url }}
           VERCEL_API_PROJECT_ID: ${{ secrets.VERCEL_API_PROJECT_ID }}
           VERCEL_WEB_PROJECT_ID: ${{ secrets.VERCEL_WEB_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

@@ -138,10 +138,13 @@ it("optimistically shows the moderator role, then rolls back only a rejected rol
       { name: "Make moderator" },
     ),
   );
-  await screen.findByRole("button", { name: "Moderator" });
+  const pendingRole = await screen.findByText("Moderator");
+  expect(pendingRole.closest("li")).toHaveClass("opacity-55");
+  expect(screen.queryByRole("button", { name: "Manage member: Member" })).toBeNull();
   expect(screen.getByText("Safe member")).toBeTruthy();
   release(Response.json({ error: "GROUP_ADMIN_REQUIRED" }, { status: 403 }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Moderator" })).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Moderator")).toBeNull());
+  expect(await screen.findByRole("button", { name: "Manage member: Member" })).toBeEnabled();
   expect(screen.getByText("Safe member")).toBeTruthy();
 });
 it("never confuses moderator edit powers with creator-only Group deletion", async () => {

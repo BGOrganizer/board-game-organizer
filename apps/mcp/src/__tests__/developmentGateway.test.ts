@@ -14,20 +14,23 @@ describe("deployed gateway entrypoints", () => {
     vi.unstubAllGlobals();
   });
 
-  it("forwards the Vercel handler to the build-selected target with its Preview bypass", async () => {
-    vi.stubGlobal("BGO_GATEWAY_TARGET", "development");
-    vi.stubEnv("BGO_MCP_UPSTREAM_URL", upstream);
-    vi.stubEnv("VERCEL_PROTECTION_BYPASS", bypass);
-    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}));
-    vi.stubGlobal("fetch", send);
+  it.each([upstream, "https://api-development-pr-33-bgo3.vercel.app"])(
+    "forwards the Vercel handler to the build-selected target %s with its Preview bypass",
+    async (origin) => {
+      vi.stubGlobal("BGO_GATEWAY_TARGET", "development");
+      vi.stubEnv("BGO_MCP_UPSTREAM_URL", origin);
+      vi.stubEnv("VERCEL_PROTECTION_BYPASS", bypass);
+      const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}));
+      vi.stubGlobal("fetch", send);
 
-    const response = await vercelHandler(new Request(gateway + MCP_METADATA_PATH));
+      const response = await vercelHandler(new Request(gateway + MCP_METADATA_PATH));
 
-    expect(response.status).toBe(200);
-    expect(send.mock.lastCall?.[0]).toBe(
-      `${upstream}${MCP_METADATA_PATH}?x-vercel-protection-bypass=test%20bypass`,
-    );
-  });
+      expect(response.status).toBe(200);
+      expect(send.mock.lastCall?.[0]).toBe(
+        `${origin}${MCP_METADATA_PATH}?x-vercel-protection-bypass=test%20bypass`,
+      );
+    },
+  );
 
   it.each([
     ["development", "https://pr-34-1234-2--bgo-api-development.netlify.app"],
@@ -87,6 +90,7 @@ describe("the public MCP gateway", () => {
     [upstream, undefined],
     ["https://api.board-game-organizer.com", bypass],
     ["https://api-example-board-game-organizers-projects.vercel.app", bypass],
+    ["https://api-development-pr-33-foreign-team.vercel.app", bypass],
     [`${upstream}/api`, bypass],
   ])("fails closed with a missing or invalid upstream", async (target, credential) => {
     const send = vi.fn();

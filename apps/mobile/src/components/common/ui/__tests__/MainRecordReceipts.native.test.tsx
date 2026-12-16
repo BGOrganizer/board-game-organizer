@@ -8,7 +8,7 @@ import {
   eventRecordKeys,
   groupRecordKeys,
 } from "@board-game-organizer/shared";
-import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, waitFor } from "@testing-library/react-native";
 import { expect, it, vi } from "vitest";
 import EventsScreen from "@/app/(tabs)/events";
 import GroupsScreen from "@/app/(tabs)/groups";
@@ -76,12 +76,13 @@ it.each([
       </MainListFixture>,
     );
     expect(await screen.findByText(name)).toBeVisible();
-    const check = await screen.findByRole("button", {
-      name: "Check saved changes",
-      disabled: false,
+    const provisional = screen.getByRole("button", {
+      name: `Open ${kind === "events" ? "event" : "group"}: ${name}`,
     });
+    expect(provisional).toBeDisabled();
     const path = `/api/${kind}`;
     const reads = () => listFixture.reads.filter((request) => request.pathname === path);
+    await waitFor(() => expect(reads().length).toBeGreaterThan(0));
     const initialReads = reads().length;
     let finish!: (response: Response) => void;
     listFixture.pending.set(
@@ -90,20 +91,24 @@ it.each([
         finish = resolve;
       }),
     );
-    await userEvent.setup().press(check);
-    await waitFor(() => expect(check).toBeDisabled());
-    expect(reads()).toHaveLength(initialReads + 1);
-    await userEvent.setup().press(check);
-    expect(reads()).toHaveLength(initialReads + 1);
+    let readback!: Promise<void>;
+    await act(() => {
+      readback = client.refetchQueries({
+        type: "active",
+        predicate: ({ queryKey }) => queryKey[0] === kind && queryKey[3] === "list",
+      });
+    });
+    await waitFor(() => expect(reads()).toHaveLength(initialReads + 1));
 
     const savedName = "Canonical saved resource";
     const receipt =
       kind === "events"
         ? listEvent(savedName, { id: listId(871), clientRequestId })
         : listGroup(savedName, { id: listId(871), clientRequestId });
-    await act(() => {
+    await act(async () => {
       listFixture.pending.delete(path);
       finish(listJson({ items: [receipt], nextCursor: null }));
+      await readback;
     });
     expect(await screen.findByText(savedName)).toBeVisible();
     expect(screen.queryByText(name)).toBeNull();

@@ -59,6 +59,8 @@ function setState(overrides: Record<string, unknown> = {}) {
     notifications: [notification],
     unreadCount: 3,
     hasMore: false,
+    busy: false,
+    isBusy: () => false,
     markRead: { mutate: mocks.markRead },
     markAllRead: { mutate: mocks.markAllRead },
     registerPush: { mutateAsync: mocks.push },
@@ -100,6 +102,18 @@ describe("NotificationBell", () => {
     fireEvent.click(await screen.findByText("New friend request"));
     expect(mocks.markRead).not.toHaveBeenCalled();
     expect(mocks.routerPush).toHaveBeenCalledWith("/contacts?tab=requests");
+  });
+
+  it("blocks an open menu item if the same notification starts saving before the tap", async () => {
+    let busy = false;
+    setState({ isBusy: () => busy });
+    renderWithI18n(<NotificationBell />);
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    const notice = await screen.findByText(notification.title);
+    busy = true;
+    fireEvent.click(notice);
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    expect(mocks.markRead).not.toHaveBeenCalled();
   });
 
   it("shows a single cover beside the game notice and opens its Table Details", async () => {

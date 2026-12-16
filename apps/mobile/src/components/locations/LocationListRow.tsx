@@ -21,6 +21,7 @@ export function LocationListRow({
   accessibilityLabel,
   children,
   disclosure,
+  pending = false,
 }: {
   name: string;
   address?: string;
@@ -32,14 +33,15 @@ export function LocationListRow({
   accessibilityLabel?: string;
   children?: ReactNode;
   disclosure?: GroupedRowDisclosure;
+  pending?: boolean;
 }) {
   const muted = useThemeColor("muted");
-  const Identity = onPress && !disclosure ? Pressable : View;
+  const Identity = onPress && !disclosure && !pending ? Pressable : View;
   const marker = leading ?? <MapPin size={20} color={muted} accessible={false} />;
   const identity = (
     <Identity
       testID={testID}
-      onPress={disclosure ? undefined : onPress}
+      onPress={disclosure || pending ? undefined : onPress}
       accessibilityRole={Identity === Pressable ? "button" : undefined}
       accessibilityLabel={Identity === Pressable ? (accessibilityLabel ?? name) : undefined}
       style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: "center", gap: 4 }}
@@ -65,6 +67,7 @@ export function LocationListRow({
   if (disclosure) {
     return (
       <ExpandableGroupedRow
+        pending={pending}
         disclosure={{
           ...disclosure,
           label: address
@@ -82,7 +85,7 @@ export function LocationListRow({
     );
   }
   return (
-    <GroupedRow>
+    <GroupedRow pending={pending}>
       {marker}
       {identity}
       {actions}

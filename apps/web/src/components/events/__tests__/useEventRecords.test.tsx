@@ -1,10 +1,12 @@
-import type { PlannedTableResponse } from "@board-game-organizer/schemas";
+import type { PlannedEventResponse, PlannedTableResponse } from "@board-game-organizer/schemas";
 import {
   eventRecordKeys,
   eventRecordQuery,
   eventRecordsQuery,
+  eventSocialAccessQueryKey,
   recordTableQuery,
   recordTablesQuery,
+  useEventDetailSocialAccess,
   useEventRecord,
   useEventRecords,
   useRecordTable,
@@ -163,6 +165,60 @@ it("reuses cached Event projections across parent renders and equivalent filter 
   client.clear();
 });
 
+it("marks only the event with an active write and restores interaction after a rollback", async () => {
+  const { client, options, wrapper } = setup();
+  const affected = { queryKey: eventRecordKeys.root(options) };
+  const rows = [plannedEvent, { ...plannedEvent, id: "another-event" }];
+  client.setQueryData(eventRecordsQuery(options).queryKey, {
+    pages: [{ items: rows, nextCursor: null }],
+    pageParams: [""],
+  });
+  const hook = renderHook(() => useEventRecords({ ...options, enabled: false }), { wrapper });
+  let operation!: Awaited<ReturnType<typeof beginOptimisticOperation>>;
+  await act(async () => {
+    operation = await beginOptimisticOperation(
+      client,
+      [...affected.queryKey, eventId, "write"],
+      affected,
+    );
+  });
+  expect(hook.result.current.items).toEqual([{ ...plannedEvent, pending: true }, rows[1]]);
+  act(() => operation.rollback());
+  expect(hook.result.current.items).toEqual(rows);
+  hook.unmount();
+  client.clear();
+});
+
+it("does not give a cached personal list an authenticated owner", () => {
+  const { client, options, wrapper } = setup();
+  const anonymous = { ...options, userId: undefined, enabled: false };
+  const known = { ...plannedEvent, canManage: false };
+  const history = {
+    ...plannedTable,
+    eventStatus: "TERMINATED" as const,
+    confirmed: { gameId: 1, playerIds: ["owner"], startsAt: "2030-06-03T18:00:00Z" },
+  };
+  const personal = { section: "mine" as const };
+  const page = <T,>(row: T) => ({ pages: [{ items: [row], nextCursor: null }], pageParams: [""] });
+  client.setQueryData(eventRecordsQuery(anonymous).queryKey, page(known));
+  client.setQueryData(recordTablesQuery(anonymous, null).queryKey, page(history));
+  client.setQueryData(recordTablesQuery(anonymous, null, personal).queryKey, page(history));
+  const hook = renderHook(
+    () => ({
+      events: useEventRecords(anonymous),
+      history: useRecordTables(anonymous, null),
+      scheduled: useRecordTables(anonymous, null, personal),
+    }),
+    { wrapper },
+  );
+  expect(hook.result.current.events.items).toEqual([]);
+  expect(hook.result.current.history.items).toEqual([]);
+  expect(hook.result.current.scheduled.items).toEqual([]);
+  expect(options.getToken).not.toHaveBeenCalled();
+  hook.unmount();
+  client.clear();
+});
+
 it("reuses History projections when the same status filter is recreated", () => {
   const { client, options, wrapper } = setup();
   const row = {
@@ -233,6 +289,204 @@ it("seeds cold Event and Table details without touching pages after the first ma
   expect(view.result.current.table.data?.id).toBe(tableId);
   expect(hidden).not.toHaveBeenCalled();
   view.unmount();
+  client.clear();
+});
+
+it("seeds Event details from the newest own list, skipping denied and empty cache entries", async () => {
+  const { client, options, wrapper } = setup();
+  const now = Date.now();
+  const seed = (query: string, rows: PlannedEventResponse[], updatedAt: number) => {
+    const config = eventRecordsQuery(options, { query });
+    client.setQueryData(
+      config.queryKey,
+      { pages: [{ items: rows, nextCursor: null }], pageParams: [""] },
+      { updatedAt },
+    );
+    return config;
+  };
+  client.getQueryCache().build(client, {
+    queryKey: eventRecordKeys.list(options, { query: "pending" }),
+  });
+  seed("unrelated", [{ ...plannedEvent, id: "another" }], now);
+  seed("old", [plannedEvent], now);
+  const newer = { ...plannedEvent, version: plannedEvent.version + 1 };
+  const latest = { ...newer, name: "Newest visible event" };
+  seed("newer", [newer], now - 2);
+  seed("latest", [latest], now - 1);
+  seed("outdated", [plannedEvent], now + 1);
+  const denied = seed("denied", [{ ...newer, version: newer.version + 1 }], now);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({}, { status: 403 })),
+  );
+  await expect(
+    client.fetchInfiniteQuery({ ...denied, staleTime: 0, retry: false }),
+  ).rejects.toMatchObject({ status: 403 });
+
+  const view = renderHook(
+    ({ apiUrl, userId, id }) => useEventRecord({ ...options, apiUrl, userId, enabled: false }, id),
+    { wrapper, initialProps: { apiUrl: options.apiUrl, userId: options.userId, id: eventId } },
+  );
+  expect(view.result.current.isPlaceholderData).toBe(true);
+  expect(view.result.current.data).toEqual(latest);
+  for (const props of [
+    { apiUrl: options.apiUrl, userId: "another-user", id: eventId },
+    { apiUrl: "", userId: options.userId, id: eventId },
+    { apiUrl: options.apiUrl, userId: "", id: eventId },
+    { apiUrl: options.apiUrl, userId: options.userId, id: "" },
+  ]) {
+    view.rerender(props);
+    expect(view.result.current.data).toBeUndefined();
+  }
+  view.unmount();
+  client.clear();
+});
+
+const socialAccess = {
+  canChat: true,
+  canReadWall: true,
+  canPost: true,
+  photoUploadsAvailable: false,
+  unreadChat: false,
+};
+
+it("keeps cached chat at first paint, gates Wall on state and switches to the fresher access response", async () => {
+  const { client, options, wrapper } = setup();
+  const now = Date.now();
+  const response = Promise.withResolvers<Response>();
+  const fetcher = vi.fn(async () => response.promise);
+  vi.stubGlobal("fetch", fetcher);
+  client.setQueryData(eventSocialAccessQueryKey(options, eventId), socialAccess, {
+    updatedAt: now - 1,
+  });
+  const event: PlannedEventResponse = {
+    ...plannedEvent,
+    status: "PLANNING",
+    socialAccess,
+  };
+  const view = renderHook(
+    ({ record, enabled }: { record?: PlannedEventResponse; enabled: boolean }) =>
+      useEventDetailSocialAccess({ ...options, enabled }, eventId, record, now),
+    {
+      wrapper,
+      initialProps: { record: undefined as PlannedEventResponse | undefined, enabled: true },
+    },
+  );
+  expect(view.result.current).toBeUndefined();
+  expect(fetcher).not.toHaveBeenCalled();
+  view.rerender({ record: event, enabled: true });
+  expect(view.result.current).toEqual({ ...socialAccess, canReadWall: false });
+  view.rerender({ record: { ...event, status: "CONFIRMED" }, enabled: false });
+  expect(view.result.current).toBeUndefined();
+  view.unmount();
+
+  const confirmed = { ...event, status: "CONFIRMED" } as const;
+  const reopened = renderHook(() => useEventDetailSocialAccess(options, eventId, confirmed, now), {
+    wrapper,
+  });
+  expect(reopened.result.current).toEqual(socialAccess);
+  await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+  await act(() => response.resolve(Response.json({ ...socialAccess, unreadChat: true })));
+  await waitFor(() => expect(reopened.result.current?.unreadChat).toBe(true));
+  reopened.unmount();
+  client.clear();
+});
+
+it.each(["readOnly", "personalAccessOnly", "sharedResultsOnly"] as const)(
+  "hides social controls when either authorized snapshot is restricted by %s",
+  (flag) => {
+    const { client, options, wrapper } = setup();
+    const now = Date.now();
+    const current = { ...plannedEvent, status: "CONFIRMED", socialAccess } as const;
+    const next = { ...current, version: current.version + 1 };
+    const key = eventRecordKeys.list(options);
+    const seed = (record: PlannedEventResponse) =>
+      client.setQueryData(
+        key,
+        { pages: [{ items: [record], nextCursor: null }], pageParams: [""] },
+        { updatedAt: now },
+      );
+    vi.stubGlobal("fetch", vi.fn());
+    seed({ ...next, [flag]: true });
+    const view = renderHook(
+      ({ record }) => useEventDetailSocialAccess(options, eventId, record, now - 1),
+      { wrapper, initialProps: { record: current as PlannedEventResponse } },
+    );
+    expect(view.result.current).toBeUndefined();
+    seed(next);
+    view.rerender({ record: { ...current, [flag]: true } });
+    expect(view.result.current).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+    view.unmount();
+    client.clear();
+  },
+);
+
+it.each(["revision", "access"] as const)(
+  "refetches Event detail after a list %s change and lets a current denial override cache",
+  async (change) => {
+    const { client, options, wrapper } = setup();
+    const now = Date.now();
+    const record = { ...plannedEvent, status: "CONFIRMED", socialAccess } as const;
+    const refreshed =
+      change === "revision"
+        ? { ...record, version: record.version + 1 }
+        : { ...record, readOnly: true };
+    client.setQueryData(eventRecordKeys.detail(options, eventId), record, { updatedAt: now - 1 });
+    client.setQueryData(
+      eventRecordKeys.list(options),
+      { pages: [{ items: [refreshed], nextCursor: null }], pageParams: [""] },
+      { updatedAt: now },
+    );
+    const fetcher = vi.fn(async (url: string) =>
+      url.endsWith("/social") ? Response.json({}, { status: 403 }) : Response.json(refreshed),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const detail = renderHook(() => useEventRecord(options, eventId), { wrapper });
+    await waitFor(() => expect(detail.result.current.data).toEqual(refreshed));
+    expect(fetcher).toHaveBeenCalledOnce();
+    detail.unmount();
+    client.removeQueries({ queryKey: eventRecordKeys.list(options), exact: true });
+
+    const access = renderHook(() => useEventDetailSocialAccess(options, eventId, record, now), {
+      wrapper,
+    });
+    expect(access.result.current?.canChat).toBe(true);
+    await waitFor(() => expect(access.result.current).toBeUndefined());
+    expect(fetcher.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+      `/api/events/${eventId}`,
+      `/api/events/${eventId}/social`,
+    ]);
+    access.unmount();
+    client.clear();
+  },
+);
+
+it("keeps compatible cached detail and social access when an unchanged list refreshes", () => {
+  const { client, options, wrapper } = setup();
+  const now = Date.now();
+  const record = { ...plannedEvent, status: "CONFIRMED" } as const;
+  client.setQueryData(eventRecordKeys.detail(options, eventId), record, { updatedAt: now - 1 });
+  client.setQueryData(eventSocialAccessQueryKey(options, eventId), socialAccess);
+  client.setQueryData(
+    eventRecordKeys.list(options),
+    { pages: [{ items: [record], nextCursor: null }], pageParams: [""] },
+    { updatedAt: now },
+  );
+  vi.stubGlobal("fetch", vi.fn());
+  const detail = renderHook(
+    () => {
+      const query = useEventRecord(options, eventId);
+      const access = useEventDetailSocialAccess(options, eventId, query.data, query.dataUpdatedAt);
+      return { query, access };
+    },
+    { wrapper },
+  );
+  expect(detail.result.current.query.data).toEqual(record);
+  expect(detail.result.current.access).toEqual(socialAccess);
+  expect(detail.result.current.query.fetchStatus).toBe("idle");
+  expect(fetch).not.toHaveBeenCalled();
+  detail.unmount();
   client.clear();
 });
 

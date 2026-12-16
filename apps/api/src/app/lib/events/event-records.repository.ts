@@ -117,9 +117,21 @@ export class EventRecordsRepository {
       COLLECTIONS.TABLE_REGISTRATIONS,
       COLLECTIONS.EVENT_VOTES,
       COLLECTIONS.EVENT_PROPOSALS,
+      COLLECTIONS.EVENT_CHAT_MESSAGES,
+      COLLECTIONS.EVENT_CHAT_READS,
+      COLLECTIONS.EVENT_WALL_POSTS,
+      COLLECTIONS.EVENT_WALL_COMMENTS,
+      COLLECTIONS.EVENT_WALL_REACTIONS,
       COLLECTIONS.EVENT_TABLES,
     ])
       await this.db.collection(collection).deleteMany({ eventId: id }, this.opts);
+    await this.db
+      .collection(COLLECTIONS.EVENT_WALL_PHOTOS)
+      .updateMany(
+        { eventId: id },
+        { $unset: { postId: "" }, $set: { ready: false, expiresAt: new Date() } },
+        this.opts,
+      );
     await this.db
       .collection(COLLECTIONS.RATING_EVENTS)
       .deleteMany({ eventId: id, tableId: { $exists: true } }, this.opts);
@@ -138,6 +150,25 @@ export class EventRecordsRepository {
     return this.tables.findOne(
       { id, removedAt: { $exists: false } },
       { ...this.opts, projection: { _id: 0 } },
+    );
+  }
+  async hasSocialAssignment(eventId: string, userId: string, confirmed: boolean) {
+    return Boolean(
+      await this.tables.findOne(
+        {
+          eventId,
+          removedAt: { $exists: false },
+          ...(confirmed
+            ? {
+                $or: [
+                  { "confirmed.playerIds": userId },
+                  { demonstratorUserId: userId, confirmed: { $exists: true } },
+                ],
+              }
+            : { demonstratorUserId: userId }),
+        },
+        { ...this.opts, projection: { _id: 1 } },
+      ),
     );
   }
   allTables(eventId: string) {

@@ -305,13 +305,11 @@ it("disables only the pending user's real menu actions and leaves another contac
   await openActions();
   fireEvent.click(await screen.findByRole("menuitem", { name: "Follow" }));
   await waitFor(() => expect(writes).toHaveLength(1));
-  await openActions();
-  expect(await screen.findByRole("menuitem", { name: "Unfollow" })).toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
-  expect(screen.getByRole("menuitem", { name: "Block" })).toHaveAttribute("aria-disabled", "true");
-  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  const pendingRow = screen.getByText("Target Player").closest("li");
+  expect(pendingRow).toHaveAttribute("aria-disabled", "true");
+  expect(pendingRow).toHaveClass("opacity-55");
+  if (!pendingRow) throw new Error("Expected the pending contact row");
+  expect(within(pendingRow).queryByRole("button", { name: "Actions" })).toBeNull();
   await openActions("Player other");
   expect(await screen.findByRole("menuitem", { name: "Follow" })).not.toHaveAttribute(
     "aria-disabled",

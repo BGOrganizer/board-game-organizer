@@ -9,8 +9,6 @@ import type {
 import { notificationNavigationQuerySchema } from "./notificationAttention";
 
 export const notificationIdSchema = z.string().regex(/^[a-f\d]{24}$/i);
-export const notificationPreferencesSchema = z.object({ eventReminders: z.boolean() }).strict();
-export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
 
 export const notificationListQuerySchema = notificationNavigationQuerySchema
   .extend({

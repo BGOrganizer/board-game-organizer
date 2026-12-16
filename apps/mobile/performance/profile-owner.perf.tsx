@@ -21,7 +21,7 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query";
-import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
 import { type EffectCallback, useEffect } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ProfileScreen from "@/app/profile";
@@ -240,6 +240,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   notifyManager.setScheduler(defaultScheduler);
+  if (vi.isFakeTimers()) vi.useRealTimers();
   client?.clear();
   useAppStore.getState().clearProfileViews();
   vi.restoreAllMocks();
@@ -254,20 +255,27 @@ function Root({ direct = false }: { direct?: boolean }) {
     </QueryClientProvider>
   );
 }
+function profileUser() {
+  return userEvent.setup({
+    advanceTimers: (delay) => {
+      if (vi.isFakeTimers()) vi.advanceTimersByTime(delay);
+    },
+  });
+}
 async function tab(name: "activity" | "player" | "collection") {
-  await userEvent.setup().press(screen.getByTestId(`top-tab-${name}`));
+  await profileUser().press(screen.getByTestId(`top-tab-${name}`));
   expect(screen.getByTestId(`top-tab-${name}`)).toBeSelected();
   expect(screen.getAllByRole("tab", { selected: true })).toHaveLength(1);
 }
 async function draft(value: string) {
-  await userEvent.setup().press(screen.getByRole("button", { name: "Change BGG username" }));
+  await profileUser().press(screen.getByRole("button", { name: "Change BGG username" }));
   await fireEvent.changeText(screen.getByTestId("profile-bgg-username"), value);
-  await userEvent.setup().press(screen.getByTestId("confirmation-cancel"));
+  await profileUser().press(screen.getByTestId("confirmation-cancel"));
 }
 async function expectDraft(value: string) {
-  await userEvent.setup().press(screen.getByRole("button", { name: "Change BGG username" }));
+  await profileUser().press(screen.getByRole("button", { name: "Change BGG username" }));
   expect(screen.getByTestId("profile-bgg-username")).toHaveDisplayValue(value);
-  await userEvent.setup().press(screen.getByTestId("confirmation-cancel"));
+  await profileUser().press(screen.getByTestId("confirmation-cancel"));
 }
 function assertNoWrites() {
   expect(unexpected).toEqual([]);
@@ -275,19 +283,21 @@ function assertNoWrites() {
   expect(boundary.signOut).not.toHaveBeenCalled();
 }
 
-async function expectCollectionObserver(query: string, types: "all" | "games") {
-  await waitFor(() =>
-    expect(
-      client
-        .getQueryCache()
-        .find({ queryKey: queryKey("snapshot-one", query, types), exact: true })
-        ?.getObserversCount(),
-    ).toBe(1),
-  );
+function expectCollectionObserver(query: string, types: "all" | "games") {
+  expect(
+    client
+      .getQueryCache()
+      .find({ queryKey: queryKey("snapshot-one", query, types), exact: true })
+      ?.getObserversCount(),
+  ).toBe(1);
 }
 
 it("actual Profile: cached Activity Player Collection entry and reentry preserve independent drafts without HTTP", async () => {
-  // Deliver cached Query observer updates in the same act turn as each gesture.
+  // Keep the real press sequence, but let the fixture drive its timers and the search debounce.
+  // React's profiler still measures with the real performance clock.
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+  });
   notifyManager.setScheduler(queueMicrotask);
   const result = await measureRenders(<Root direct />, {
     beforeEach: resetRun,
@@ -306,16 +316,17 @@ it("actual Profile: cached Activity Player Collection entry and reentry preserve
       await tab("collection");
       const filter = screen.getByTestId("profile-collection-filter");
       await fireEvent(filter, "focus");
-      await userEvent.setup().press(screen.getByTestId("list-filter-expansions"));
+      await profileUser().press(screen.getByTestId("list-filter-expansions"));
       expect(screen.queryByText("Expansion benchmark")).toBeNull();
       // Check each cache transition before moving on to the next gesture.
-      await expectCollectionObserver("", "games");
+      expectCollectionObserver("", "games");
       await fireEvent.changeText(filter, "Chess");
-      await expectCollectionObserver("Chess", "games");
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expectCollectionObserver("Chess", "games");
       expect(screen.getByText("Chess benchmark")).toBeVisible();
       expect(screen.getByTestId("list-filter-expansions")).not.toBeSelected();
-      await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
-      await expectCollectionObserver("", "all");
+      await profileUser().press(screen.getByRole("button", { name: "Back" }));
+      expectCollectionObserver("", "all");
       await tab("activity");
       await expectDraft("activity draft");
       await tab("player");

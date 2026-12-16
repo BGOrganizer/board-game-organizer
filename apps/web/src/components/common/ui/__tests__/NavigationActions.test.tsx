@@ -5,6 +5,7 @@ import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { HeaderActions } from "@/components/common/layout/HeaderActions";
 import { renderWithI18n } from "@/test-utils";
+import { ExpandableGroupedRow } from "../ExpandableGroupedRow";
 import { InfoSection } from "../InfoSection";
 import { InvitationActions } from "../InvitationActions";
 import { LinkedListCard } from "../LinkedListCard";
@@ -83,11 +84,36 @@ it.each(["cover", "thumbnail"] as const)(
     const disabledLink = screen.getByRole("link", { name: "Open resource" });
     expect(disabledLink.getAttribute("aria-disabled")).toBe("true");
     expect(disabledLink.tabIndex).toBe(-1);
-    expect(fireEvent.click(disabledLink)).toBe(false);
+    expect(disabledLink).not.toHaveAttribute("href");
+    fireEvent.click(disabledLink);
+    expect(opened).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Visibility" }));
     expect(control).toHaveBeenCalledOnce();
   },
 );
+
+it("locks an optimistic accordion row until its item is confirmed", () => {
+  const disclosure = {
+    label: "Show votes",
+    triggerText: "Votes",
+    content: <p>Vote totals</p>,
+  };
+  const row = (pending: boolean) => (
+    <ul>
+      <ExpandableGroupedRow disclosure={disclosure} summary="Game" pending={pending} />
+    </ul>
+  );
+  const view = renderWithI18n(row(true));
+  const listItem = screen.getByRole("listitem");
+  expect(listItem).toHaveClass("opacity-55");
+  expect(listItem).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Show votes" }));
+  expect(screen.queryByText("Vote totals")).toBeNull();
+  view.rerender(row(false));
+  expect(listItem).not.toHaveAttribute("aria-disabled");
+  fireEvent.click(screen.getByRole("button", { name: "Show votes" }));
+  expect(screen.getByText("Vote totals")).toBeVisible();
+});
 
 it("supports a card without controls or an open callback", () => {
   renderWithI18n(

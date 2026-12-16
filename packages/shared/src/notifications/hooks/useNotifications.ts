@@ -334,9 +334,7 @@ export function useNotifications(options: NotificationsApiOptions, limit = 5) {
       refetchType: resourceBusy(ownerRoot) ? "none" : "active",
     });
   };
-  const optimisticRead = (notificationId?: string) => ({
-    mutationKey: [...root, notificationId ? "read" : "read-all"],
-    onMutate: () => begin("read", notificationId),
+  const readLifecycle = {
     onSuccess: (
       _data: unknown,
       _variables: unknown,
@@ -358,18 +356,20 @@ export function useNotifications(options: NotificationsApiOptions, limit = 5) {
       await operation?.reject(error);
     },
     onSettled: settled,
-  });
+  };
 
   const markRead = useMutation({
     mutationFn: (notificationId: string, context) =>
       write("PATCH", notificationId, notificationId, context),
-    ...optimisticRead(undefined),
+    ...readLifecycle,
     mutationKey: [...root, "read"],
     onMutate: (notificationId) => begin("read", notificationId),
   });
   const markAllRead = useMutation({
     mutationFn: (variables: void, context) => write("PATCH", undefined, variables, context),
-    ...optimisticRead(),
+    ...readLifecycle,
+    mutationKey: [...root, "read-all"],
+    onMutate: () => begin("read"),
   });
   const beginDeletion = async (id?: string) => {
     const operation = await begin("delete", id);

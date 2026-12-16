@@ -182,6 +182,7 @@ export function EventTableOverview({
           return (
             <GameListRow
               key={game.id}
+              pending={a.isVoting?.("game", game.id, tableId)}
               coverAccessory={
                 <NotificationItem itemId={notificationItemId(table.id, "game", game.id)} />
               }
@@ -216,7 +217,12 @@ export function EventTableOverview({
                         ? []
                         : ["NO"]
                     }
-                    busy={a.blocking || q.isPlaceholderData || event.isPlaceholderData}
+                    busy={
+                      a.blocking ||
+                      q.isPlaceholderData ||
+                      event.isPlaceholderData ||
+                      a.isVoting?.("game", game.id, tableId)
+                    }
                     onChange={(vote) =>
                       a.vote.mutate({ kind: "game", tableId, gameId: game.id, vote })
                     }

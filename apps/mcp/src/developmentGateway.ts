@@ -1,4 +1,5 @@
 import { withProtectionBypass } from "../../../packages/shared/src/common/api";
+import { isDevelopmentInviteOrigin } from "../../../packages/shared/src/invites/inviteLinks";
 
 export const MCP_PATH = "/mcp";
 export const MCP_METADATA_PATH = "/.well-known/oauth-protected-resource/mcp";
@@ -23,9 +24,6 @@ const responseHeaders = [
 ];
 const privateCache = { "Cache-Control": "private, no-store" };
 const productionApi = "https://api.board-game-organizer.com";
-const developmentApi =
-  /^https:\/\/api-development-pr-[1-9]\d*-board-game-organizers-projects\.vercel\.app$/;
-
 const netlifyProductionApi = "https://bgo-api-production.netlify.app";
 const netlifyDevelopmentApi =
   /^https:\/\/pr-[1-9]\d*-[1-9]\d*-[1-9]\d*--bgo-api-development\.netlify\.app$/;
@@ -69,7 +67,7 @@ export async function forwardMcpGateway(
           : netlifyDevelopmentApi.test(upstream ?? ""))
       : target === "production"
         ? upstream === productionApi && !previewBypass
-        : Boolean(previewBypass) && developmentApi.test(upstream ?? "");
+        : Boolean(previewBypass) && isDevelopmentInviteOrigin(upstream ?? "");
   if (!upstream || !allowedUpstream) {
     return new Response(null, { status: 503, headers: privateCache });
   }

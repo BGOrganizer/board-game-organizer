@@ -20,6 +20,7 @@ export function LocationListRow({
   onPress,
   label,
   disclosure,
+  pending = false,
 }: {
   name: string;
   address?: string;
@@ -30,6 +31,7 @@ export function LocationListRow({
   onPress?: () => void;
   label?: string;
   disclosure?: GroupedRowDisclosure;
+  pending?: boolean;
 }) {
   const identity = (
     <div className="min-w-0 flex-1 text-left">
@@ -51,6 +53,7 @@ export function LocationListRow({
   if (disclosure) {
     return (
       <ExpandableGroupedRow
+        pending={pending}
         disclosure={{
           ...disclosure,
           label: address
@@ -68,9 +71,9 @@ export function LocationListRow({
     );
   }
   return (
-    <GroupedRow className="flex-wrap">
+    <GroupedRow className="flex-wrap" pending={pending}>
       {marker}
-      {onPress ? (
+      {onPress && !pending ? (
         <Button
           data-form-control
           variant="ghost"

@@ -1,7 +1,6 @@
 import { useInvites } from "@board-game-organizer/shared";
 import { Button } from "heroui-native/button";
 import { useThemeColor } from "heroui-native/hooks";
-import { Skeleton } from "heroui-native/skeleton";
 import { Typography } from "heroui-native/text";
 import { Share2, UserPlus, UserRoundPlus } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -22,7 +21,8 @@ export function TableInviteLinkRow({
   const t = useT(),
     options = useCommunityApi(),
     [foreground, muted] = useThemeColor(["foreground", "muted"]);
-  const scope = JSON.stringify([options.apiUrl, options.userId, tableId]);
+  const signedIn = options.enabled !== false && Boolean(options.userId);
+  const scope = JSON.stringify([options.apiUrl, options.userId, tableId, signedIn, disabled]);
   const currentScope = useRef(scope),
     mounted = useRef(false),
     generating = useRef(false);
@@ -53,7 +53,7 @@ export function TableInviteLinkRow({
       if (current()) setShareError(true);
     }
   };
-  const unavailable = disabled || options.enabled === false || !options.userId || invite.isPending;
+  const unavailable = disabled || !signedIn || invite.isPending;
   const generate = () => {
     if (unavailable || generating.current) return;
     generating.current = true;
@@ -67,9 +67,13 @@ export function TableInviteLinkRow({
       },
     });
   };
-  const link = invite.data?.link;
+  const link = signedIn ? invite.data?.link : undefined;
   return (
-    <View style={{ gap: 8 }} testID="table-invite-link-row">
+    <View
+      style={{ gap: 8, opacity: invite.isPending ? 0.55 : 1 }}
+      testID="table-invite-link-row"
+      accessibilityState={{ busy: invite.isPending }}
+    >
       <GroupedList>
         <GroupedRow>
           <View
@@ -86,15 +90,13 @@ export function TableInviteLinkRow({
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
             <Typography className="text-muted">{t("Generate invite")}</Typography>
-            {invite.isPending && !link ? (
-              <Skeleton style={{ width: "80%", height: 14, borderRadius: 4 }} />
-            ) : link ? (
+            {link ? (
               <Typography
                 testID="table-invite-link-value"
                 className="text-sm text-muted"
                 accessibilityLabel={t("Invite link")}
                 numberOfLines={2}
-                selectable
+                selectable={!unavailable}
               >
                 {link}
               </Typography>

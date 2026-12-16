@@ -253,15 +253,21 @@ Report unavailable kernel limits separately from the application limits actually
 ## 6. Data and state ownership
 
 - TanStack Query owns all remote data; Zustand/local state owns UI and unsaved drafts only.
+- Every remote write must show an optimistic update. Project known data or show a scoped pending
+  intent immediately. Dim and disable the affected item during the write. Use its existing
+  content without saving badges or temporary status copy. Remove deleted
+  items immediately and restore them on rejection. Keep unrelated items usable.
 - Scope private keys by API URL, stable user ID and resource parameters, never a rotating JWT.
   Resolve a fresh token with `getToken` immediately before each request; preserve cancellation,
   session-owner isolation and cache purge on logout/account changes.
 - Reuse canonical query factories and the scoped optimistic journal/intent layer. Cancel conflicting
-  reads first; reconcile authoritative receipts and roll back only the failed operation.
+  reads first. Apply validated receipts directly to compatible Query entries and revalidate
+  incomplete data. Roll back only the failed operation and keep drafts recoverable.
   Never fabricate consent, capabilities, IDs, frozen rosters or final results, including for cold caches.
-- Reconcile relationship mutations with Contacts and active search; Event/Table mutations with Events/Groups,
-  not retired Match caches. Preserve per-action pending state and default action/error toasts;
-  reads, logout, push sync, profile completion and background sync do not acquire action toasts.
+- Reconcile relationship mutations with Contacts and active search and Event/Table mutations with
+  Events/Groups. Show one action toast when the optimistic change is applied and an actionable
+  error at rejection. Confirm actions that need a server receipt once that receipt arrives.
+  Background synchronization and technical lifecycle actions remain silent.
 - Native eligible canonical data uses the central encrypted account/API-owned persistence policy.
   Do not persist credentials, raw contacts, optimistic overlays, transient searches or mutations.
   Restored data grants no authentication/consent/capability. Purge safeguards include late callbacks.
@@ -275,6 +281,18 @@ Report unavailable kernel limits separately from the application limits actually
   Apply retired-kind visibility before paging and counting, and preserve the underlying records.
   Web, Mobile and MCP writes use the same notification-producing domain operations.
   Authorize artwork at read time and preserve text delivery when image rendering is unavailable.
+- Event chat and wall access must use the current authorized Event audience. Keep chat history
+  paginated and account-scoped, and poll only when the conversation is active. Align incoming chat bubbles left
+  with a small avatar and outgoing bubbles right without one. Keep usernames in chat and roles under
+  names on the wall. Keep the mobile chat composer above the keyboard using the measured native
+  overlap and navigation header offset.
+  Size wall sheets to the visible viewport and apply the bottom safe area inside the sheet.
+  Preserve the open draft across the native photo picker and keep multiline post text above the keyboard.
+  Keep the comment list scrollable above its composer and the cooldown independent of list refreshes.
+  Verify photo access per request and keep the original file and storage credentials outside
+  client caches.
+- Confirmed Event reminders run automatically for eligible accounts, once per Event and recipient.
+  Preserve access checks and deduplication. Push delivery still respects browser and device permissions.
 - Read [State, cache and startup](docs/state-and-cache.md) for workers, polling exceptions,
   persistence eligibility and mutation behavior; [Notification attention](docs/groups-events-tables.md#notification-attention)
   owns dots, Alerts and partial-read semantics.
@@ -335,7 +353,9 @@ rerender-count contracts calibrated from repeated observed samples. Record durat
 counts; apply timing regression limits only against a stable, host-matched baseline. A passing
 finite-duration assertion alone does not establish a performance budget. Coverage-instrumented
 runs verify component reachability separately. Branch, Preview and Main publish paired Web and
-Mobile measurements. See [React benchmarks](docs/render-performance.md).
+Mobile measurements. Settle asynchronous UI work at the benchmark's interaction boundaries. Historical
+fixture replays use the same test across the pair and preserve the original product source,
+scenario inventory and calibrated budgets. See [React benchmarks](docs/render-performance.md).
 
 For native responsiveness investigations, capture a bounded Perfetto trace around a focused
 Maestro flow, then analyze it using the **project-pinned** `bun run perfetto` tool. Verify the
@@ -421,7 +441,10 @@ to create missing projects in the selected team. Scope tokens through the enviro
 sync and keep existing projects, domain assignments and live credentials under their owner. See
 [Vercel preflight and Netlify fallback](docs/deployment-operations.md#vercel-preflight-and-netlify-fallback).
 
-Every job using local GitHub actions must checkout first. CI/workflow files and
+When moving Vercel teams, use the same [Preview alias scope](docs/deployment-operations.md#vercel-preflight-and-netlify-fallback)
+for the CI API, Development client and MCP upstream.
+
+Every job using local GitHub actions must checkout first. CI/workflow files and the
 [operational gates](docs/deployment-operations.md) govern actual routing, required checks,
 APK provenance, isolated fixture cleanup and publication. Never bypass protection, reuse unverified
 artifacts or treat default-branch controllers as activated by a feature-branch edit.

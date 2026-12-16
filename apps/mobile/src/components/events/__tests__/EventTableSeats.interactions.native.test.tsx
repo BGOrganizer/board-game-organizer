@@ -376,7 +376,7 @@ it.each([
     pendingIntent(action, uncertain);
     await render(<Fixture />);
     await ready();
-    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.queryByText(label)).toBeNull();
     expect(screen.getByText(identity)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Leave table" })).toBeNull();
     expect(screen.queryByRole("button", { name: `Remove player: ${identity}` })).toBeNull();

@@ -261,13 +261,14 @@ it("retains known draft information while hiding unverified roles and locking it
       }}
     />,
   );
-  expect(screen.getByRole("link").getAttribute("aria-disabled")).toBe("true");
+  const card = screen.getByRole("link", { name: `Open event: ${plannedEvent.name}` });
+  expect(card).toHaveAttribute("aria-disabled", "true");
+  expect(card).not.toHaveAttribute("href");
+  expect(card.closest(".opacity-55")).not.toBeNull();
   expect(screen.queryByRole("button", { name: "Admin" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Demonstrator" })).toBeNull();
   const planning = screen.getByLabelText("Planning");
   expect(planning.closest("[inert]")).not.toBeNull();
   expect(screen.getByText("1 Table")).toBeTruthy();
-  const badge = screen.getByRole("status", { name: "Saving" });
-  expect(badge.querySelector(".lucide-save")).not.toBeNull();
-  expect(badge.textContent).toBe("");
+  expect(screen.queryByRole("status", { name: "Saving" })).toBeNull();
 });

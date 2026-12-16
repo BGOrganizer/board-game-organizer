@@ -18,15 +18,7 @@ import { Button } from "heroui-native/button";
 import { useThemeColor } from "heroui-native/hooks";
 import { Skeleton } from "heroui-native/skeleton";
 import { Typography } from "heroui-native/text";
-import {
-  ArrowUpDown,
-  Clock3,
-  LogOut,
-  Mail,
-  UserRoundX,
-  UsersRound,
-  Vote,
-} from "lucide-react-native";
+import { ArrowUpDown, Clock3, LogOut, UserRoundX, UsersRound, Vote } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type ScrollView, SectionList, View } from "react-native";
 import { AddUserRow } from "@/components/common/ui/AddUserRow";
@@ -194,21 +186,15 @@ export function EventTableSeats({
                   }
                   renderItem={({ item }) => {
                     if (item.kind === "pending") {
-                      const label =
-                        item.phase === "verifying"
-                          ? t("Checking saved changes")
-                          : item.action === "join"
-                            ? t("Joining table")
-                            : item.action === "accept"
-                              ? t("Accepting invitation")
-                              : t("Sending invitation");
                       return (
                         <GroupedList>
                           <UserListRow
                             name={formatUsername(item.username, item.name || t("You"))}
                             avatarUrl={item.avatarUrl}
-                            secondary={label}
-                            badge={{ icon: item.action ? Clock3 : Mail, label, color: "warning" }}
+                            avatarContent={
+                              item.guest ? <GuestAvatar name={item.name} /> : undefined
+                            }
+                            pending
                           />
                         </GroupedList>
                       );
@@ -278,6 +264,7 @@ export function EventTableSeats({
                             ) : undefined
                           }
                           name={guest ? formatUsername(row.guestName, name) : name}
+                          pending={item.pending}
                           avatarUrl={guest ? null : row.avatarUrl}
                           avatarContent={guest ? <GuestAvatar name={name} /> : undefined}
                           secondary={guest ? t("Guest") : status}

@@ -26,7 +26,6 @@ import { recordServices } from "../../src/app/lib/community/record-services";
 import { RelationshipRepository } from "../../src/app/lib/contacts/relationship.repository";
 import { RelationshipService } from "../../src/app/lib/contacts/relationship.service";
 import { COLLECTIONS } from "../../src/app/lib/db";
-import { deadlineServiceConfigured } from "../../src/app/lib/events/event-deadlines";
 import {
   type EventRecordPage,
   EventRecordsRepository,
@@ -123,7 +122,6 @@ function services(session?: ClientSession) {
     notifications,
     undefined,
     ratings,
-    eventService,
     events,
   );
   return {
@@ -256,6 +254,17 @@ async function book(eventId: string, tableId: string, userId: string, confirm = 
   const row = await transaction((s) => s.eventService.book(userId, eventId, tableId));
   if (confirm) await transaction((s) => s.eventService.bookingAction(OWNER, row.id, "approve"));
   return row;
+}
+async function seedHistoricallyConfirmedTable(eventId: string, tableId: string, matchId: string) {
+  await db
+    .collection(COLLECTIONS.EVENTS)
+    .updateOne({ id: eventId }, { $set: { closedAt: new Date().toISOString() } });
+  await db
+    .collection(COLLECTIONS.EVENT_TABLES)
+    .updateOne({ id: tableId }, { $set: { status: "CREATED" } });
+  await db
+    .collection(COLLECTIONS.MATCHES)
+    .updateOne({ id: matchId }, { $set: { status: "CREATED" } });
 }
 beforeAll(async () => {
   container = await mongodbContainer(undefined, { replicaSet: true })
@@ -731,10 +740,7 @@ describe("community transactions on a MongoDB replica set", () => {
     ).toHaveLength(1);
     expect(await services().events.list(OWNER, { limit: 20 }, undefined, [])).toEqual([]);
   });
-  it("saves drafts and publishes without Inngest, preserves outbox and freezes at authorized access after cutoff", async () => {
-    for (const key of ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY", "INNGEST_ENV"])
-      vi.stubEnv(key, "");
-    expect(deadlineServiceConfigured()).toBe(false);
+  it("retains historical read access and rejects bookings at the cutoff without side effects", async () => {
     const pendingOrg = await organization(false);
     const draft = await transaction((s) =>
       s.eventService.create(OWNER, pendingOrg.id, eventInput({ status: "DRAFT", tables: [] })),
@@ -746,9 +752,6 @@ describe("community transactions on a MongoDB replica set", () => {
     const { event, tables } = await eventSetup();
     expect(event.status).toBe("PUBLISHED");
     expect(event.canPublish).toBe(true);
-    expect(
-      (await services().events.pendingDeliveries()).some((row) => row.eventId === event.id),
-    ).toBe(true);
     await book(event.id, tables[0].id, GUEST);
     await book(event.id, tables[0].id, OTHER);
     vi.setSystemTime(new Date(event.bookingClosesAt));
@@ -756,15 +759,11 @@ describe("community transactions on a MongoDB replica set", () => {
       code: "EVENT_CLOSED",
     });
     expect((await services().events.find(event.id))?.closedAt).toBeUndefined();
-    const closed = await transaction((s) => s.eventService.detail(OWNER, event.id));
-    expect(closed.closedAt).toBe(event.bookingClosesAt);
-    expect(closed.canModify).toBe(false);
-    const frozen = await services().events.findTable(tables[0].id);
-    expect(frozen?.status).toBe("CREATED");
-    const match = await services().events.findMatch(frozen?.matchId ?? "");
-    expect(match?.status).toBe("CREATED");
-    await transaction((s) => s.eventService.detail(OWNER, event.id));
-    expect((await services().events.findTable(tables[0].id))?.matchId).toBe(frozen?.matchId);
+    const detail = await services().eventService.detail(OWNER, event.id);
+    expect(detail.closedAt).toBeUndefined();
+    expect(detail.canModify).toBe(false);
+    expect((await services().events.findTable(tables[0].id))?.status).toBe("PLANNING");
+    expect((await services().events.findMatch(tables[0].matchId ?? ""))?.status).toBe("PLANNING");
   });
   it("retains one-day table instants through validated creation and schedule edits", async () => {
     const raw = eventInput({
@@ -989,50 +988,31 @@ describe("community transactions on a MongoDB replica set", () => {
     expect((await services().events.bookingForUser(one.id, GUEST))?.status).toBe("CANCELLED");
     expect((await services().events.bookingForUser(two.id, OTHER))?.status).toBe("CONFIRMED");
   });
-  it("freezes the confirmed roster, cancels undersubscribed matches, ignores stale closure jobs and preserves departed players", async () => {
+  it("retains the booked roster of a historically confirmed match after a player leaves", async () => {
     const base = eventInput();
-    const { org, event, tables } = await eventSetup({
-      tables: [
-        { ...base.tables[0], demonstratorUserId: DEMO },
-        { ...base.tables[0], name: "Too few players" },
-      ],
+    const {
+      org,
+      event,
+      tables: [table],
+    } = await eventSetup({
+      tables: [{ ...base.tables[0], demonstratorUserId: DEMO }],
     });
-    const good = tables.find((row) => row.name === "First table")!,
-      bad = tables.find((row) => row.name === "Too few players")!;
-    await book(event.id, good.id, GUEST);
-    await book(event.id, good.id, OTHER);
-    await book(event.id, good.id, DEMO, false);
-    const updated = await transaction((s) =>
-      s.eventService.update(OWNER, event.id, {
-        ...base,
-        name: "Final title",
-        version: event.version,
-        removedTableIds: [],
-        tables: [],
-      }),
-    );
+    await book(event.id, table.id, GUEST);
+    await book(event.id, table.id, OTHER);
     vi.setSystemTime(new Date(event.bookingClosesAt));
-    await transaction((s) => s.eventService.close(event.id, event.version));
-    expect((await services().events.findTable(good.id))?.status).toBe("PLANNING");
-    await transaction((s) => s.eventService.close(event.id, updated.version));
-    const closed = await services().events.findTable(good.id);
-    expect(closed?.status).toBe("CREATED");
-    expect((await services().events.findTable(bad.id))?.status).toBe("CANCELLED");
-    expect(await services().matches.findById(bad.matchId!)).toBeNull();
-    expect((await services().events.bookingForUser(good.id, DEMO))?.status).toBe("CANCELLED");
-    await expect(
-      transaction((s) => s.eventService.book(OWNER, event.id, good.id)),
-    ).rejects.toMatchObject({ status: 409, code: "EVENT_CLOSED" });
+    const matchId = table.matchId;
+    if (!matchId) throw new Error("Missing historical match fixture");
+    await seedHistoricallyConfirmedTable(event.id, table.id, matchId);
     await transaction((s) =>
       s.organizationService.membershipAction(GUEST, org.id, GUEST, "cancel"),
     );
-    expect((await services().events.bookingForUser(good.id, GUEST))?.status).toBe("CONFIRMED");
-    const match = await services().matchService.detail(DEMO, closed!.matchId!);
+    expect((await services().events.bookingForUser(table.id, GUEST))?.status).toBe("CONFIRMED");
+    const match = await services().matchService.detail(DEMO, matchId);
     expect(match.match.status).toBe("CREATED");
     expect(match.invitedPlayers.map((p) => p.id).sort()).toEqual([GUEST, OTHER]);
     await expect(
       transaction((s) =>
-        s.matchService.setChoice(OWNER, closed!.matchId!, {
+        s.matchService.setChoice(OWNER, matchId, {
           kind: "games",
           itemId: 1,
           choice: "YES",
@@ -1042,7 +1022,7 @@ describe("community transactions on a MongoDB replica set", () => {
     await transaction((s) =>
       s.matchService.registerResults(
         DEMO,
-        closed!.matchId!,
+        matchId,
         registerMatchResultsSchema.parse({
           lowerWins: false,
           entries: [
@@ -1053,12 +1033,12 @@ describe("community transactions on a MongoDB replica set", () => {
         }),
       ),
     );
-    expect((await services().events.findTable(good.id))?.status).toBe("TERMINATED");
-    expect((await services().matches.findById(closed!.matchId!))?.results?.entries).toHaveLength(2);
+    expect((await services().events.findTable(table.id))?.status).toBe("TERMINATED");
+    expect((await services().matches.findById(matchId))?.results?.entries).toHaveLength(2);
     expect(await db.collection(COLLECTIONS.RATING_EVENTS).countDocuments()).toBe(0);
     await expect(
       transaction((s) =>
-        s.matchService.registerResults(DEMO, closed!.matchId!, {
+        s.matchService.registerResults(DEMO, matchId, {
           lowerWins: false,
           entries: [
             { userId: GUEST, score: "1" },
@@ -1077,8 +1057,9 @@ describe("community transactions on a MongoDB replica set", () => {
     await book(event.id, tables[0].id, GUEST);
     await book(event.id, tables[0].id, OTHER);
     vi.setSystemTime(new Date(event.bookingClosesAt));
-    await transaction((s) => s.eventService.close(event.id));
-    const match = (await services().events.findTable(tables[0].id))!.matchId!;
+    const match = tables[0].matchId;
+    if (!match) throw new Error("Missing historical match fixture");
+    await seedHistoricallyConfirmedTable(event.id, tables[0].id, match);
     await expect(
       transaction((s) =>
         s.matchService.registerResults(OUTSIDER, match, {
@@ -1123,7 +1104,7 @@ describe("community transactions on a MongoDB replica set", () => {
     expect(rows.every((row) => row.scope === "GLOBAL" && row.gamesPlayed === 1)).toBe(true);
     expect(await db.collection(COLLECTIONS.RATING_EVENTS).countDocuments()).toBe(2);
   });
-  it("rolls back across-cutoff edits and cancels deliveries with removed events", async () => {
+  it("rolls back across-cutoff edits and cancels bookings with removed events", async () => {
     const { org, event, tables } = await eventSetup();
     await book(event.id, tables[0].id, GUEST);
     vi.setSystemTime(new Date(Date.parse(event.bookingClosesAt) - 1));
@@ -1145,7 +1126,6 @@ describe("community transactions on a MongoDB replica set", () => {
     expect((await services().eventService.list(OWNER, { limit: 1 }, org.id)).items).toHaveLength(0);
     expect(await services().matches.findById(tables[0].matchId!)).toBeNull();
     expect((await services().events.bookingForUser(tables[0].id, GUEST))?.status).toBe("CANCELLED");
-    await transaction((s) => s.eventService.close(event.id, event.version));
     expect((await services().events.findTable(tables[0].id))?.status).toBe("CANCELLED");
   });
 });

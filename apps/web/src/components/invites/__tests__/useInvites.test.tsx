@@ -8,6 +8,7 @@ import {
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -16,6 +17,34 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("never includes a cached private invite receipt in server-rendered HTML", async () => {
+  const client = new QueryClient();
+  const apiUrl = "https://api.example.com";
+  const userId = "owner";
+  const link = `${apiUrl}/invite/owner-only`;
+  const receipt = { token: "owner-only", link, email: null, expiresAt: "2030-01-01" };
+  await client
+    .getMutationCache()
+    .build(client, {
+      mutationKey: ["invites", apiUrl, userId, "create", undefined],
+      mutationFn: async () => receipt,
+    })
+    .execute(undefined);
+
+  function InviteStatus() {
+    const invitation = useInvites({ apiUrl, userId, token: null });
+    return <span>{invitation.data?.link ?? "No invite in HTML"}</span>;
+  }
+  const markup = renderToString(
+    <QueryClientProvider client={client}>
+      <InviteStatus />
+    </QueryClientProvider>,
+  );
+  expect(markup).toContain("No invite in HTML");
+  expect(markup).not.toContain(link);
+  clearSessionQueryCache(client);
+});
 
 describe("useInvites", () => {
   it("does not announce an uncreated link and reports a failed invite creation", async () => {
@@ -87,7 +116,53 @@ describe("useInvites", () => {
     await waitFor(() => expect(result.current.data).toEqual(row));
     expect(feedback.onSuccess).toHaveBeenCalledWith("create_invite");
     expect(feedback.onOptimisticUpdate).not.toHaveBeenCalled();
+
+    act(() => result.current.mutate());
+    await waitFor(() => expect(result.current.isPending).toBe(true));
+    expect(result.current.data).toEqual(row);
+    await act(async () => complete(new Response("failed", { status: 500 })));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toEqual(row);
   });
+});
+
+it("shares a confirmed invitation only within its owner/API/table scope and drops it on purge", async () => {
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const scope = { apiUrl: "https://api.example.com", userId: "owner", tableId: "table" };
+  const row = {
+    token: "token",
+    link: "https://api.example.com/invite/token",
+    email: null,
+    expiresAt: "2099-01-08T00:00:00Z",
+  };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(row)));
+  const generate = renderHook(() => useInvites({ ...scope, token: "token" }), { wrapper });
+  const reader = renderHook((options) => useInvites({ ...options, token: "token" }), {
+    wrapper,
+    initialProps: scope,
+  });
+  expect(reader.result.current.data).toBeUndefined();
+  await act(async () => {
+    await generate.result.current.mutateAsync();
+  });
+  expect(generate.result.current.data).toEqual(row);
+  expect(reader.result.current.data).toEqual(row);
+  for (const otherScope of [
+    { ...scope, userId: "other" },
+    { ...scope, apiUrl: "https://other.example.com" },
+    { ...scope, tableId: "other" },
+  ]) {
+    reader.rerender(otherScope);
+    expect(reader.result.current.data).toBeUndefined();
+  }
+  reader.rerender(scope);
+  expect(reader.result.current.data).toEqual(row);
+  await act(async () => clearSessionQueryCache(client));
+  expect(generate.result.current.data).toBeUndefined();
+  expect(reader.result.current.data).toBeUndefined();
 });
 
 it("uses the stable owner/table key, fresh token and contextual body with cancellation", async () => {

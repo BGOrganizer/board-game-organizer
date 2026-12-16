@@ -50,21 +50,9 @@ export const eventBookingModel = z.object({
 });
 export type EventBooking = z.infer<typeof eventBookingModel>;
 
-/** Transactional delivery record. A retry must use the same id and event revision. */
-export const eventDeadlineDeliveryModel = z.object({
-  id: z.string().min(1),
-  eventId: z.uuid(),
-  version: z.number().int().positive(),
-  bookingClosesAt: z.iso.datetime({ offset: true }),
-  deliveredAt: z.iso.datetime({ offset: true }).optional(),
-  createdAt: z.iso.datetime({ offset: true }),
-});
-export type EventDeadlineDelivery = z.infer<typeof eventDeadlineDeliveryModel>;
-
 export const EVENT_INDEXES = [
   { key: { id: 1 }, unique: true },
   { key: { organizationId: 1, status: 1, startsAt: 1, id: 1 } },
-  { key: { status: 1, bookingClosesAt: 1, closedAt: 1 } },
 ] as const;
 export const EVENT_TABLE_INDEXES = [
   { key: { id: 1 }, unique: true },
@@ -76,8 +64,4 @@ export const EVENT_BOOKING_INDEXES = [
   { key: { tableId: 1, userId: 1 }, unique: true },
   { key: { eventId: 1, userId: 1, status: 1 } },
   { key: { tableId: 1, status: 1, createdAt: 1, id: 1 } },
-] as const;
-export const EVENT_DEADLINE_DELIVERY_INDEXES = [
-  { key: { id: 1 }, unique: true },
-  { key: { deliveredAt: 1, createdAt: 1 } },
 ] as const;

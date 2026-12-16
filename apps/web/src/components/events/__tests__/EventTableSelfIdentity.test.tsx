@@ -4,6 +4,7 @@ import {
   eventRecordKeys,
   useEventRecordActions,
   useRecordTable,
+  useTableGuestActions,
 } from "@board-game-organizer/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -200,6 +201,38 @@ it.each(["known", "cold", "foreign"] as const)(
     }
   },
 );
+
+it("shows a guest addition as a disabled place without inventing roster controls", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(client);
+  const options = { apiUrl: "https://api.test", userId: actor, getToken: async () => "fresh" };
+  mocks.options = options;
+  const table = { ...plannedTable, canManage: true };
+  let reject!: (response: Response) => void;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? new Promise<Response>((resolve) => {
+            reject = resolve;
+          })
+        : Response.json({ items: [], nextCursor: null }),
+    ),
+  );
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const actions = renderHook(() => useTableGuestActions(options, eventId, tableId), { wrapper });
+  renderWithI18n(wrapper({ children: <EventTableSeats table={table} onRemove={vi.fn()} /> }));
+  act(() => actions.result.current.addGuest({ name: "Guest Lee" }, vi.fn()));
+  await waitFor(() => expect(reject).toBeDefined());
+  const row = (await screen.findByText("Guest Lee")).closest("li");
+  expect(row).toHaveAttribute("aria-disabled", "true");
+  expect(row).toHaveClass("opacity-55");
+  expect(within(row as HTMLElement).queryByRole("button")).toBeNull();
+  await act(() => reject(Response.json({ error: "INVALID_GUEST" }, { status: 400 })));
+  await waitFor(() => expect(screen.queryByText("Guest Lee")).toBeNull());
+});
 
 it.each([403, 503])(
   "opens guest votes through the actual seat list and handles a denied/temporary read [%s]",

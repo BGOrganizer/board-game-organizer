@@ -22,6 +22,10 @@ appId: com.bgo.boardgameorganizer.dev
 - tapOn:
     id: "confirm-friend-request-btn"
 - extendedWaitUntil:
+    visible: "Change applied"
+    timeout: 5000
+- assertNotVisible: "Friend request sent"
+- extendedWaitUntil:
     notVisible:
       id: "confirmation-dialog"
     timeout: 30000

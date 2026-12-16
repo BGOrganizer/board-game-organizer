@@ -24,13 +24,21 @@ the Web app and Android releases.
 - Invite friends or share a single-use Table link for a private Group Event. Managers of standalone
   and private Group Events can seat guests and enter their votes when needed.
 - Record whole-event results, see rating changes, and browse global or group OpenSkill rankings by game.
+- Chat with participants while planning an event and after confirmation. Incoming messages appear on the left
+  with a small avatar. Your messages appear on the right. In confirmed and finished events, managers
+  can publish text and photos, and participants can add comments and reactions.
+  The wall shows changes immediately, including local photo previews during upload. On mobile,
+  post controls stay above the keyboard and comments scroll separately from the reply field.
+  The post field grows as you type. Cropping a camera or library photo returns to the same draft. Comments by the same player on a post must
+  be at least two seconds apart.
 - Connect with friends, search users and discover permission-gated device contacts on mobile.
 - Link a BoardGameGeek account, sync owned games and browse a MongoDB-backed catalog with
   covers, durations, difficulty and player-count recommendations. Compare visible collections
   when choosing what to play.
 - Receive in-app updates and optional push notifications, with direct links to the affected tab or
-  item. Notices can show the person's avatar, resource artwork or game cover. Event reminders are
-  opt-in. Table edits appear in the Event and Table bells. Table invitations and booking activity
+  item. Notices can show the person's avatar, resource artwork or game cover. Confirmed players and
+  demonstrators receive an automatic reminder before their first Table. Table edits appear in the
+  Event and Table bells. Table invitations and booking activity
   appear in the Table bell. Managers receive date, place and game proposals, and proposers receive
   the decision with a link to the relevant Details tab. The interface supports
   English, Italian, and light and dark themes.
@@ -171,7 +179,7 @@ Native UI acceptance uses the retained [Maestro flows](apps/mobile/.maestro). Mo
 logic and components. The merge gate requires at least 98% of lines, statements, functions and
 branches in each app and runtime package. The [render benchmarks](docs/render-performance.md)
 use Reassure and Testing Library to measure React commits on Web and Mobile. Branch, Preview and
-Main CI publish the paired baseline and candidate reports.
+Main CI publish paired baseline and candidate reports with provenance for shared benchmark fixtures.
 See [delivery details](docs/development.md#delivery) for CI policy and acceptance limits.
 The required `PR ready` check demands at least 98% line, branch, function and statement coverage
 in each application/runtime coverage suite.
@@ -197,7 +205,11 @@ Read [AGENTS.md](AGENTS.md) before changing code.
 
 ## Client responsiveness defaults
 
-Clients retain cached data while refreshing and use bounded lists and optimistic mutation feedback.
+Clients retain cached data while refreshing and use bounded lists. An item being saved appears
+dimmed with its actions disabled. User actions show a toast when applied locally and an error
+if the server rejects them. Deletions update the list immediately and roll back on rejection.
+Server receipts update cached results so they are available when reopening a supported view.
+BGG sync keeps the last published collection available until the next complete snapshot is ready.
 Web pages scroll as documents beneath the persistent main navigation. Secondary-page Back controls
 and contextual actions share a page toolbar; game collections and pickers retain windowed rendering
 without their own scrolling viewport. Web lists commit viewport-driven updates when the visible
@@ -220,7 +232,7 @@ or permission. Native cache retention, build requirements and implementation rul
 - [Development reference](docs/development.md) | cache, responsiveness, BGG enrichment and delivery.
 - [Public Site](apps/site/README.md) | local preview, localization and deployment.
 - [MCP Apps](docs/mcp-apps.md) | OAuth, BGO tools, interactive cards and fullscreen navigation.
-- [Operations](docs/deployment-operations.md) | environment isolation, deployment gates and [Vercel and Netlify deployment with CI fallback](docs/deployment-operations.md#vercel-preflight-and-netlify-fallback).
+- [Operations](docs/deployment-operations.md) | environment isolation, deployment gates, [Preview alias scope and Netlify fallback](docs/deployment-operations.md#vercel-preflight-and-netlify-fallback).
 - [Hosting project setup](docs/deployment-operations.md#scaffold-hosting-projects) | create missing Vercel or Netlify projects using the manual GitHub workflow.
 - [Production DNS](docs/deployment-operations.md#production-dns-switch) | verify canonical origins and route API, Web and Site through Cloudflare.
 - [Verification requirements](docs/verification-and-acceptance.md) | required checks and evidence limits.

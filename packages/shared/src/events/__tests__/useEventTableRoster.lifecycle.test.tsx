@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+
 import type { PlannedTableResponse, TableSeatResponse } from "@board-game-organizer/schemas";
+import type { MutationFilters } from "@tanstack/react-query";
 import { Activity, act, createElement, StrictMode, startTransition, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -28,13 +30,8 @@ const adapters = vi.hoisted(() => {
       | undefined,
     mutations: [] as Array<{
       mutationId: number;
-      state: {
-        variables: {
-          tableId: string;
-          userId: string;
-          person?: { name: string; username: string; avatarUrl: string | null };
-        };
-      };
+      options: { mutationKey: readonly unknown[] };
+      state: { variables: unknown };
     }>,
     intent: undefined as
       | { key: string; action: "join" | "accept"; phase: "saving" | "verifying" | "failed" }
@@ -59,9 +56,11 @@ vi.mock("../../profile/hooks/useProfile", () => ({
   },
 }));
 vi.mock("../../common/hooks/useScopedMutations", () => ({
-  useScopedMutations: (filters: unknown) => {
+  useScopedMutations: (filters: MutationFilters) => {
     adapters.scoped(filters);
-    return adapters.mutations;
+    return adapters.mutations.filter(({ options }) =>
+      filters.mutationKey?.every((part, index) => options.mutationKey[index] === part),
+    );
   },
 }));
 vi.mock("../hooks/useEventParticipationIntent", () => ({
@@ -415,10 +414,13 @@ it("preserves missing-data loading, visible cached data and observable stream fa
   await h.render();
   expect(h.current().isPending).toBe(false);
 });
+const rosterMutationRoot = ["events", "https://preview.test", "owner", "mutation", "event"];
+
 it("includes only matching manager invitations and preserves pending participation without fabricated consent", async () => {
   adapters.mutations = [
     {
       mutationId: 1,
+      options: { mutationKey: [...rosterMutationRoot, "invite"] },
       state: {
         variables: {
           tableId: "table",
@@ -427,7 +429,11 @@ it("includes only matching manager invitations and preserves pending participati
         },
       },
     },
-    { mutationId: 2, state: { variables: { tableId: "other-table", userId: "foreign" } } },
+    {
+      mutationId: 2,
+      options: { mutationKey: [...rosterMutationRoot, "invite"] },
+      state: { variables: { tableId: "other-table", userId: "foreign" } },
+    },
   ];
   adapters.self = { id: "owner", name: "Owned profile", username: "owned", avatarUrl: null };
   adapters.intent = { key: "joining", action: "join", phase: "saving" };
@@ -447,8 +453,8 @@ it("includes only matching manager invitations and preserves pending participati
   expect(adapters.profile).toHaveBeenLastCalledWith(
     expect.objectContaining({ userId: "owner", enabled: false }),
   );
-  expect(adapters.scoped).toHaveBeenLastCalledWith({
-    mutationKey: ["events", "https://preview.test", "owner", "mutation", "event", "invite"],
+  expect(adapters.scoped).toHaveBeenCalledWith({
+    mutationKey: [...rosterMutationRoot, "invite"],
     status: "pending",
   });
   expect(adapters.participation).toHaveBeenLastCalledWith(
@@ -460,6 +466,60 @@ it("includes only matching manager invitations and preserves pending participati
   await h.update({ canManage: false });
   expect(JSON.stringify(h.current().rows)).not.toContain("invited");
 });
+it("shows guest intent only for an authorized table and replaces it with the real seat once known", async () => {
+  const guest = { ...seat("known-guest", 1), kind: "GUEST" as const, guestName: "Guest Lee" };
+  adapters.accepted.items = [seat("player"), guest];
+  adapters.mutations = [
+    {
+      mutationId: 1,
+      options: { mutationKey: [...rosterMutationRoot, "table", "add-guest"] },
+      state: { variables: { requestId: "new-guest", name: "Guest Ari" } },
+    },
+    {
+      mutationId: 2,
+      options: { mutationKey: [...rosterMutationRoot, "table", "add-guest"] },
+      state: { variables: { requestId: guest.id, name: guest.guestName } },
+    },
+    {
+      mutationId: 3,
+      options: { mutationKey: [...rosterMutationRoot, "table", "vote-guest"] },
+      state: { variables: { registrationId: guest.id } },
+    },
+    {
+      mutationId: 4,
+      options: { mutationKey: [...rosterMutationRoot, "other-table", "add-guest"] },
+      state: { variables: { requestId: "foreign", name: "Foreign guest" } },
+    },
+  ];
+  const h = await harness({ maxPlayers: 3, seatedCount: 2, occupiedSeatIndices: [0, 1] });
+  expect(h.current().rows).toContainEqual({
+    key: "adding:new-guest",
+    kind: "pending",
+    guest: true,
+    userId: "new-guest",
+    name: "Guest Ari",
+    avatarUrl: null,
+  });
+  expect(h.current().rows).toContainEqual({
+    key: guest.id,
+    kind: "player",
+    user: guest,
+    pending: true,
+  });
+  expect(h.current().rows).not.toContainEqual(
+    expect.objectContaining({ key: `adding:${guest.id}` }),
+  );
+  expect(h.current().rows).not.toContainEqual(expect.objectContaining({ key: "adding:foreign" }));
+  const receipt = { ...seat("new-guest", 2), kind: "GUEST" as const, guestName: "Guest Ari" };
+  adapters.accepted.items.push(receipt);
+  await h.update({ seatedCount: 3, occupiedSeatIndices: [0, 1, 2] });
+  expect(h.current().rows).not.toContainEqual(expect.objectContaining({ key: "adding:new-guest" }));
+  expect(h.current().rows).toContainEqual({ key: receipt.id, kind: "player", user: receipt });
+
+  await h.update({ groupType: "PUBLIC" });
+  expect(h.current().rows).toContainEqual({ key: guest.id, kind: "player", user: guest });
+});
+
 it.each([
   "accepted-page",
   "pending-page",

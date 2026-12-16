@@ -123,7 +123,7 @@ it("keeps a real in-flight date proposal visible and opens its own recovery draf
   await render(<Fixture kind="date" />);
   expect(await screen.findByText("No proposals")).toBeVisible();
   await pickDate();
-  expect(await screen.findByText("Sending proposal")).toBeVisible();
+  expect(await screen.findByTestId("proposal-draft-preview")).toHaveStyle({ opacity: 0.55 });
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0]).toEqual({
     input: {
@@ -192,7 +192,7 @@ it("keeps an uncertain proposal non-retriable and replaces it only after a corre
     },
   );
   await render(<Fixture kind="date" />);
-  expect(await screen.findByText("Checking saved changes")).toBeVisible();
+  expect(await screen.findByTestId("proposal-draft-preview")).toHaveStyle({ opacity: 0.55 });
   expect(screen.queryByRole("button", { name: "Review unsent proposal" })).toBeNull();
   expect(writes).toHaveLength(0);
   const id = "66666666-6666-4666-8666-666666666666";

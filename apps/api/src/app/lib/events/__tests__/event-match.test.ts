@@ -70,7 +70,6 @@ function setup(status = "PLANNING", openSkill = false, tableRepository = true) {
     undefined,
     undefined,
     ratings as never,
-    undefined,
     tableRepository ? (tables as never) : undefined,
   );
   return { service, matches, ratings, tables };
@@ -112,40 +111,14 @@ describe("event table match boundaries", () => {
       }),
     ).rejects.toThrow("Event service unavailable");
   });
-  it("closes expired table before detail or results, failing closed if worker service is missing", async () => {
-    const { matches } = setup();
+  it("keeps historical planning tables unchanged after the cutoff", async () => {
+    const { service, matches } = setup();
     const initial = await matches.findById();
     initial.eventTable.bookingClosesAt = "2000-01-01T00:00:00.000Z";
-    const make = (events?: unknown) =>
-      new MatchService(
-        matches as never,
-        { listByMatch: vi.fn(async () => []) } as never,
-        { findByIds: vi.fn(async () => []) } as never,
-        {} as never,
-        { findByIds: vi.fn(async () => []) } as never,
-        undefined,
-        undefined,
-        undefined,
-        events as never,
-      );
-    await expect(make().detail("demo", "match")).rejects.toThrow("Event service unavailable");
+    expect((await service.detail("demo", "match")).match.status).toBe("PLANNING");
     await expect(
-      make().registerResults("demo", "match", { lowerWins: false, entries: [], tieBreaks: [] }),
-    ).rejects.toThrow("Event service unavailable");
-    const close = vi.fn(async () => {
-      initial.status = "CREATED";
-    });
-    expect((await make({ close }).detail("demo", "match")).match.status).toBe("CREATED");
-    expect(close).toHaveBeenCalledWith("event");
-    initial.status = "PLANNING";
-    await expect(
-      make({ close }).registerResults("demo", "match", {
-        lowerWins: false,
-        entries: [],
-        tieBreaks: [],
-      }),
-    ).rejects.toThrow("At least one player must have participated");
-    expect(close).toHaveBeenCalledTimes(2);
+      service.registerResults("demo", "match", { lowerWins: false, entries: [], tieBreaks: [] }),
+    ).rejects.toThrow("Match is not ready for results");
   });
   it("rejects ordinary voting, editing, invitation and deletion routes", async () => {
     const { service } = setup();

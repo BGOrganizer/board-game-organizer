@@ -199,6 +199,7 @@ it("EventInvitationPicker: validate guest input and return only after the guest 
           kind: "GUEST",
           guestName: payload.name,
           status: "ACCEPTED",
+          seatIndex: 0,
           priorityAt: plannedEvent.createdAt,
           sequence: 1,
           gameVotes: {},

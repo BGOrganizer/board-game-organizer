@@ -346,9 +346,7 @@ it.each(["disabled", "unverified", "accepting", "rejecting"] as const)(
     expect(screen.queryByTestId("confirmation-dialog")).toBeNull();
     expect(writes).toHaveLength(0);
     if (guard === "accepting" || guard === "rejecting")
-      expect(
-        screen.getByText(guard === "accepting" ? "Accepting proposal" : "Rejecting proposal"),
-      ).toBeVisible();
+      expect(screen.getByTestId(`event-proposal-${rows[0].id}`)).toHaveStyle({ opacity: 0.55 });
   },
 );
 
@@ -492,7 +490,7 @@ it("disables repeated review actions during a real in-flight mutation and reconc
   await waitFor(() => expect(writes).toHaveLength(1));
   const trigger = screen.getByRole("button", { name: reviewName() });
   expect(trigger).toBeDisabled();
-  expect(screen.getByText("Accepting proposal")).toBeVisible();
+  expect(screen.getByTestId(`event-proposal-${rows[0].id}`)).toHaveStyle({ opacity: 0.55 });
   await userEvent.setup().press(trigger);
   expect(writes).toHaveLength(1);
   const saved = { ...rows[0], status: "ACCEPTED" as const, version: 2 };

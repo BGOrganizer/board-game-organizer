@@ -68,12 +68,7 @@ function PreviewList() {
   return (
     <>
       {list.items.map((event) => (
-        <EventCard
-          key={event.id}
-          event={event}
-          checking={list.isFetching}
-          onVerify={() => void list.refetch({ cancelRefetch: false })}
-        />
+        <EventCard key={event.id} event={event} />
       ))}
     </>
   );
@@ -170,9 +165,9 @@ it("leaves the actual wizard, toasts and paints a draft before POST; a GET-befor
   await waitFor(() => expect(releasePost).toBeDefined());
   expect(options.feedback.onOptimisticUpdate).toHaveBeenCalledWith("create_event");
   expect(options.feedback.onSuccess).not.toHaveBeenCalled();
-  const provisional = list.getByRole("link", { name: "Saving: Nonblocking event" });
+  const provisional = list.getByRole("link", { name: "Open event: Nonblocking event" });
   expect(provisional.getAttribute("aria-disabled")).toBe("true");
-  expect(provisional.getAttribute("href")).toBe("/events");
+  expect(provisional).not.toHaveAttribute("href");
   expect(provisional.closest(".card")?.textContent).toContain("1 Table");
   expect(screen.queryByRole("button", { name: "Accepted participant" })).toBeNull();
   const sent = JSON.parse(
@@ -234,7 +229,7 @@ it("retains a rejected raw draft after immediate navigation, restores all editor
   fireEvent.click(wizard.getByRole("button", { name: "Create event" }));
   expect(m.replace).toHaveBeenCalledWith("/events?section=mine");
   await waitFor(() => expect(posts).toHaveLength(1));
-  await list.findByRole("link", { name: "Saving: Recoverable event" });
+  await list.findByRole("link", { name: "Open event: Recoverable event" });
   await act(async () =>
     posts[0].resolve(Response.json({ error: "CHOOSE_VERIFIED_ADDRESS" }, { status: 400 })),
   );
@@ -320,8 +315,8 @@ it("allows a second real wizard while the first canonical list read is pending, 
   await waitFor(() => expect(options.feedback.onOptimisticUpdate).toHaveBeenCalledTimes(2));
   expect(posts).toHaveLength(1);
   expect(metadataSignal?.aborted).toBe(false);
-  expect(list.getByRole("link", { name: "Saving: First queued event" })).toBeDefined();
-  expect(list.getByRole("link", { name: "Saving: Second queued event" })).toBeDefined();
+  expect(list.getByRole("link", { name: "Open event: First queued event" })).toBeDefined();
+  expect(list.getByRole("link", { name: "Open event: Second queued event" })).toBeDefined();
   holdMetadata = false;
   await act(async () => releaseMetadata(Response.json(page([saved as PlannedEventResponse]))));
   await waitFor(() => expect(posts).toHaveLength(2));
@@ -373,15 +368,15 @@ it("keeps an unknown creation read-only, never retries the write and verifies a 
   expect(m.replace).toHaveBeenCalledWith("/events?section=mine");
   await waitFor(() => expect(release).toBeDefined());
   await act(async () => release(Response.json({ error: "UPSTREAM_UNAVAILABLE" }, { status: 503 })));
-  const check = await list.findByRole("button", { name: "Check saved changes" });
-  await waitFor(() => expect((check as HTMLButtonElement).disabled).toBe(false));
-  const unknown = list.getByRole("link", { name: "Checking saved changes: Unverified event" });
+  const unknown = await list.findByRole("link", { name: "Open event: Unverified event" });
   expect(unknown.getAttribute("aria-disabled")).toBe("true");
-  expect(unknown.getAttribute("href")).toBe("/events");
+  expect(unknown).not.toHaveAttribute("href");
   expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
   expect(options.feedback.onError).toHaveBeenCalledWith(expect.any(Error), "verify_saved_changes");
   saved = record(body);
-  fireEvent.click(check);
+  await act(async () => {
+    await client.refetchQueries({ type: "active" }, { cancelRefetch: false });
+  });
   await list.findByRole("link", { name: "Open event: Unverified event" });
   expect(list.container.querySelectorAll("a")).toHaveLength(1);
   expect(list.queryByRole("button", { name: "Check saved changes" })).toBeNull();

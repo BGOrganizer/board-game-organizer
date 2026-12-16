@@ -82,14 +82,27 @@ function publishLocalData(client: QueryClient, query: Query, data: unknown) {
   client.setQueryData(query.queryKey, next, { updatedAt: dataUpdatedAt });
   if (isInvalidated) query.invalidate();
 }
-function project(client: QueryClient, journal: Journal, entry: Entry) {
+function project(client: QueryClient, journal: Journal, entry: Entry, baseChanged = false) {
   let data = entry.base;
   for (const operation of journal.operations)
     if (operation.ready && matchQuery(operation.filters, entry.query))
       data = operation.change(data, entry.query.queryKey);
   journal.writing = true;
   try {
+    const before = entry.query.state.data;
     publishLocalData(client, entry.query, data);
+    // An ACK can change the persisted base while the projected UI value stays identical.
+    const cache = client.getQueryCache();
+    if (
+      before === entry.query.state.data &&
+      baseChanged &&
+      cache.get(entry.query.queryHash) === entry.query
+    )
+      cache.notify({
+        type: "updated",
+        query: entry.query,
+        action: { type: "setState", state: {} },
+      });
   } finally {
     journal.writing = false;
   }
@@ -242,8 +255,9 @@ export function updateOptimisticBase(
   const query = client.getQueryCache().find({ queryKey: key, exact: true });
   const entry = query && journal.entries.get(query.queryHash);
   if (entry) {
-    entry.base = change(entry.base);
-    project(client, journal, entry);
+    const previousBase = entry.base;
+    entry.base = replaceEqualDeep(previousBase, change(previousBase));
+    project(client, journal, entry, previousBase !== entry.base);
   } else if (query) publishLocalData(client, query, change(query.state.data));
   else client.setQueryData(key, change);
 }
@@ -306,11 +320,15 @@ export async function beginOptimisticOperation(
     if (!journal.operations.delete(operation)) return;
     notifyManager.batch(() => {
       for (const [hash, entry] of journal.entries) {
+        const previousBase = entry.base;
         if (commit && matchQuery(filters, entry.query)) {
           const next = change(entry.base, entry.query.queryKey);
-          entry.base = reconcile ? reconcile(next, entry.query.queryKey) : next;
+          entry.base = replaceEqualDeep(
+            previousBase,
+            reconcile ? reconcile(next, entry.query.queryKey) : next,
+          );
         }
-        project(client, journal, entry);
+        project(client, journal, entry, previousBase !== entry.base);
         if (![...journal.operations].some((other) => matchQuery(other.filters, entry.query)))
           journal.entries.delete(hash);
       }

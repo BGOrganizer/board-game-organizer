@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { clearSessionQueryCache } from "@board-game-organizer/shared";
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import type { App } from "@modelcontextprotocol/ext-apps";
@@ -10,6 +11,7 @@ import { messages } from "../../../../messages/en.js";
 import { PeopleResults, supportsPeopleResult } from "./PeopleResults";
 import type { ToolOutput } from "./protocol";
 import { WidgetNavigation } from "./WidgetNavigation";
+import { WidgetToastProvider } from "./WidgetToasts";
 
 const handle = "user_same";
 const date = "2026-11-22T20:08:00.000Z";
@@ -43,6 +45,7 @@ const notification = {
 };
 
 beforeEach(() => {
+  Element.prototype.getAnimations ??= () => [];
   services.callServerTool.mockReset();
   services.openLink.mockReset().mockResolvedValue({});
   vi.stubGlobal(
@@ -77,7 +80,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function open(operation: string, data: unknown, input?: unknown, navigation = false) {
+function open(
+  operation: string,
+  data: unknown,
+  input?: unknown,
+  navigation = false,
+  feedback = false,
+) {
   const i18n = setupI18n({ locale: "en", messages: { en: messages } });
   const query = new QueryClient({
     defaultOptions: { queries: { ...(navigation ? {} : { gcTime: 0 }), retry: false } },
@@ -86,17 +95,19 @@ function open(operation: string, data: unknown, input?: unknown, navigation = fa
   const renderPeople = (destination: ToolOutput, destinationInput: unknown) => (
     <PeopleResults app={app} {...destination} input={destinationInput} />
   );
-  return render(
+  const screenContent = navigation ? (
+    <WidgetNavigation app={app} output={output} input={input} render={renderPeople} />
+  ) : (
+    renderPeople(output, input)
+  );
+  const view = render(
     <QueryClientProvider client={query}>
       <I18nProvider i18n={i18n}>
-        {navigation ? (
-          <WidgetNavigation app={app} output={output} input={input} render={renderPeople} />
-        ) : (
-          renderPeople(output, input)
-        )}
+        {feedback ? <WidgetToastProvider>{screenContent}</WidgetToastProvider> : screenContent}
       </I18nProvider>
     </QueryClientProvider>,
   );
+  return { ...view, client: query };
 }
 
 it("opens a contact in the widget and can return before changing to another contact list", async () => {
@@ -301,6 +312,18 @@ it("registers the people tool outputs and leaves unrelated operations to their o
   expect(open("list_events", {}).container).toBeEmptyDOMElement();
 });
 
+it("hides cached people when the host changes the viewer during paging", async () => {
+  services.callServerTool.mockResolvedValue({
+    ...result("list_friends", { rows: [], nextCursor: null }),
+    _meta: { viewerUserId: "other_viewer" },
+  });
+  open("list_friends", { rows: [{ profile: one }], nextCursor: handle });
+  expect(screen.getByText("Avery")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load users");
+  expect(screen.queryByText("Avery")).toBeNull();
+});
+
 it("renders real BGO contact rows and loads only the next page with the same search arguments", async () => {
   services.callServerTool.mockResolvedValue(
     result("search_users", {
@@ -345,13 +368,14 @@ it.each([
     expect(services.callServerTool).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: label }));
     expect(await screen.findByText("No users found")).toBeVisible();
+    await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(2));
     expect(services.callServerTool).toHaveBeenNthCalledWith(
       1,
       {
         name: "respond_to_friend_request",
         arguments: { params: { targetUserId: handle }, body: { decision } },
       },
-      { signal: undefined },
+      { signal: expect.any(AbortSignal) },
     );
   },
 );
@@ -383,10 +407,113 @@ it("opens the selected profile through the host and follows through the same men
   await waitFor(() =>
     expect(services.callServerTool).toHaveBeenCalledWith(
       { name: "follow_user", arguments: { params: { targetUserId: handle } } },
-      { signal: undefined },
+      { signal: expect.any(AbortSignal) },
     ),
   );
 });
+
+it("locks only the edited contact and restores that row after a definite rejection", async () => {
+  const write = Promise.withResolvers<unknown>();
+  services.callServerTool.mockReturnValueOnce(write.promise);
+  open(
+    "list_relationships",
+    {
+      rows: [
+        { profile: one },
+        { profile: { ...one, id: "other", name: "Blake", username: "blake" } },
+      ],
+      nextCursor: null,
+    },
+    { query: { type: "followers" } },
+  );
+  fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[0]);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Follow" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Avery" })).toBeNull());
+  expect(screen.getByText("Avery").closest('[aria-disabled="true"]')).toHaveClass("opacity-55");
+  expect(screen.getByRole("button", { name: "Blake" })).toBeEnabled();
+
+  write.resolve({ isError: true, structuredContent: { status: 400 } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not complete the action");
+  expect(screen.getByRole("button", { name: "Avery" })).toBeEnabled();
+  fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[0]);
+  expect(await screen.findByRole("menuitem", { name: "Follow" })).toBeVisible();
+});
+
+it("hides a contact immediately when blocking from the following list", async () => {
+  const write = Promise.withResolvers<unknown>();
+  services.callServerTool
+    .mockReturnValueOnce(write.promise)
+    .mockResolvedValueOnce(result("list_relationships", { rows: [], nextCursor: null }));
+  open(
+    "list_relationships",
+    { rows: [{ profile: { ...one, isFollowing: true } }], nextCursor: null },
+    { query: { type: "following" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Block" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
+  expect(await screen.findByText("No users found")).toBeVisible();
+  write.resolve(result("block_user", { success: true }));
+  await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(2));
+  expect(screen.queryByText("Avery")).toBeNull();
+});
+
+it("clears a canceled request on a search result while retaining the person's identity", async () => {
+  const write = Promise.withResolvers<unknown>();
+  services.callServerTool
+    .mockReturnValueOnce(write.promise)
+    .mockResolvedValueOnce(result("search_users", { users: [one], nextCursor: null }));
+  open(
+    "search_users",
+    { users: [{ ...one, friendRequest: "outgoing" }], nextCursor: null },
+    { query: { query: "avery" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Cancel friend request" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel request" }));
+  await waitFor(() =>
+    expect(screen.getByText("Avery").closest('[aria-disabled="true"]')).toHaveClass("opacity-55"),
+  );
+  write.resolve(result("cancel_friend_request", { success: true }));
+  await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+  expect(await screen.findByRole("menuitem", { name: "Follow" })).toBeVisible();
+  expect(screen.queryByRole("menuitem", { name: "Cancel friend request" })).toBeNull();
+});
+
+it.each(["contact", "notices"] as const)(
+  "ignores a successful %s receipt after the widget owner's data is purged",
+  async (kind) => {
+    const write = Promise.withResolvers<unknown>();
+    services.callServerTool.mockReturnValueOnce(write.promise);
+    const contact = kind === "contact";
+    const tool = contact ? "follow_user" : "mark_notification_read";
+    const { client, unmount } = contact
+      ? open("list_relationships", { rows: [{ profile: one }], nextCursor: null })
+      : open("list_notifications", {
+          notifications: [notification],
+          unreadCount: 1,
+          nextCursor: null,
+        });
+    if (contact) {
+      fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Follow" }));
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    }
+    await waitFor(() => expect(services.callServerTool).toHaveBeenCalledOnce());
+    const mutation = client.getMutationCache().getAll().at(-1);
+    expect(mutation?.state.status).toBe("pending");
+    unmount();
+    clearSessionQueryCache(client);
+    write.resolve(result(tool, { success: true }));
+    await waitFor(() => expect(mutation?.state.status).toBe("success"));
+    expect(client.getQueryCache().getAll()).toHaveLength(0);
+    expect(services.callServerTool).toHaveBeenCalledOnce();
+  },
+);
 
 it("displays the profile identity and stats, including an unknown win percentage", () => {
   open("get_my_profile", {
@@ -530,32 +657,144 @@ it("preserves invitation consent when opening the shared notification card", asy
 });
 
 it("leaves a follower notice unread on open and requires explicit read and deletion actions", async () => {
+  const deletion = Promise.withResolvers<unknown>();
   const read = { ...notification, readAt: date };
   services.callServerTool
     .mockResolvedValueOnce(result("mark_notification_read", { success: true }))
     .mockResolvedValueOnce(
       result("list_notifications", { notifications: [read], unreadCount: 0, nextCursor: null }),
     )
-    .mockResolvedValueOnce(result("delete_notification", { success: true }))
+    .mockReturnValueOnce(deletion.promise)
     .mockResolvedValueOnce(
       result("list_notifications", { notifications: [], unreadCount: 0, nextCursor: null }),
     );
-  open("list_notifications", { notifications: [notification], unreadCount: 1, nextCursor: null });
+  open(
+    "list_notifications",
+    { notifications: [notification], unreadCount: 1, nextCursor: null },
+    undefined,
+    false,
+    true,
+  );
   fireEvent.click(screen.getByRole("button", { name: /Game night/ }));
   await waitFor(() => expect(services.openLink).toHaveBeenCalled());
   expect(services.callServerTool).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull());
-  fireEvent.click(screen.getByRole("button", { name: "Delete notification" }));
+  expect(screen.queryByText("Change applied")).toBeNull();
+  const remove = screen.getByRole("button", { name: "Delete notification" });
+  await waitFor(() => expect(remove).toBeEnabled());
+  fireEvent.click(remove);
   const dialog = await screen.findByRole("dialog", { name: "Delete notification?" });
   expect(services.callServerTool).toHaveBeenCalledTimes(2);
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete notification" }));
   expect(await screen.findByText("No notifications yet")).toBeVisible();
+  expect(await screen.findAllByText("Change applied")).toHaveLength(1);
+  expect(services.callServerTool).toHaveBeenCalledTimes(3);
+  deletion.resolve(result("delete_notification", { success: true }));
+  await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(4));
+  expect(screen.getAllByText("Change applied")).toHaveLength(1);
   expect(services.callServerTool).toHaveBeenNthCalledWith(
     3,
     { name: "delete_notification", arguments: { params: { notificationId: first } } },
-    { signal: undefined },
+    { signal: expect.any(AbortSignal) },
   );
+});
+
+it.each([
+  { action: "Delete notification", failure: "Could not delete notification" },
+  { action: "Delete all notifications", failure: "Could not delete all notifications" },
+])("restores the inbox and explains a rejected $action", async ({ action, failure }) => {
+  const deletion = Promise.withResolvers<unknown>();
+  services.callServerTool.mockReturnValueOnce(deletion.promise);
+  open(
+    "list_notifications",
+    { notifications: [notification], unreadCount: 1, nextCursor: null },
+    undefined,
+    false,
+    true,
+  );
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  const dialog = await screen.findByRole("dialog", { name: `${action}?` });
+  fireEvent.click(within(dialog).getByRole("button", { name: action }));
+  expect(await screen.findByText("Change applied")).toBeVisible();
+  expect(screen.queryByText(notification.description)).toBeNull();
+  deletion.resolve({ isError: true, structuredContent: { status: 400 } });
+  expect(await screen.findByText("Previous state restored.")).toBeVisible();
+  expect(screen.getByText(failure)).toBeVisible();
+  expect(await screen.findByText(notification.description)).toBeVisible();
+});
+
+it.each(["contact", "notice"] as const)(
+  "waits for the server when a concurrent refresh already removed the edited %s",
+  async (kind) => {
+    const write = Promise.withResolvers<unknown>();
+    const contact = kind === "contact";
+    const operation = contact ? "list_relationships" : "list_notifications";
+    const empty = contact
+      ? { rows: [], nextCursor: null }
+      : { notifications: [], unreadCount: 0, nextCursor: null };
+    services.callServerTool
+      .mockReturnValueOnce(write.promise)
+      .mockResolvedValueOnce(result(operation, empty));
+    const { client } = open(
+      operation,
+      contact
+        ? { rows: [{ profile: one }], nextCursor: null }
+        : { notifications: [notification], unreadCount: 1, nextCursor: null },
+      undefined,
+      false,
+      true,
+    );
+    const query = client.getQueryCache().getAll().at(0);
+    if (!query) throw new Error("Missing cached list");
+    if (contact) {
+      fireEvent.click(screen.getByRole("button", { name: "Actions" }));
+      const follow = await screen.findByRole("menuitem", { name: "Follow" });
+      act(() => {
+        fireEvent.click(follow);
+        client.setQueryData(query.queryKey, { pages: [empty], pageParams: [undefined] });
+      });
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "Delete notification" }));
+      const dialog = await screen.findByRole("dialog", { name: "Delete notification?" });
+      act(() => {
+        fireEvent.click(within(dialog).getByRole("button", { name: "Delete notification" }));
+        client.setQueryData(query.queryKey, { pages: [empty], pageParams: [undefined] });
+      });
+    }
+    await waitFor(() => expect(services.callServerTool).toHaveBeenCalledOnce());
+    expect(screen.queryByText("Change applied")).toBeNull();
+    expect(screen.queryByText("Notification deleted")).toBeNull();
+    write.resolve(result(contact ? "follow_user" : "delete_notification", { success: true }));
+    expect(
+      await screen.findByText(contact ? "Change applied" : "Notification deleted"),
+    ).toBeVisible();
+  },
+);
+
+it("dims and locks loaded notifications during a bulk read and restores them on rejection", async () => {
+  const write = Promise.withResolvers<unknown>();
+  const other = { ...notification, id: second, title: "Another session", readAt: date };
+  services.callServerTool.mockReturnValueOnce(write.promise);
+  open("list_notifications", {
+    notifications: [notification, other],
+    unreadCount: 1,
+    nextCursor: null,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Game night/ })).toBeNull());
+  expect(screen.queryByRole("button", { name: /Another session/ })).toBeNull();
+  expect(screen.getByText("Game night").closest("article")).toHaveClass("opacity-55");
+  expect(screen.getByText("Another session").closest("article")).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  expect(screen.queryAllByRole("button", { name: "Mark as read" })).toHaveLength(0);
+
+  write.resolve({ isError: true, structuredContent: { status: 400 } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not complete the action");
+  expect(screen.getByRole("button", { name: /Game night/ })).toBeEnabled();
+  expect(screen.getAllByRole("button", { name: "Mark as read" })).toHaveLength(1);
 });
 
 it("preserves the original notification query and refuses to open a foreign target", async () => {
@@ -738,6 +977,7 @@ it("marks all inbox notices from the toolbar and requires confirmation before de
     expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull(),
   );
   const trigger = screen.getByRole("button", { name: "Delete all notifications" });
+  await waitFor(() => expect(trigger).toBeEnabled());
   fireEvent.click(trigger);
   let dialog = await screen.findByRole("dialog", { name: "Delete all notifications?" });
   expect(dialog).toHaveTextContent("All notifications will be permanently deleted.");
@@ -748,15 +988,16 @@ it("marks all inbox notices from the toolbar and requires confirmation before de
   dialog = await screen.findByRole("dialog", { name: "Delete all notifications?" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete all notifications" }));
   expect(await screen.findByText("No notifications yet")).toBeVisible();
+  await waitFor(() => expect(services.callServerTool).toHaveBeenCalledTimes(4));
   expect(services.callServerTool).toHaveBeenNthCalledWith(
     1,
     { name: "mark_all_notifications_read", arguments: {} },
-    { signal: undefined },
+    { signal: expect.any(AbortSignal) },
   );
   expect(services.callServerTool).toHaveBeenNthCalledWith(
     3,
     { name: "delete_all_notifications", arguments: {} },
-    { signal: undefined },
+    { signal: expect.any(AbortSignal) },
   );
 });
 
@@ -782,7 +1023,7 @@ it("leaves a notice unread after the host refuses its link, while retaining its 
   expect(services.callServerTool).toHaveBeenNthCalledWith(
     1,
     { name: "mark_notification_read", arguments: { params: { notificationId: first } } },
-    { signal: undefined },
+    { signal: expect.any(AbortSignal) },
   );
 });
 
@@ -819,6 +1060,27 @@ it("keeps the existing contact rows during a next-page failure, then retries the
   expect(services.callServerTool).toHaveBeenCalledTimes(2);
   expect(services.callServerTool.mock.calls[0][0]).toEqual(
     services.callServerTool.mock.calls[1][0],
+  );
+});
+
+it("loads the next contact page from a search already opened at a cursor", async () => {
+  services.callServerTool.mockResolvedValueOnce(
+    result("search_users", {
+      users: [{ ...one, id: "user_second", username: "ellie" }],
+      nextCursor: null,
+    }),
+  );
+  open(
+    "search_users",
+    { users: [one], nextCursor: second },
+    { query: { query: "test", cursor: first, limit: 3 } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  expect(await screen.findByText("@ellie")).toBeVisible();
+  expect(screen.getByText("@avery")).toBeVisible();
+  expect(services.callServerTool).toHaveBeenCalledExactlyOnceWith(
+    { name: "search_users", arguments: { query: { query: "test", cursor: second, limit: 3 } } },
+    { signal: expect.any(AbortSignal) },
   );
 });
 

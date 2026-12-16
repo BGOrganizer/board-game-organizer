@@ -1,6 +1,7 @@
+import { toast } from "@heroui/react/toast";
 import { useLingui } from "@lingui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode, useEffect, useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { beginOptimisticOperation } from "../../../../../../packages/shared/src/common/optimisticOperation";
@@ -107,6 +108,20 @@ describe("API invitation providers", () => {
     expect(screen.getByText("en")).toBeTruthy();
     expect(document.documentElement.lang).toBe("en");
   });
+});
+
+it("shows submission feedback and supports accessible dismissal", async () => {
+  render(
+    <InviteProviders>
+      <button type="button" onClick={() => toast("Response submitted")}>
+        Send response
+      </button>
+    </InviteProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Send response" }));
+  expect(await screen.findByText("Response submitted")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+  await waitFor(() => expect(screen.queryByText("Response submitted")).toBeNull());
 });
 
 it("keeps a single consent operation active across Strict Mode's effect replay", async () => {

@@ -188,7 +188,10 @@ export function TableScoreEditor({
     );
   };
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
+    <div
+      className={`mx-auto w-full max-w-4xl space-y-5 ${busy ? "opacity-55" : ""}`}
+      aria-busy={busy}
+    >
       <Switch
         isSelected={lowerWins}
         isDisabled={busy}

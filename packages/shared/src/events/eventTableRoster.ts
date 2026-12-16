@@ -2,7 +2,7 @@ import type { PlannedTableResponse, TableSeatResponse } from "@board-game-organi
 import type { UserProfile } from "../common/types";
 import { canManageEvent } from "./eventRecordPolicy";
 export type EventTablePlace =
-  | { key: string; kind: "player"; user: TableSeatResponse }
+  | { key: string; kind: "player"; user: TableSeatResponse; pending?: true }
   | { key: string; kind: "reserved" | "empty"; queue: boolean; seatIndex?: number | null };
 /** Display anonymous places, never assign a server seat or disclose another user's pending identity. */
 export function eventTableRoster(

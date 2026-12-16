@@ -5,8 +5,8 @@ import { CommunityError } from "../community.error";
 import { COLLECTIONS, getDb, withTransaction } from "../db";
 import { NotificationsRepository } from "../notifications/notifications.repository";
 import { dispatchNotifications } from "../notifications/push";
-import { deadlineServiceConfigured, inngest } from "./event-deadlines";
 import { EventRecordsRepository } from "./event-records.repository";
+import { eventReminderServiceConfigured, inngest } from "./event-reminder-inngest";
 
 const dayMs = 24 * 60 * 60 * 1000;
 const catchupMs = 45 * 60 * 1000;
@@ -41,18 +41,15 @@ async function remindEvent(eventId: string, from: string, through: string) {
       return at && at >= from && at <= through && !delivered.has(id);
     });
     if (!eligible.length) return [];
-    const optingIn = await db
+    const recipients = await db
       .collection<User>(COLLECTIONS.USERS)
-      .find(
-        { clerkId: { $in: eligible }, eventReminders: true },
-        { session, projection: { clerkId: 1 } },
-      )
+      .find({ clerkId: { $in: eligible } }, { session, projection: { clerkId: 1 } })
       .toArray();
     const { events } = recordServices(db, session);
     const notifications = new NotificationsRepository(db, session);
     const inserted: ObjectId[] = [];
     const venue = event.locations.find(({ id }) => id === confirmed.locationId);
-    for (const { clerkId } of optingIn) {
+    for (const { clerkId } of recipients) {
       try {
         await events.activityResource(clerkId, eventId);
       } catch (error) {
@@ -88,7 +85,7 @@ async function remindEvent(eventId: string, from: string, through: string) {
 export const sendEventReminders = inngest.createFunction(
   { id: "send-confirmed-event-reminders", triggers: [{ cron: "*/15 * * * *" }] },
   async ({ event, step }) => {
-    if (!deadlineServiceConfigured()) return { disabled: true };
+    if (!eventReminderServiceConfigured()) return { disabled: true };
     const due = Number(event.ts) + dayMs;
     const through = new Date(due).toISOString();
     const from = new Date(due - catchupMs).toISOString();

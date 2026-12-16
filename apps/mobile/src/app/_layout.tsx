@@ -12,6 +12,7 @@ import {
   Dices,
   LogIn,
   type LucideIcon,
+  MessageCircle,
   Phone,
   Trophy,
   UserRound,
@@ -168,6 +169,7 @@ function RootNavigator() {
             name="event/results"
             options={titleOptions(t("Register event results"), Trophy)}
           />
+          <Stack.Screen name="event/chat" options={titleOptions(t("Event chat"), MessageCircle)} />
           <Stack.Screen name="event/table" options={titleOptions(t("Table details"), Dices)} />
           <Stack.Screen
             name="event/invite"

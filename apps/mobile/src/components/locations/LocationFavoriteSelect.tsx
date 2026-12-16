@@ -54,7 +54,7 @@ export function LocationFavoriteSelect({
           }
           onValueChange={(value) => {
             const item = favorites.items.find((item) => item.key === value?.value);
-            if (item) onSelect(item.key, item.location);
+            if (item && !favorites.isBusy(item.location)) onSelect(item.key, item.location);
           }}
           isDisabled={!favorites.items.length}
         >
@@ -106,6 +106,8 @@ export function LocationFavoriteSelect({
                     testID={`favorite-location-${index}`}
                     value={item.key}
                     label={item.location.name}
+                    disabled={favorites.isBusy(item.location)}
+                    style={favorites.isBusy(item.location) ? { opacity: 0.55 } : undefined}
                   >
                     <View style={{ flex: 1, gap: 4 }}>
                       <Select.ItemLabel />

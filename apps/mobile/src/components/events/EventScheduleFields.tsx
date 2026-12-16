@@ -218,6 +218,7 @@ export function EventScheduleFields({
               key={location.id}
               name={location.name}
               address={location.address}
+              pending={favorites.isBusy?.(location)}
               leading={<LocationFavoriteButton location={location} favorites={favorites} />}
               actions={
                 <Button
@@ -226,7 +227,7 @@ export function EventScheduleFields({
                   style={{ minWidth: 44, minHeight: 44 }}
                   variant="danger-soft"
                   accessibilityLabel={`${t("Remove location")}: ${location.name}`}
-                  isDisabled={busy}
+                  isDisabled={busy || favorites.isBusy?.(location)}
                   onPress={() =>
                     form.patch({
                       locations: draft.locations.filter((row) => row.id !== location.id),

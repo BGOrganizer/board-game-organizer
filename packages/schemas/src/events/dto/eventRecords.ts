@@ -23,6 +23,7 @@ import {
   tableRegistrationSchema,
   tableResultDraftSchema,
 } from "../models/eventRecord";
+import type { EventSocialCapabilities } from "./eventSocial";
 
 const zoneSchema = z
   .string()
@@ -360,6 +361,8 @@ export type PlannedEventResponse = Omit<
     groupType: "PRIVATE" | "PUBLIC" | null;
     role: "admin" | "participant" | "invited" | "member" | "demonstrator" | "viewer";
     readOnly?: boolean;
+    /** Recipient-specific social access for the first paint, independent of unread chat. */
+    socialAccess?: EventSocialCapabilities;
     /** Own source positions only; absent on older cache entries and incomplete mutation receipts. */
     myRegistrations: (TableRegistration & { position?: TableSeatPosition })[];
     /** Complete own duty projection, including when the viewer is also administrator. */

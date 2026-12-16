@@ -179,7 +179,8 @@ it("returns from the Group picker before POST, preserves a held metadata read an
   fireEvent.click(screen.getByRole("button", { name: "Select Guest" }));
   expect(mocks.back).toHaveBeenCalledOnce();
   await waitFor(() => expect(screen.getByText("@guest")).toBeTruthy());
-  expect(screen.getByText("Sending invitation")).toBeTruthy();
+  expect(screen.getByText("@guest").closest(".opacity-55")).not.toBeNull();
+  expect(screen.queryByText("Sending invitation")).toBeNull();
   expect(writes).toHaveLength(1);
   expect(writes[0].input).toEqual({ userId: "guest" });
   saved = true;
@@ -302,13 +303,10 @@ it("closes per-person membership dialogs before PATCH and keeps another request 
     name: "Respond to membership request: @second",
   }) as HTMLButtonElement;
   expect(other.disabled).toBe(false);
+  expect(screen.getByText("@first").closest("li.opacity-55")).not.toBeNull();
   expect(
-    (
-      screen.getByRole("button", {
-        name: "Respond to membership request: @first",
-      }) as HTMLButtonElement
-    ).disabled,
-  ).toBe(true);
+    screen.queryByRole("button", { name: "Respond to membership request: @first" }),
+  ).toBeNull();
   fireEvent.click(other);
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reject" }));
   expect(screen.queryByRole("dialog")).toBeNull();

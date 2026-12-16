@@ -1,11 +1,11 @@
 "use client";
 import type { ClientEventRecord } from "@board-game-organizer/shared";
 import { useNotificationAttentionContext } from "@board-game-organizer/shared";
-import { Button, Skeleton } from "@heroui/react";
+import { Skeleton } from "@heroui/react";
 import { useLingui } from "@lingui/react/macro";
-import { CalendarDays, Dices, RefreshCw, UsersRound } from "lucide-react";
+import { CalendarDays, Dices, UsersRound } from "lucide-react";
 import { AnimatedDicebearArtwork } from "@/components/common/ui/AnimatedDicebearArtwork";
-import { ClientRecordBadge, useClientRecordStatus } from "@/components/common/ui/ClientRecordBadge";
+import { ClientRecordBadge } from "@/components/common/ui/ClientRecordBadge";
 import {
   type CardNavigation,
   LinkedListCardLayout,
@@ -16,20 +16,17 @@ import { EventCardIndicators } from "./EventCardIndicators";
 export function EventCardView({
   event,
   context = "personal",
-  onVerify,
-  checking = false,
   renderNavigation,
 }: {
   event: ClientEventRecord;
   context?: "personal" | "group";
-  onVerify?: () => void;
-  checking?: boolean;
   renderNavigation: CardNavigation;
 }) {
   const { t, i18n } = useLingui();
   const attention = useNotificationAttentionContext();
-  const local = event.optimistic,
-    status = useClientRecordStatus(local?.phase);
+  const local = event.optimistic;
+  const failed = local?.phase === "failed";
+  const awaiting = event.pending || Boolean(local && local.phase !== "failed");
   const count = local ? undefined : attention?.get({ kind: "event", id: event.id })?.count;
   const href = local
     ? local.phase === "failed"
@@ -44,7 +41,7 @@ export function EventCardView({
           title={event.name}
           unread={Boolean(count)}
           titleIcon={<CalendarDays className="size-4 shrink-0 text-muted" aria-hidden />}
-          titleAccessory={<ClientRecordBadge phase={local?.phase} iconOnly />}
+          titleAccessory={failed ? <ClientRecordBadge phase="failed" iconOnly /> : undefined}
         />
       }
       href={href}
@@ -52,23 +49,8 @@ export function EventCardView({
       artworkLayout="cover"
       artwork={<AnimatedDicebearArtwork seed={event.id} variant="events" presentation="cover" />}
       leadingActions={<EventCardIndicators event={event} />}
-      controlsDisabled={local?.phase === "saving"}
-      disabled={Boolean(local && local.phase !== "failed")}
-      label={`${status || t`Open event`}: ${event.name}`}
-      actions={
-        local?.phase === "verifying" && onVerify ? (
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label={t`Check saved changes`}
-            isDisabled={checking}
-            onPress={onVerify}
-          >
-            <RefreshCw className="size-4" aria-hidden />
-          </Button>
-        ) : undefined
-      }
+      label={`${failed ? t`Not saved. Edit draft` : t`Open event`}: ${event.name}`}
+      pending={awaiting}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted">
         {event.groupId ? (

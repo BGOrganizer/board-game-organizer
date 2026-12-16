@@ -57,9 +57,6 @@ let pending: Promise<Response> | undefined;
 let pendingWrite: Promise<void> | undefined;
 let unreadCountOverride: number | undefined;
 let nextCursor: string | null;
-let remindersEnabled: boolean | undefined;
-let updateReminders: Promise<Response> | undefined;
-const reminderUpdates: boolean[] = [];
 const writes: { owner: string; method: string; path: string }[] = [];
 const reads: URL[] = [];
 const notice = (index: number, patch: Partial<NotificationDto> = {}): NotificationDto => ({
@@ -91,8 +88,6 @@ beforeEach(() => {
   pending = undefined;
   pendingWrite = undefined;
   unreadCountOverride = undefined;
-  remindersEnabled = updateReminders = undefined;
-  reminderUpdates.length = 0;
   writes.length = 0;
   reads.length = 0;
   vi.stubGlobal(
@@ -105,18 +100,6 @@ beforeEach(() => {
       const method = init?.method ?? "GET";
       const token = new Headers(init?.headers).get("authorization");
       expect(token).toBe(`Bearer fixture-${boundary.userId}`);
-      if (url.pathname === "/api/notifications/preferences") {
-        if (method === "GET" && remindersEnabled !== undefined)
-          return Response.json({ eventReminders: remindersEnabled });
-        if (method === "PATCH") {
-          const { eventReminders } = JSON.parse(String(init?.body)) as { eventReminders: boolean };
-          reminderUpdates.push(eventReminders);
-          if (updateReminders) return updateReminders;
-          remindersEnabled = eventReminders;
-          return Response.json({ eventReminders });
-        }
-        return new Response(null, { status: 404 });
-      }
       if (method === "GET" && url.pathname === "/api/notifications") {
         reads.push(url);
         if (pending) return pending;
@@ -187,47 +170,12 @@ it("renders only the cover supplied by the API in a native notification row", as
   expect(writes).toEqual([]);
 });
 
-it("keeps the saved reminder setting after a refused change and reflects a successful retry", async () => {
-  remindersEnabled = true;
-  let finish: (response: Response) => void = () => {
-    throw new Error("Expected a pending reminder change");
-  };
-  updateReminders = new Promise((resolve) => {
-    finish = resolve;
-  });
+it("shows automatic reminders without a settings control inside the inbox", async () => {
+  rows = [notice(1, { kind: "event_reminder", title: "Event reminder", href: "/events/event" })];
   await render(<Fixture />);
-  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Event reminders" }));
-  const toggle = () => screen.getByRole("switch", { name: "Event reminders" });
-  expect(await screen.findByRole("switch", { name: "Event reminders" })).toBeChecked();
-  const user = userEvent.setup();
-  await user.press(toggle());
-  await waitFor(() => expect(toggle()).toBeDisabled());
-  expect(reminderUpdates).toEqual([false]);
-  await act(() => finish(Response.json({ error: "Unavailable" }, { status: 503 })));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Could not update event reminders");
-  expect(toggle()).toBeChecked();
-  expect(toggle()).toBeEnabled();
-  updateReminders = undefined;
-  await user.press(toggle());
-  await waitFor(() => expect(toggle()).not.toBeChecked());
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(reminderUpdates).toEqual([false, false]);
-});
-
-it("keeps the inbox usable when reminder settings need a retry", async () => {
-  await render(<Fixture />);
-  const user = userEvent.setup();
-  const settings = () => screen.getByRole("button", { name: "Event reminders" });
-  await user.press(settings());
-  const retry = await screen.findByRole("button", { name: "Try again" });
-  expect(screen.getByText("No notifications yet")).toBeOnTheScreen();
-  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
-  remindersEnabled = false;
-  await user.press(retry);
-  expect(await screen.findByRole("switch", { name: "Event reminders" })).not.toBeChecked();
-  await user.press(settings());
-  expect(screen.queryByRole("switch", { name: "Event reminders" })).toBeNull();
+  expect(await screen.findByText("Event reminder")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Event reminders" })).toBeNull();
+  expect(screen.queryByRole("switch")).toBeNull();
 });
 
 it("keeps initial pending data distinct from a successful empty inbox", async () => {

@@ -24,6 +24,8 @@ export const inviteMessages = {
     message: "Invite claimed — you are now friends with the inviter!",
   },
   claimFailure: { id: "invite.claimFailure", message: "Could not claim this invite. Try again." },
+  responseSubmitted: { id: "invite.responseSubmitted", message: "Invitation response submitted" },
+  dismissNotification: { id: "invite.dismissNotification", message: "Dismiss notification" },
   unavailable: { id: "invite.unavailable", message: "Invitation unavailable" },
   readFailure: { id: "invite.readFailure", message: "Could not load this invitation." },
   retry: { id: "invite.retry", message: "Try again" },

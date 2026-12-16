@@ -153,6 +153,7 @@ tags: [manual, performance, navigation]
     waitToSettleTimeoutMs: 500
 - assertVisible:
     id: delete-all-notifications
+- assertNotVisible: "^(Event reminders|Promemoria degli eventi)$"
 - scroll
 - back
 - assertVisible:

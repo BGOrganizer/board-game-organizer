@@ -11,7 +11,6 @@ import {
   groupPersonContact,
   groupUserRoles,
   isGroupManagerRole,
-  isGroupModerator,
   useGroupMemberManagement,
 } from "@board-game-organizer/shared";
 import { Button, Skeleton } from "@heroui/react";
@@ -20,12 +19,9 @@ import {
   Ban,
   Check,
   ClipboardCheck,
-  Clock3,
-  Crown,
   RotateCcw,
   ShieldCheck,
   UserRoundMinus,
-  UserRoundPlus,
   UsersRound,
   X,
 } from "lucide-react";
@@ -113,53 +109,34 @@ export function GroupMembers({ group }: { group: GroupRecordResponse }) {
             const allowed = groupPersonActions(group, person);
             const roles = groupUserRoles(person);
             const primary = roles[0];
-            const badge = person.optimisticInvited
-              ? { Icon: Clock3, label: t`Sending invitation`, color: "text-warning" }
-              : person.isAdmin
-                ? { Icon: Crown, label: t`Group admin`, color: "text-warning" }
-                : person.ban
-                  ? { Icon: Ban, label: t`Excluded from group`, color: "text-danger" }
-                  : person.membership?.status === "PENDING"
-                    ? {
-                        Icon: person.membership.kind === "REQUEST" ? UserRoundPlus : Clock3,
-                        label:
-                          person.membership.kind === "REQUEST"
-                            ? t`Membership requested`
-                            : t`Invited`,
-                        color: "text-warning",
-                      }
-                    : isGroupModerator(person.membership)
-                      ? { Icon: ShieldCheck, label: t`Group moderator`, color: "text-accent" }
-                      : null;
-            const membershipLabel = person.optimisticInvited
-              ? t`Sending invitation`
-              : person.ban
-                ? t`Excluded from group`
-                : primary
-                  ? i18n._(recordUserRoleMessages[primary])
-                  : null;
+            const membershipLabel = person.ban
+              ? t`Excluded from group`
+              : primary
+                ? i18n._(recordUserRoleMessages[primary])
+                : null;
             return (
               <UserListRow
                 key={person.userId}
                 name={name(person)}
                 avatarUrl={person.avatarUrl}
                 secondary={membershipLabel}
+                pending={person.optimisticInvited || workflow.isBusy(person.userId)}
                 titleAccessory={
                   <NotificationItem itemId={groupMemberNotificationItem(group.id, person)} />
                 }
                 badge={
-                  !person.optimisticInvited && !person.ban ? (
-                    <UserRoleBadge roles={roles} />
-                  ) : badge ? (
+                  person.ban ? (
                     <IconBadge
-                      icon={badge.Icon}
-                      label={badge.label}
-                      title={badge.label}
-                      color={person.ban ? "danger" : "warning"}
+                      icon={Ban}
+                      label={t`Excluded from group`}
+                      title={t`Excluded from group`}
+                      color="danger"
                     >
-                      <p>{badge.label}</p>
+                      <p>{t`Excluded from group`}</p>
                     </IconBadge>
-                  ) : undefined
+                  ) : (
+                    <UserRoleBadge roles={roles} />
+                  )
                 }
                 actions={
                   <>

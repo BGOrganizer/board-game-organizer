@@ -7,6 +7,7 @@ import { useThemeColor } from "heroui-native/hooks";
 import { Toast, useToast } from "heroui-native/toast";
 import { CircleAlert, CircleCheck } from "lucide-react-native";
 import { createElement, useMemo } from "react";
+import { View } from "react-native";
 import { useT } from "@/lib/i18n";
 
 function FeedbackIcon({ variant }: { variant: "success" | "danger" }) {
@@ -75,6 +76,18 @@ export function useMutationFeedback(): MutationFeedback {
       disconnect_bgg: {
         success: t("BoardGameGeek disconnected"),
         error: t("Could not disconnect BoardGameGeek"),
+      },
+      send_event_chat_message: { success: t("Message added"), error: t("Could not send message") },
+      publish_event_wall_post: { success: t("Post added"), error: t("Could not publish post") },
+      react_to_event_wall_post: {
+        success: t("Reaction updated"),
+        error: t("Could not update reaction"),
+      },
+      delete_event_wall_post: { success: t("Post removed"), error: t("Could not delete post") },
+      add_event_wall_comment: { success: t("Comment added"), error: t("Could not send comment") },
+      claim_invite: {
+        success: t("Invite accepted"),
+        error: t("Could not claim this invite. Try again."),
       },
       create_invite: {
         success: t("Invite link created"),
@@ -145,24 +158,37 @@ export function useMutationFeedback(): MutationFeedback {
       },
     };
 
-    const show = (message: string, variant: "success" | "danger") =>
+    const show = (message: string, variant: "success" | "danger", description?: string) =>
       toast.show({
         component: (props) =>
           createElement(
             Toast,
             { ...props, variant, className: "flex-row items-center gap-3" },
             createElement(FeedbackIcon, { variant }),
-            createElement(Toast.Title, { className: "flex-1" }, message),
+            createElement(
+              View,
+              { style: { flex: 1 } },
+              createElement(Toast.Title, null, message),
+              description && createElement(Toast.Description, null, description),
+            ),
             createElement(Toast.Close, {
-              accessibilityLabel: t("Dismiss notification"),
+              "aria-label": t("Dismiss notification"),
               testID: "dismiss-notification",
             }),
           ),
       });
     return {
-      onOptimisticUpdate: (action) => show(messages[action].success, "success"),
+      onOptimisticUpdate: (action) =>
+        show(
+          action === "sync_bgg" || action === "sync_contacts"
+            ? t("Synchronization started")
+            : action === "claim_invite"
+              ? t("Invitation response submitted")
+              : t("Change applied"),
+          "success",
+        ),
       onSuccess: (action) => show(messages[action].success, "success"),
-      onError: (error, action) =>
+      onError: (error, action, options) =>
         show(
           action === "ban_group_member" && error.message === "BAN_FROZEN_PARTICIPATION"
             ? t("This user is involved in a frozen public event and cannot be excluded.")
@@ -170,6 +196,7 @@ export function useMutationFeedback(): MutationFeedback {
               ? t("BGG user not found")
               : messages[action].error,
           "danger",
+          options?.rolledBack ? t("Previous state restored.") : undefined,
         ),
     };
   }, [t, toast]);

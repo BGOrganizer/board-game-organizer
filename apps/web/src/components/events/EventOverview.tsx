@@ -30,6 +30,7 @@ export function EventOverview({
   event,
   namedVotes,
   onVote,
+  isVoting,
   busy = false,
   dateProposals,
   locationProposals,
@@ -42,6 +43,7 @@ export function EventOverview({
     optionId: string,
     vote: Exclude<EventVote, "UNKNOWN">,
   ) => void;
+  isVoting?: (kind: "date" | "location", optionId: string) => boolean;
   busy?: boolean;
   dateProposals?: ReactNode;
   locationProposals?: ReactNode;
@@ -94,6 +96,7 @@ export function EventOverview({
                 row.id === event.confirmed.dateId,
             )
             .map((row) => {
+              const pending = isVoting?.("date", row.id) ?? false;
               const voters = voteDates ? namedVotes?.dates[row.id] : undefined;
               const label = eventDateWall(event, row).replace("T", " ");
               const schedule = (
@@ -125,7 +128,7 @@ export function EventOverview({
                         ? []
                         : ["NO"]
                     }
-                    busy={busy}
+                    busy={busy || pending}
                     onChange={(vote) => onVote?.("date", row.id, vote)}
                   />
                 ) : null;
@@ -133,6 +136,7 @@ export function EventOverview({
                 <ExpandableGroupedRow
                   key={row.id}
                   summary={schedule}
+                  pending={pending}
                   actions={voteAction}
                   disclosure={{
                     label: `${t`Vote summary`}: ${label}`,
@@ -141,7 +145,7 @@ export function EventOverview({
                   }}
                 />
               ) : (
-                <GroupedRow key={row.id} className="flex-wrap">
+                <GroupedRow key={row.id} className="flex-wrap" pending={pending}>
                   {schedule}
                   {voteAction}
                 </GroupedRow>
@@ -196,11 +200,13 @@ export function EventOverview({
                 row.id === event.confirmed.locationId,
             )
             .map((row) => {
+              const pending = isVoting?.("location", row.id) ?? false;
               const voters = voteLocations ? namedVotes?.locations[row.id] : undefined;
               return (
                 <LocationListRow
                   key={row.id}
                   name={row.name}
+                  pending={pending}
                   address={row.address}
                   disclosure={
                     hasOptionVoters(voters)
@@ -233,7 +239,7 @@ export function EventOverview({
                             ? []
                             : ["NO"]
                         }
-                        busy={busy}
+                        busy={busy || pending}
                         onChange={(vote) => onVote?.("location", row.id, vote)}
                       />
                     ) : undefined

@@ -19,6 +19,7 @@ export type LinkedListCardLayoutProps = {
   href: string;
   label: string;
   disabled?: boolean;
+  pending?: boolean;
   controlsDisabled?: boolean;
   notificationCount?: number;
   onOpen?: () => void;
@@ -37,6 +38,7 @@ export function LinkedListCardLayout({
   href,
   label,
   disabled,
+  pending,
   controlsDisabled = false,
   notificationCount,
   onOpen,
@@ -49,6 +51,7 @@ export function LinkedListCardLayout({
   renderNavigation,
 }: LinkedListCardLayoutProps & { renderNavigation: CardNavigation }) {
   const { t } = useLingui();
+  const lockControls = Boolean(pending || controlsDisabled);
   const cover = artworkLayout === "cover";
   const controls =
     leadingActions || actions ? (
@@ -58,12 +61,14 @@ export function LinkedListCardLayout({
       </>
     ) : null;
   return (
-    <ListCard className={`isolate flex-row ${cover ? "overflow-hidden" : "items-start"}`}>
+    <ListCard
+      className={`isolate flex-row ${cover ? "overflow-hidden" : "items-start"} ${pending ? "opacity-55" : ""}`}
+    >
       {renderNavigation({
         href,
         label,
         description: notificationCount ? t`Unread updates` : undefined,
-        disabled,
+        disabled: pending === undefined ? disabled : Boolean(pending || disabled),
         onOpen,
       })}
       {cover ? (
@@ -71,7 +76,7 @@ export function LinkedListCardLayout({
           artwork={artwork}
           heading={heading}
           controls={controls}
-          controlsDisabled={controlsDisabled}
+          controlsDisabled={lockControls}
         >
           {children}
         </ListCardCoverContent>
@@ -81,9 +86,9 @@ export function LinkedListCardLayout({
             {children}
             {controls ? (
               <div
-                inert={controlsDisabled}
+                inert={lockControls}
                 onClickCapture={(event) => {
-                  if (controlsDisabled) {
+                  if (lockControls) {
                     event.preventDefault();
                     event.stopPropagation();
                   }

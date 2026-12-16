@@ -4,7 +4,6 @@ import {
   eventRecordKeys,
   notificationListKey,
   relationshipListKey,
-  useEventReminderPreference,
   useNotifications,
   useRecordTable,
 } from "@board-game-organizer/shared";
@@ -107,47 +106,6 @@ describe("useNotifications", () => {
     expect(
       fetcher.mock.calls.map(([url]) => new URL(String(url)).searchParams.get("kinds")),
     ).toEqual(["4", "3", "2"]);
-  });
-
-  it("loads and saves the owner's event reminder preference with fresh authorization", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
-      Response.json({ eventReminders: init?.method === "GET" }),
-    );
-    vi.stubGlobal("fetch", fetcher);
-    const view = renderHook(() => useEventReminderPreference(options), {
-      wrapper: wrapper(client),
-    });
-    await waitFor(() =>
-      expect(view.result.current.preference.data).toEqual({ eventReminders: true }),
-    );
-    options.getToken.mockResolvedValue("write-token");
-    await act(() => view.result.current.update.mutateAsync(false));
-    const endpoint =
-      "https://api.example.com/api/notifications/preferences?x-vercel-protection-bypass=bypass";
-    expect(fetcher).toHaveBeenNthCalledWith(
-      1,
-      endpoint,
-      expect.objectContaining({
-        method: "GET",
-        headers: expect.objectContaining({ Authorization: "Bearer fresh-token" }),
-      }),
-    );
-    expect(fetcher).toHaveBeenNthCalledWith(
-      2,
-      endpoint,
-      expect.objectContaining({
-        method: "PATCH",
-        body: '{"eventReminders":false}',
-        headers: expect.objectContaining({ Authorization: "Bearer write-token" }),
-      }),
-    );
-    expect(
-      client.getQueryData(["notification-preferences", options.apiUrl, options.userId]),
-    ).toEqual({ eventReminders: false });
-    expect(
-      client.getQueryData(["notification-preferences", options.apiUrl, "another_user"]),
-    ).toBeUndefined();
   });
 
   it("reveals retained inbox pages progressively without rescanning hidden notifications", async () => {

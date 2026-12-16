@@ -87,20 +87,36 @@ details with bounded concurrency, and keep cached fields visible while missing f
 Keep per-resource stale and retention times deliberate. Revalidate stale data in the background on
 navigation, rather than polling every list. Notifications alone watch for unrelated remote events
 proactively; presence heartbeat and polling while an explicitly started BGG sync is in progress are
-narrow exceptions. Relevant notification events may mark affected data stale without fetching every
-inactive query.
+narrow exceptions. The open Event chat polls incrementally for messages. Event details recheck
+chat attention every 30 seconds. Chat and Wall affordances can use the newest authorized,
+account-owned Event list snapshot while the detail loads. Chat attention comes from its own
+request; explicit authorization failures override cached affordances.
+Chat, wall and authenticated image payloads stay in memory and use account-owned cache keys.
+Pending social rows render separately from authoritative query pages. They cannot become pagination
+cursors, read markers, or mutation targets. Receipts replace pending rows without duplication.
+Relevant notification events may mark affected data stale without fetching every inactive query.
 
 Every relationship mutation must mark the `['contacts']` prefix stale; if search is active,
 `useContacts` must rerun the last query so action state updates without manual refresh. Event/Table/registration
 mutations reconcile the affected `['events']` and `['groups']` scopes.
-Optimistic feedback is the project-wide default for explicit remote mutations on both clients,
-not a screen-by-screen opt-in. Reuse the existing scoped journal/intent layer: update owned Query
-caches when cached state exists, cancel conflicting requests first, then reconcile from the server
-response and refetch only affected active data when necessary. When authoritative facts cannot be
-projected safely, show action-specific pending intent rather than inventing accepted consent, roles,
-IDs, frozen rosters or final results. Cold caches do not justify fabricating server records. Show an action-specific
-default toast after the optimistic update; on failure restore affected cache snapshots and show an
-action-specific danger toast.
+Project known data or a pending intent immediately onto its owner-scoped view. Dim the affected
+item and disable its actions while it is unconfirmed. Keep the existing content and accessible
+labels. Deletion removes the item from view immediately. Pending data never grants consent,
+roles, IDs, frozen rosters or final results.
+
+Cancel conflicting reads, apply acknowledged data to compatible Query entries, and revalidate
+affected active data when a receipt is partial. An acknowledgement can change the persisted
+canonical base even when it leaves the visible value identical to the optimistic preview.
+On rejection restore that operation's last confirmed data and keep recoverable drafts or errors
+available to the user. For an ambiguous response verify with an authorized read where available
+and reuse the operation's stable request identity for supported retries. Transient errors, request
+payloads and pending projections stay out of the persistent cache.
+
+User-initiated writes show one toast at optimistic application. Acknowledging the same write
+adds no toast. Rejection shows actionable error feedback, and an ambiguous response explains that
+the outcome needs verification. Show receipt-only success when the action depends on a
+server-generated value. A user-initiated BoardGameGeek synchronization announces its start and
+keeps the existing published collection available until the new snapshot arrives.
 
 Do not invent server-authoritative results or bypass validation. Notification reads,
 push-subscription synchronization, logout, profile completion, and background synchronization do not

@@ -19,6 +19,7 @@ export function UserListRow({
   onPress,
   accessibilityLabel,
   isDisabled,
+  pending = false,
   testID,
 }: {
   name: string;
@@ -35,17 +36,18 @@ export function UserListRow({
   onPress?: () => void;
   accessibilityLabel?: string;
   isDisabled?: boolean;
+  pending?: boolean;
   testID?: string;
 }) {
-  const Identity = onPress ? Pressable : View;
+  const Identity = onPress && !pending ? Pressable : View;
   return (
-    <GroupedRow testID={testID}>
+    <GroupedRow testID={testID} pending={pending}>
       <Identity
-        onPress={onPress}
+        onPress={pending ? undefined : onPress}
         disabled={isDisabled}
-        accessibilityState={onPress ? { disabled: isDisabled } : undefined}
-        accessibilityRole={onPress ? "button" : undefined}
-        accessibilityLabel={onPress ? (accessibilityLabel ?? name) : undefined}
+        accessibilityState={onPress && !pending ? { disabled: isDisabled } : undefined}
+        accessibilityRole={onPress && !pending ? "button" : undefined}
+        accessibilityLabel={onPress && !pending ? (accessibilityLabel ?? name) : undefined}
         style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
       >
         <UserAvatar
@@ -53,9 +55,9 @@ export function UserListRow({
           avatarUrl={avatarUrl}
           avatarContent={avatarContent}
           online={online}
-          badge={badge}
-          badgeContent={badgeContent}
-          topBadgeContent={topBadgeContent}
+          badge={pending ? undefined : badge}
+          badgeContent={pending ? undefined : badgeContent}
+          topBadgeContent={pending ? undefined : topBadgeContent}
         />
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <View style={{ minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -66,7 +68,7 @@ export function UserListRow({
             >
               {name}
             </Typography>
-            {titleAccessory}
+            {pending ? null : titleAccessory}
           </View>
           {secondary ? (
             <Typography className="text-sm text-muted" numberOfLines={1}>
@@ -76,7 +78,7 @@ export function UserListRow({
           {children}
         </View>
       </Identity>
-      {actions ? (
+      {actions && !pending ? (
         <View
           style={{
             flexDirection: "row",

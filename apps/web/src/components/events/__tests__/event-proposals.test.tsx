@@ -833,7 +833,11 @@ it("renders real proposal queues, confirms one optimistic decision, and exposes 
   expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Reject" })).toBeTruthy();
   fireEvent.click(button);
   fireEvent.click(button);
-  await screen.findByText("Accepting proposal");
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: /^Review proposal:/ }).closest(".opacity-55"),
+    ).not.toBeNull(),
+  );
   expect(
     f.client.getQueryData<EventProposalsResponse>(eventProposalKeys.page(o, scope))?.items[0]
       .status,

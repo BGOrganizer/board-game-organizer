@@ -132,7 +132,6 @@ function setup(value: Event = event) {
     findMatch: vi.fn(async (_id: string): Promise<Match | null> => previousMatch()),
     saveMatch: vi.fn(async (next: Match) => next),
     cancelBookings: vi.fn(async (_id: string, _user?: string) => {}),
-    cancelPending: vi.fn(async (_id: string) => {}),
     resetMatchPlayers: vi.fn(async (_id: string, _user?: string) => {}),
     cancelMatch: vi.fn(async (_id: string) => {}),
     syncMatchPlayer: vi.fn(async (_invitation: MatchInvitation) => {}),
@@ -414,173 +413,15 @@ it("keeps historical booking views member-only and rejects foreign or cancelled 
   expect(f.events.listBookings).not.toHaveBeenCalled();
 });
 
-it.each(["missing", "lost-lock", "draft", "cancelled", "closed", "version", "early"] as const)(
-  "makes a historical cutoff delivery a no-op for %s",
-  async (reason) => {
-    const f = setup({
-      ...event,
-      bookingClosesAt: reason === "early" ? event.bookingClosesAt : at,
-      ...(reason === "draft"
-        ? { status: "DRAFT" }
-        : reason === "cancelled"
-          ? { status: "CANCELLED" }
-          : reason === "closed"
-            ? { closedAt: at }
-            : {}),
-    });
-    if (reason === "missing") f.events.find.mockResolvedValue(null);
-    if (reason === "lost-lock") f.events.lock.mockResolvedValue(null);
-    await expect(f.service.close(eventId, reason === "version" ? 6 : 7)).resolves.toEqual({
-      closed: false,
-    });
-    expect(f.events.save).not.toHaveBeenCalled();
-    expect(f.events.allTables).not.toHaveBeenCalled();
-    expect(f.notifications.notifyMany).not.toHaveBeenCalled();
-  },
-);
-
-it("freezes only confirmed historical bookings, retains the match identity/date and closes once", async () => {
+it("reads historical events after the cutoff without generating matches or freezing bookings", async () => {
   const f = setup({ ...event, bookingClosesAt: at });
-  const rows = [booking(1), booking(2), booking(3, "PENDING"), booking(4, "DECLINED")];
-  f.events.tableBookings.mockResolvedValue(rows);
-  await expect(f.service.close(eventId, 7)).resolves.toEqual({ closed: true });
-  const savedMatch = f.events.saveMatch.mock.calls[0][0];
-  expect(savedMatch).toMatchObject({
-    id: matchId,
-    clerkId: admin,
-    status: "CREATED",
-    createdAt: previousMatch().createdAt,
-    selectedDate: table.startsAt,
-    selectedLocationId: location.id,
-    selectedGameId: 1,
-    eventTable: { organizationId, eventId, tableId, openSkill: true, bookingClosesAt: at },
-  });
-  expect(f.events.saveTable).toHaveBeenCalledWith(
-    expect.objectContaining({ id: tableId, matchId, status: "CREATED" }),
-  );
-  expect(f.events.syncMatchPlayer.mock.calls.map(([value]) => value)).toEqual(
-    rows.slice(0, 2).map((row) => ({
-      id: row.id,
-      matchId,
-      inviterUserId: admin,
-      inviteeUserId: row.userId,
-      kind: "INVITATION",
-      status: "ACCEPTED",
-      createdAt: at,
-      updatedAt: at,
-    })),
-  );
-  expect(f.events.cancelPending).toHaveBeenCalledExactlyOnceWith(tableId);
-  expect(f.notifications.notifyMany).toHaveBeenCalledWith(
-    rows.slice(0, 2).map((row) => ({
-      kind: "event_table_created",
-      actorUserId: admin,
-      recipientUserId: row.userId,
-      resourceName: `${event.name} · ${table.name}`,
-      resourceHref: `/events/${eventId}`,
-    })),
-  );
-  expect(f.state.event).toMatchObject({ version: 7, closedAt: at });
-  expect(f.organizations.lock.mock.invocationCallOrder[0]).toBeLessThan(
-    f.events.lock.mock.invocationCallOrder[0],
-  );
-  expect(f.events.saveMatch.mock.invocationCallOrder[0]).toBeLessThan(
-    f.events.saveTable.mock.invocationCallOrder[0],
-  );
-  expect(f.events.cancelPending.mock.invocationCallOrder[0]).toBeLessThan(
-    f.events.syncMatchPlayer.mock.invocationCallOrder[0],
-  );
-  await expect(f.service.close(eventId, 7)).resolves.toEqual({ closed: false });
-  expect(f.events.save).toHaveBeenCalledTimes(1);
-});
-
-it("creates a missing legacy match identity only after the confirmed roster qualifies", async () => {
-  const f = setup({ ...event, bookingClosesAt: at });
-  f.events.allTables.mockResolvedValue([{ ...table, matchId: undefined }]);
-  f.events.tableBookings.mockResolvedValue([booking(1), booking(2)]);
-  await expect(f.service.close(eventId)).resolves.toEqual({ closed: true });
-  const saved = f.events.saveMatch.mock.calls[0][0];
-  expect(saved.id).toMatch(/^[a-f\d-]{36}$/);
-  expect(saved.id).not.toBe(matchId);
-  expect(saved.createdAt).toBe(at);
-  expect(f.events.findMatch).not.toHaveBeenCalled();
-  expect(f.events.saveTable).toHaveBeenCalledWith(expect.objectContaining({ matchId: saved.id }));
-  expect(f.events.syncMatchPlayer.mock.calls.map(([row]) => row.matchId)).toEqual([
-    saved.id,
-    saved.id,
-  ]);
-});
-
-it("fails closed when the historical parent organization disappears before its lock", async () => {
-  const f = setup({ ...event, bookingClosesAt: at });
-  f.organizations.lock.mockResolvedValueOnce(null);
-  await expect(f.service.close(eventId)).rejects.toMatchObject({
-    status: 404,
-    code: "ORGANIZATION_NOT_FOUND",
-  });
-  expect(f.events.lock).not.toHaveBeenCalled();
+  const result = await f.service.detail(admin, eventId);
+  expect(result.canModify).toBe(false);
+  expect(result.closedAt).toBeUndefined();
   expect(f.events.save).not.toHaveBeenCalled();
-});
-
-it("cancels an underfilled historical table and releases reserved bookings before marking the event closed", async () => {
-  const f = setup({ ...event, bookingClosesAt: at });
-  f.events.allTables.mockResolvedValue([{ ...table, demonstratorUserId: "user_demo" }]);
-  const rows = [booking(1), booking(2, "PENDING"), booking(3, "DECLINED")];
-  f.events.tableBookings.mockResolvedValue(rows);
-  await expect(f.service.close(eventId)).resolves.toEqual({ closed: true });
-  expect(f.events.cancelBookings).toHaveBeenCalledExactlyOnceWith(tableId);
-  expect(f.events.resetMatchPlayers).toHaveBeenCalledExactlyOnceWith(matchId);
-  expect(f.events.cancelMatch).toHaveBeenCalledExactlyOnceWith(matchId);
-  expect(f.events.saveTable).toHaveBeenCalledWith(expect.objectContaining({ status: "CANCELLED" }));
   expect(f.events.saveMatch).not.toHaveBeenCalled();
-  expect(f.events.syncMatchPlayer).not.toHaveBeenCalled();
-  expect(f.notifications.notifyMany.mock.calls.flatMap(([rows]) => rows)).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ kind: "event_table_cancelled", recipientUserId: viewer }),
-      expect.objectContaining({ kind: "event_booking_removed", recipientUserId: "user_player_2" }),
-      expect.objectContaining({ kind: "event_demonstrator", recipientUserId: "user_demo" }),
-    ]),
-  );
-  expect(f.events.cancelMatch.mock.invocationCallOrder[0]).toBeLessThan(
-    f.events.save.mock.invocationCallOrder[0],
-  );
-});
-
-it("never rewrites immutable historical match results or marks an uncommitted cutoff successful", async () => {
-  const f = setup({ ...event, bookingClosesAt: at });
-  f.events.tableBookings.mockResolvedValue([booking(1), booking(2)]);
-  f.events.findMatch.mockResolvedValue(previousMatch("TERMINATED"));
-  await expect(f.service.close(eventId)).rejects.toMatchObject({
-    status: 409,
-    code: "TABLE_RESULTS_IMMUTABLE",
-  });
-  expect(f.events.saveMatch).not.toHaveBeenCalled();
-  expect(f.events.save).not.toHaveBeenCalled();
-  f.events.findMatch.mockResolvedValue(null);
-  const failure = new Error("Match write unavailable");
-  f.events.saveMatch.mockRejectedValueOnce(failure);
-  await expect(f.service.close(eventId)).rejects.toBe(failure);
   expect(f.events.saveTable).not.toHaveBeenCalled();
-  expect(f.events.save).not.toHaveBeenCalled();
-});
-
-it("runs the retained due-detail cutoff once and rejects a record disappearing after closure", async () => {
-  const f = setup({ ...event, bookingClosesAt: at });
-  f.events.allTables.mockResolvedValue([]);
-  await expect(f.service.detail(admin, eventId)).resolves.toMatchObject({
-    closedAt: at,
-    canModify: false,
-  });
-  expect(f.events.save).toHaveBeenCalledTimes(1);
-  const missing = setup({ ...event, bookingClosesAt: at });
-  missing.events.allTables.mockResolvedValue([]);
-  missing.events.find
-    .mockResolvedValueOnce(missing.state.event)
-    .mockResolvedValueOnce(missing.state.event)
-    .mockResolvedValueOnce(null);
-  await expect(missing.service.detail(admin, eventId)).rejects.toMatchObject({
-    code: "EVENT_NOT_FOUND",
-  });
+  expect(f.notifications.notifyMany).not.toHaveBeenCalled();
 });
 
 it("releases a departing historical demonstrator's roster and resynchronizes its existing match without retaining the role", async () => {

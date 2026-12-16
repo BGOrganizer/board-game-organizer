@@ -90,7 +90,12 @@ export function EventProposalSection({
                 intent.context?.operation?.uncertain,
               );
         return (
-          <div key={intent.draftId} className="space-y-2">
+          <div
+            key={intent.draftId}
+            data-testid="proposal-draft-preview"
+            className={phase === "failed" ? "space-y-2" : "opacity-55"}
+            aria-disabled={phase !== "failed" || undefined}
+          >
             <p>
               {eventProposalLabel(
                 intent.variables.payload,
@@ -98,19 +103,15 @@ export function EventProposalSection({
                 i18n.locale,
               )}
             </p>
-            <p role="status" className={phase === "failed" ? "text-danger" : "text-muted"}>
-              {phase === "failed"
-                ? t`Could not send proposal`
-                : phase === "verifying"
-                  ? t`Checking saved changes`
-                  : t`Sending proposal`}
-            </p>
             {phase === "failed" ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onPress={() => openEditor(intent.draftId)}
-              >{t`Review unsent proposal`}</Button>
+              <>
+                <p role="alert" className="text-danger">{t`Could not send proposal`}</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onPress={() => openEditor(intent.draftId)}
+                >{t`Review unsent proposal`}</Button>
+              </>
             ) : null}
           </div>
         );
@@ -139,6 +140,7 @@ export function EventProposalSection({
               <EventProposalItem
                 key={row.id}
                 row={row}
+                pending={Boolean(row.clientAction)}
                 actions={
                   s.manager ? (
                     <Button
@@ -160,15 +162,9 @@ export function EventProposalSection({
                   ) : null
                 }
               >
-                {row.clientAction || row.status !== "PENDING" ? (
-                  <p role="status" className="text-sm text-muted">
-                    {row.clientAction
-                      ? row.clientAction === "accept"
-                        ? t`Accepting proposal`
-                        : t`Rejecting proposal`
-                      : row.status === "ACCEPTED"
-                        ? t`Accepted`
-                        : t`Rejected`}
+                {row.status !== "PENDING" ? (
+                  <p className="text-sm text-muted">
+                    {row.status === "ACCEPTED" ? t`Accepted` : t`Rejected`}
                   </p>
                 ) : null}
               </EventProposalItem>

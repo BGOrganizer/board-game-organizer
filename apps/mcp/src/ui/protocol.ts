@@ -64,8 +64,12 @@ export async function callTool(
   name: string,
   args: Record<string, unknown>,
   signal?: AbortSignal,
+  viewerUserId?: string,
 ) {
-  return (await callToolResult(app, name, args, signal)).data;
+  const result = await callToolResult(app, name, args, signal);
+  if (viewerUserId && result.viewerUserId && result.viewerUserId !== viewerUserId)
+    throw new RejectedToolCall(403);
+  return result.data;
 }
 
 export async function openWeb(app: App, path: string) {
