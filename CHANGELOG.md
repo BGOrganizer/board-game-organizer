@@ -1,3 +1,65 @@
+## [1.13.0](https://github.com/BGOrganizer/board-game-organizer/compare/v1.12.0...v1.13.0) (2026-12-16)
+
+### ✨ Features
+
+* add event chat and private photo wall ([14bb9fb](https://github.com/BGOrganizer/board-game-organizer/commit/14bb9fb188f9137340a1c524f5fff5fb967ebf74))
+* **events:** show avatars and handles in conversation bubbles ([e04d80d](https://github.com/BGOrganizer/board-game-organizer/commit/e04d80d1f21f74d2e4aa1e180eccb6a5701e157d))
+* standardize optimistic updates and cache server receipts ([cf7e3a5](https://github.com/BGOrganizer/board-game-organizer/commit/cf7e3a50e50e4e3ea34c39e534cfb7d2db4d14de))
+
+### 🐛 Bug Fixes
+
+* **ci:** stabilize the paired web list benchmark ([1325df6](https://github.com/BGOrganizer/board-game-organizer/commit/1325df635df85d5e838c5ed2546c4fc6a9df0a91))
+* compact event chat and draft photo controls ([b126fd6](https://github.com/BGOrganizer/board-game-organizer/commit/b126fd6fa963396a4045da0e2547d24c4d2e9c89))
+* **events:** keep wall comments keyboard-safe and rate-limited ([f64503a](https://github.com/BGOrganizer/board-game-organizer/commit/f64503a49356811f93526d2698952a18c438b4a7))
+* **events:** make chat and wall interactions responsive ([78c5da5](https://github.com/BGOrganizer/board-game-organizer/commit/78c5da565e7f28271edbd27a58aa88bc5f4beb1f))
+* **events:** reconcile wall changes immediately ([3934090](https://github.com/BGOrganizer/board-game-organizer/commit/3934090341c68b0949baf4d9032fd400cc483bbf))
+* **events:** restore wall drafts after cropping and react immediately ([9c42718](https://github.com/BGOrganizer/board-game-organizer/commit/9c42718c17f7f43227966e0a18cba52ff5699362))
+* mark invite receipt hook as client only ([6b78027](https://github.com/BGOrganizer/board-game-organizer/commit/6b780277ee257643a0f934265163714f36248037))
+* **mcp:** point Development package to its active gateway ([3550fbd](https://github.com/BGOrganizer/board-game-organizer/commit/3550fbd45148bf82bdcc8cbb3e9a9dcd8b39015b))
+* **mobile:** anchor event wall sheets above the keyboard ([4bdc6dc](https://github.com/BGOrganizer/board-game-organizer/commit/4bdc6dc6a73b17fed204ea06a5e0ad7a7901d9d9))
+* **mobile:** harden event social interactions ([471dd73](https://github.com/BGOrganizer/board-game-organizer/commit/471dd731eabf89a115ac6505a0053c98a32e9c3f))
+* **mobile:** keep event chat above the keyboard ([aef8354](https://github.com/BGOrganizer/board-game-organizer/commit/aef835410dd351136e478c3e7c52e2ed11cdf72f))
+* **mobile:** localize the toast dismiss label ([3200f69](https://github.com/BGOrganizer/board-game-organizer/commit/3200f69ef50289e96377997179923f58d735bfea))
+* restore optimistic action toasts ([a9831c2](https://github.com/BGOrganizer/board-game-organizer/commit/a9831c23791cf155a4f9675d104bf38852ecef4e))
+* **test:** measure cached list navigation synchronously ([929e18a](https://github.com/BGOrganizer/board-game-organizer/commit/929e18a929299fd40f720544460e419b475d0c02))
+* **test:** stabilize the paired native profile benchmark ([9de7c20](https://github.com/BGOrganizer/board-game-organizer/commit/9de7c200d7e692b04b12fd99ce339f47d5f7c6ed))
+* **ui:** cancel invite feedback when the card closes ([4eb117b](https://github.com/BGOrganizer/board-game-organizer/commit/4eb117bd3d5c385bc6c4b075f949ee8948cf2f30))
+
+### ⚡ Performance
+
+* avoid redundant optimistic update renders ([8a1bb11](https://github.com/BGOrganizer/board-game-organizer/commit/8a1bb11a7f222253fcc5edb3ffd05014be2b9cc8))
+* **mobile:** skip redundant join tab selection ([bfebfeb](https://github.com/BGOrganizer/board-game-organizer/commit/bfebfeb1388b1160d804c9f368dbdd35cac5ed32))
+* **web:** skip empty image loads in user avatars ([f4bb434](https://github.com/BGOrganizer/board-game-organizer/commit/f4bb4349d07ffee95796e667de6c84f30b261f26))
+
+### ♻️ Refactoring
+
+* **events:** keep wall author roles separate from chat presentation ([7eeef2b](https://github.com/BGOrganizer/board-game-organizer/commit/7eeef2b3853012f02fd6a6d8d0bb27107ca6fea0))
+
+### 🧪 Tests
+
+* **api:** verify event social roles in the planning response ([5b333d5](https://github.com/BGOrganizer/board-game-organizer/commit/5b333d5a382417f1a3610b62acd71907a9191c4f))
+* benchmark event chat and photo wall rendering ([46d1aee](https://github.com/BGOrganizer/board-game-organizer/commit/46d1aee71a7488c7e4d5ccb764f6a293c4f9b490))
+* cover event social access and recovery ([81a918f](https://github.com/BGOrganizer/board-game-organizer/commit/81a918fb2ac192043ae46991898047d1a4736665))
+* cover event social patch edge cases ([f7cd988](https://github.com/BGOrganizer/board-game-organizer/commit/f7cd98885a17df3ce54cbce9e3a72bc1db054b7f))
+* cover group photo cleanup and wall recovery ([09e925b](https://github.com/BGOrganizer/board-game-organizer/commit/09e925b48c1cabd2af7010a92f0e971f7c41c1cf))
+* cover optimistic update patch edge cases ([1c2d8be](https://github.com/BGOrganizer/board-game-organizer/commit/1c2d8beea725abc853991c042b0afa65ce095f39))
+* cover optimistic update rollback and receipt paths ([af6f533](https://github.com/BGOrganizer/board-game-organizer/commit/af6f533f350dc1a7aca6a9b4bda6b49f8466f4e0))
+* **events:** cover cached access and deferred wall writes ([a499dd2](https://github.com/BGOrganizer/board-game-organizer/commit/a499dd2f46b0a25857abd8889143bdf0ea120388))
+* **mcp:** support toast media queries in widget entry test ([fd2e040](https://github.com/BGOrganizer/board-game-organizer/commit/fd2e0401675d57707e71662d1379a960812f909e))
+* **mcp:** verify the new Development ZIP endpoint ([3b9c290](https://github.com/BGOrganizer/board-game-organizer/commit/3b9c290b092a946f4cba311e478681c78a65663c))
+* **mobile:** await event social access revocation ([479d13c](https://github.com/BGOrganizer/board-game-organizer/commit/479d13c1836d5a81958ad2903dc1107d050079aa))
+* **mobile:** cover event wall camera permission recovery ([ec4a456](https://github.com/BGOrganizer/board-game-organizer/commit/ec4a456b0c0837c0092592b8334c76ea1ce2652a))
+* **mobile:** cover wall author identities and late settings errors ([a9561a7](https://github.com/BGOrganizer/board-game-organizer/commit/a9561a74cfc8f5cad3c2aedc0c29908485818003))
+* **web:** measure wall through the published thumbnail ([1f04a30](https://github.com/BGOrganizer/board-game-organizer/commit/1f04a30292735f2f7fbb102aa88c191a54de9b77))
+* **web:** use the typed role matcher for wall posts ([99307af](https://github.com/BGOrganizer/board-game-organizer/commit/99307afe1047dc0f749c77222b04a314a521468e))
+
+### 🔧 CI/CD
+
+* rerun Vercel preview deployment ([8b78c91](https://github.com/BGOrganizer/board-game-organizer/commit/8b78c9130a54c01781c949380990c1c88b1c7d9c))
+* select the configured Vercel Preview alias scope ([490958d](https://github.com/BGOrganizer/board-game-organizer/commit/490958de41ec0a6c8410d1aa329eee4a5e45e495))
+* verify the current Preview alias in Android OTA publication ([0a6676d](https://github.com/BGOrganizer/board-game-organizer/commit/0a6676dc35d1100ec23b54a3808323d25bf66323))
+* verify the Development APK alias before publication ([dfb01aa](https://github.com/BGOrganizer/board-game-organizer/commit/dfb01aa2df3fb8946dbd0e18bf9ddabc2abf62c1))
+
 ## [1.12.0](https://github.com/BGOrganizer/board-game-organizer/compare/v1.11.0...v1.12.0) (2026-12-11)
 
 ### ✨ Features
